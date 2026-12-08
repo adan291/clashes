@@ -275,8 +275,13 @@ local function draw_cylinder(f, L, rot, visible, marks, show_x2, muzzle)
     color(C.dark)
     love.graphics.circle("fill", L.cx, L.cy, L.R - L.r - 6)
 
+    -- visible = true: todas las recámaras a la vista (tu tambor, D-015); si no, lista de { slot }.
     local seen = {}
-    for _, v in ipairs(visible) do seen[v.slot] = true end
+    if visible == true then
+        for slot = 1, Cylinder.SIZE do seen[slot] = true end
+    else
+        for _, v in ipairs(visible) do seen[v.slot] = true end
+    end
 
     for slot = 1, Cylinder.SIZE do
         local x, y, a = chamber_pos(L, slot, rot)
@@ -310,12 +315,11 @@ local function draw_cylinder(f, L, rot, visible, marks, show_x2, muzzle)
             love.graphics.circle("line", x, y, L.r + m.width / 2 + 2)
         end
 
-        -- Número de recámara, hacia el centro
-        local nx = L.cx + math.cos(a) * (L.R - L.r - 16)
-        local ny = L.cy + math.sin(a) * (L.R - L.r - 16)
+        -- Número de recámara en la parte baja de la propia recámara: el centro del tambor queda
+        -- libre para el nombre de la bala y los números flotantes.
         love.graphics.setFont(fonts.small)
-        color(C.dim)
-        love.graphics.printf(tostring(slot), nx - 12, ny - 9, 24, "center")
+        color(C.dark, 0.75)
+        love.graphics.printf(tostring(slot), x - 12, y + L.r - fonts.small:getHeight() - 2, 24, "center")
 
         if show_x2 and slot == 1 then
             color(C.pointer)
@@ -379,7 +383,7 @@ local function draw_floaters(a)
             -- En el centro del tambor de ese lado; si allí está el nombre de la bala, debajo.
             local base = f.under_name and (L.cy + 64) or L.cy
             local x = L.cx
-            local y = base + f.stack * 40 - rise
+            local y = base + f.stack * 52 - rise
             local pop = (f.kind == "damage" and f.age < 0.12) and (1.6 - f.age / 0.12 * 0.6) or 1
             local c = FLOAT_COLOR[f.kind] or C.ink
             love.graphics.push()
@@ -481,7 +485,9 @@ function M:draw()
 
     draw_bars(d.player.name, a.shown.player, LAYOUT.player, true, a, "player")
     draw_bars(d.rival.name, a.shown.rival, LAYOUT.rival, false, a, "rival")
-    draw_cylinder(d.player, LAYOUT.player, a.rot.player, pvis, pmarks, d.player.trait == "double_first_slot", a.muzzle.player)
+    -- Tu tambor se ve entero salvo mientras gira; las 3 próximas llevan anillo (D-015).
+    local pall = a.spinning.player and pvis or true
+    draw_cylinder(d.player, LAYOUT.player, a.rot.player, pall, pmarks, d.player.trait == "double_first_slot", a.muzzle.player)
     draw_cylinder(d.rival, LAYOUT.rival, a.rot.rival, rvis, rmarks, false, a.muzzle.rival)
 
     -- Columna central
@@ -497,7 +503,7 @@ function M:draw()
     if winner then
         headline = winner == "player" and "HAS GANADO" or "HAS PERDIDO"
         if winner == "player" and run.duel_index < 2 then
-            sub = "La salud no se recupera para el siguiente duelo."
+            sub = "Recuperarás " .. require("src.data.run").heal_between_duels .. " de salud para el siguiente duelo."
         end
     elseif choosing then
         headline = "ELIGE EL GIRO"
@@ -505,6 +511,9 @@ function M:draw()
     elseif busy and a.actor == "rival" then
         headline = "TURNO RIVAL"
         sub = d.rival.name .. " dispara."
+    elseif busy then
+        headline = "DISPARAS"
+        sub = " "
     else
         headline = "TU TURNO"
         sub = busy and " " or "Dispara la recámara marcada o gira el tambor."

@@ -11,7 +11,7 @@ return {
     cuatrero = {
         id = "cuatrero",
         name = "El Cuatrero",
-        hp = 16,
+        hp = 14,
         bullets = { "fuego", "plomo", "dinamita", false, "doble", "fogueo" },
     },
 }

@@ -58,10 +58,13 @@ function S.test_recompensa_tras_ganar_duelo_1()
     end
 end
 
-function S.test_salud_se_conserva_y_no_se_recupera()
+function S.test_salud_se_cura_entre_duelos_sin_pasar_del_maximo()
     local run = run_won_first("tahur")
+    local before = run.duel.player.hp
     local hp = run.hp
-    t.truthy(hp > 0 and hp <= 10, "salud tras duelo 1")
+    local heal = require("src.data.run").heal_between_duels
+    t.eq(hp, math.min(10, before + heal), "cura al ganar el duelo 1, con tope en el máximo")
+    t.eq(run.healed, hp - before)
     run:skip_reward()
     t.eq(run.phase, "duel")
     t.eq(run.rival_id, "cuatrero")

@@ -36,10 +36,10 @@ Las 8 balas y la vacía de `DISENO.md`, con el orden de cálculo de daño allí 
 ### R5. Personajes y rivales
 1. El Chico y El Tahúr con su salud, tambor inicial y regla (`DISENO.md`).
 2. El Forastero y El Cuatrero con su tambor fijo; siempre disparan.
-3. El jugador ve su recámara actual y las dos siguientes, y la actual y la siguiente del rival.
+3. El jugador ve su tambor entero con la recámara actual y las dos siguientes resaltadas, y del rival solo la actual y la siguiente (D-015).
 
 ### R6. Partida
-Elegir personaje, duelo 1, recompensa (1 de 3 balas en la recámara elegida, o pasar), duelo 2, pantalla final con "Otra partida". La salud se conserva entre duelos.
+Elegir personaje, duelo 1, recompensa (1 de 3 balas en la recámara elegida, o pasar), duelo 2, pantalla final con "Otra partida". Al ganar un duelo se recuperan 4 de salud sin pasar del máximo (D-014).
 
 ### R7. Simulación
 `--sim N` juega N partidas con un bot sencillo por personaje y muestra tasa de victoria, duración media en turnos y daño medio por turno. Sale con 0.

@@ -77,7 +77,7 @@ function M:draw()
     love.graphics.printf("HAS GANADO EL DUELO", 0, 24, 1280, "center")
     love.graphics.setFont(f.body)
     Style.color(C.dim)
-    love.graphics.printf("Tu salud: " .. run.hp .. " / " .. run.character.hp .. " (no se recupera). Siguiente rival: "
+    love.graphics.printf("Recuperas " .. (run.healed or 0) .. " de salud: " .. run.hp .. " / " .. run.character.hp .. ". Siguiente rival: "
         .. Rivals[Rivals.order[run.duel_index + 1]].name .. ".",
         0, 78, 1280, "center")
     love.graphics.setFont(f.mid)

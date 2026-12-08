@@ -7,7 +7,8 @@
 --   run:choose_reward(bala, recamara)          -- sustituye la recámara 1..6 y empieza el duelo siguiente
 --   run:skip_reward()                          -- pasa y empieza el duelo siguiente
 -- Fases: "duel", "reward", "over". Al final, run.result = "won" o "lost".
--- La salud pasa de un duelo al siguiente sin recuperarse (DISENO.md).
+-- Al ganar un duelo se recupera Balance.heal_between_duels de salud, sin pasar del máximo
+-- (run.healed guarda cuánto); el resto pasa al duelo siguiente (DISENO.md, D-014).
 -- El tambor del jugador se conserva como orden base; cada duelo lo gira de nuevo.
 local Rng = require("src.rules.rng")
 local Duel = require("src.rules.duel")
@@ -69,6 +70,8 @@ function M:finish_duel()
         self.phase = "over"
         self.result = "won"
     else
+        self.healed = math.min(self.character.hp, self.hp + Balance.heal_between_duels) - self.hp
+        self.hp = self.hp + self.healed
         self.phase = "reward"
         -- 3 distintas al azar (Fisher-Yates parcial sobre una copia del grupo).
         local pool = {}

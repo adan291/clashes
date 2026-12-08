@@ -4,7 +4,7 @@
 
 ## Fase
 
-Hito 1, Spec `001-primer-duelo` aprobada. Tareas 1 a 11 hechas. Siguiente: tarea 12 (prueba del usuario), cuando el usuario lo indique.
+Hito 1, Spec `001-primer-duelo` aprobada. Tareas 1 a 11 hechas y revisadas, con una corrección de equilibrio y pantalla (ver "Revisión y corrección"). Siguiente: tarea 12, el usuario juega.
 
 ## Tarea 1: esqueleto y comprobaciones
 
@@ -24,12 +24,10 @@ No comprobado: abrir el juego con doble clic o `love.exe Revolver` (debería mos
 
 ## Tarea 2: generador y tambor
 
-Archivos: src/rules/rng.lua, src/rules/cylinder.lua, 	ests/test_cylinder.lua.
+Archivos: `src/rules/rng.lua`, `src/rules/cylinder.lua`, `tests/test_cylinder.lua`.
 
-- Recámara vacía = alse internamente; get/peek/current devuelven 
-il.
-- API: Cylinder.new(lista), current(), peek(n), get(i), set(i, bala), empty_count(), ire_advance() (devuelve bala e índice), spin(rng). Rng.new(semilla), 
-andom(n), get_state/set_state.
+- Recámara vacía = `false` internamente; `get`/`peek`/`current` devuelven `nil`.
+- API: Cylinder.new(lista), current(), peek(n), get(i), set(i, bala), empty_count(), fire_advance() (devuelve bala e índice), spin(rng). Rng.new(semilla), random(n), get_state/set_state.
 
 | Comando | Resultado |
 | --- | --- |
@@ -197,13 +195,36 @@ No comprobado: partida completa con ratón en ventana real; pantalla final tras 
 - FrontierGame congelado en `FG/` (reglas antiguas en `FG/AGENTS.md` y `FG/.kiro-archivo/`).
 - Steering nuevo, 5 Skills revisadas (`.kiro/skills/THIRD_PARTY.md`), agentes `revolver-designer` y `revolver-reviewer`.
 
+## Revisión y corrección (tras las tareas 2 a 11)
+
+Commits: `bdc757a` (reorganización y tarea 1), `d824207` (tareas 2 a 11). Las tareas 2 a 11 se hicieron seguidas en una sesión, sin commit entre ellas.
+
+Cambios:
+- Equilibrio (D-014): +4 de salud al ganar un duelo (`src/data/run.lua`), El Cuatrero 14 de vida. `tests/test_run.lua` y `tests/test_characters.lua` actualizadas.
+- Tu tambor entero a la vista (D-015) y número de recámara dentro de cada recámara (`src/ui/duel_view.lua`).
+- Números flotantes: cuentan todos los vivos de ese lado para no montarse (`src/ui/anim.lua`); separación 52 px.
+- Titular "DISPARAS" mientras se anima tu disparo (antes ponía "TU TURNO").
+- Textos de selección, recompensa y fin de duelo dicen cuánto se recupera.
+- Documentación: texto roto de la tarea 2, tabla de `DECISIONES.md`, `tech.md`, `DISENO.md` y R5.3/R6 de la Spec.
+
+| Comando | Resultado |
+| --- | --- |
+| `tools/check.ps1` | TODO CORRECTO, exit 0 |
+| Pruebas | 112 correctas, 0 fallidas, 11 archivos |
+| `--sim 2000` | El Chico 54,5 % de victorias, El Tahúr 28,7 % (duelo 1: 98 % ambos) |
+| Capturas revisadas | duelo con 3 disparos y a mitad del doble de El Chico: tambor propio completo, números sin pisarse, "DISPARAS" |
+
+No comprobado: la recompensa y la selección con los textos nuevos (sin captura), y la sensación al jugar.
+
 ## Pendiente del usuario
 
-- Confirmar D-010 (el escudo absorbe quemaduras y mechas), D-011 (casos de los rasgos), D-012 (recámaras propias ocultas) y D-013 (entrada bloqueada durante la animación).
-- Autorizar el commit de la reorganización y de las tareas 1 a 6. Git ve la mudanza a `FG/` como borrados más archivos nuevos.
+- Tarea 12: jugar dos partidas (una con cada personaje) y contar qué no se entendió, qué gustó y si apetece otra.
+- Confirmar D-009 a D-011, D-013, D-014 y D-015.
 
 ## Riesgos
 
+- El Tahúr gana la mitad que El Chico en la simulación. Puede ser el bot (elige el giro con una regla simple) o el personaje. Decidir tras jugarlo.
 - Los agentes nuevos no se han invocado todavía.
-- Sonido sintetizado: en FrontierGame sonaba mal. Se decide al ver la tarea 10.
+- Sonido sintetizado sin escuchar por una persona.
+- `duel_view.lua` (unas 590 líneas) duplica colores y fuentes de `style.lua`.
 

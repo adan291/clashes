@@ -48,7 +48,7 @@ function M:draw()
     love.graphics.printf("REVOLVER", 0, 50, 1280, "center")
     love.graphics.setFont(f.mid)
     Style.color(C.dim)
-    love.graphics.printf("Elige a tu pistolero. Dos duelos, y tu salud no se recupera entre ellos.", 0, 122, 1280, "center")
+    love.graphics.printf("Elige a tu pistolero. Dos duelos; entre ellos recuperas " .. require("src.data.run").heal_between_duels .. " de salud.", 0, 122, 1280, "center")
 
     local mx, my = love.mouse.getPosition()
     for _, c in ipairs(self:cards()) do

@@ -34,4 +34,4 @@ Revolver/
 powershell -File Revolver\tools\check.ps1                    # todo lo anterior
 ```
 
-Disponibles a partir de la tarea 1 de la Spec `001-primer-duelo`.
+Extras para capturas: `--char chico|tahur` salta la selección, `--seed N` fija la semilla y `--keys space,r,wait` pulsa teclas al arrancar.

@@ -151,7 +151,8 @@ end
 function M:float(side, kind, text, bullet)
     local n, under_name = 0, false
     for _, f in ipairs(self.floaters) do
-        if f.side == side and f.kind ~= "name" and f.age < 0.5 then n = n + 1 end
+        -- Cuenta todos los flotantes vivos de ese lado, para que el nuevo no se monte encima.
+        if f.side == side and f.kind ~= "name" then n = n + 1 end
         if f.side == side and f.kind == "name" then under_name = true end
     end
     self.floaters[#self.floaters + 1] = {

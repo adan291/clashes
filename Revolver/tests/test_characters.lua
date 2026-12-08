@@ -58,7 +58,7 @@ function S.test_rivales_segun_diseno()
     local f, c = Rivals.forastero, Rivals.cuatrero
     t.eq(f.name, "El Forastero"); t.eq(f.hp, 12); t.eq(f.trait, nil)
     t.truthy(same_list(f.bullets, { "plomo", false, "plomo", "fogueo", false, "plomo" }), "tambor del Forastero")
-    t.eq(c.name, "El Cuatrero"); t.eq(c.hp, 16); t.eq(c.trait, nil)
+    t.eq(c.name, "El Cuatrero"); t.eq(c.hp, 14); t.eq(c.trait, nil)
     t.truthy(same_list(c.bullets, { "fuego", "plomo", "dinamita", false, "doble", "fogueo" }), "tambor del Cuatrero")
     t.eq(Rivals.order[1], "forastero"); t.eq(Rivals.order[2], "cuatrero")
 end

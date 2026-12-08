@@ -14,7 +14,7 @@ Tu revólver es tu mazo. Seis recámaras, seis balas con efectos. El tambor gira
 4. Duelo 2 contra el Cuatrero.
 5. Pantalla final: ganado o perdido, resumen y "Otra partida".
 
-La salud no se recupera entre duelos. Más adelante habrá ruta, saloon, amuletos y jefes (ver `ROADMAP.md`).
+Al ganar un duelo recuperas 4 de salud, sin pasar del máximo (D-014). Más adelante habrá ruta, saloon, amuletos y jefes (ver `ROADMAP.md`).
 
 ## El tambor
 
@@ -27,7 +27,7 @@ La salud no se recupera entre duelos. Más adelante habrá ruta, saloon, amuleto
 
 Por turnos. Empieza el jugador.
 
-**Turno del jugador.** Ve su recámara actual y las dos siguientes. Elige:
+**Turno del jugador.** Ve su tambor entero, con la recámara actual y las dos siguientes resaltadas. Elige:
 - **Disparar**: se resuelve la bala actual y el puntero avanza. Termina su turno.
 - **Girar**: gasta un giro (2 por duelo) y el puntero va a una recámara al azar. Después debe disparar o volver a girar si le quedan giros.
 
@@ -67,7 +67,7 @@ Orden de cálculo del daño: base, más bonificaciones (Rebote, personaje), meno
 | Rival | Salud | Tambor (fijo) | Comportamiento |
 | --- | --- | --- | --- |
 | El Forastero | 12 | Plomo, vacía, Plomo, Fogueo, vacía, Plomo | Siempre dispara |
-| El Cuatrero | 16 | Fuego, Plomo, Dinamita, vacía, Doble, Fogueo | Siempre dispara |
+| El Cuatrero | 14 | Fuego, Plomo, Dinamita, vacía, Doble, Fogueo | Siempre dispara |
 
 Los rivales no giran en el hito 1.
 
