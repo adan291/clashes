@@ -1,0 +1,12 @@
+-- Números de balance de las balas. Provisionales: se ajustan aquí, no en las reglas.
+-- name y letter/color son para la presentación (tarea 8).
+return {
+    plomo = { name = "Plomo", letter = "P", color = { 0.75, 0.75, 0.78 }, damage = 2 },
+    fogueo = { name = "Fogueo", letter = "F", color = { 0.35, 0.6, 0.95 }, shield = 3 },
+    rebote = { name = "Rebote", letter = "R", color = { 0.4, 0.85, 0.5 }, damage = 1, next_bonus = 2 },
+    doble = { name = "Doble", letter = "D", color = { 0.95, 0.8, 0.3 }, hits = 2, damage = 1 },
+    fuego = { name = "Fuego", letter = "U", color = { 0.95, 0.45, 0.2 }, damage = 1, burn_turns = 2, burn_damage = 1 },
+    dinamita = { name = "Dinamita", letter = "N", color = { 0.85, 0.2, 0.25 }, fuse_turns = 2, fuse_damage = 5 },
+    punta_hueca = { name = "Punta hueca", letter = "H", color = { 0.7, 0.45, 0.85 }, damage = 1, damage_no_shield = 4 },
+    plata = { name = "Plata", letter = "A", color = { 0.9, 0.92, 1.0 }, damage = 1, per_empty = 1 },
+}

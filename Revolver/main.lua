@@ -1,10 +1,13 @@
 -- Arranque y modos de ejecución.
 --   (sin argumentos)          juego
 --   --test                    pruebas, exit 1 si alguna falla
---   --sim N                   simulación con bot (tarea 7)
+--   --sim N                   simulación con bot
 --   --frames N [--shot F]     arranca, captura en el fotograma N y sale con 0
+--   --char ID --seed N        salta la selección y empieza con ese personaje; --seed fija la semilla (1 con --frames)
+--   --keys a,b,c              teclas que se pulsan al empezar (para capturas de estados concretos);
+--                             "wait" termina la animación pendiente sin pulsar nada
 
-local mode = { kind = "game", frames = nil, shot = nil, sims = 0, count = 0 }
+local mode = { kind = "game", frames = nil, shot = nil, sims = 0, count = 0, char = nil, seed = nil, keys = {} }
 
 local function parse(args)
     for i, a in ipairs(args) do
@@ -12,10 +15,15 @@ local function parse(args)
         if a == "--sim" then mode.kind = "sim"; mode.sims = tonumber(args[i + 1]) or 100 end
         if a == "--frames" then mode.frames = tonumber(args[i + 1]) end
         if a == "--shot" then mode.shot = args[i + 1] end
+        if a == "--char" then mode.char = args[i + 1] end
+        if a == "--seed" then mode.seed = tonumber(args[i + 1]) end
+        if a == "--keys" then
+            for k in (args[i + 1] or ""):gmatch("[^,]+") do mode.keys[#mode.keys + 1] = k end
+        end
     end
 end
 
-local title_font, body_font
+local Screens
 
 function love.load(args)
     parse(args)
@@ -27,16 +35,33 @@ function love.load(args)
     end
 
     if mode.kind == "sim" then
-        print("Simulación: sin implementar (tarea 7).")
+        print(require("src.rules.sim").format(require("src.rules.sim").run(mode.sims)))
         love.event.quit(0)
         return
     end
 
-    title_font = love.graphics.newFont(64)
-    body_font = love.graphics.newFont(20)
+    local seed = mode.seed or (mode.frames and 1) or os.time()
+    Screens = require("src.ui.screens")
+    if mode.char then
+        local run, events = require("src.rules.run").new(mode.char, seed)
+        Screens.push(require("src.ui.duel_view"), run, events, seed)
+    else
+        Screens.push(require("src.ui.select"), seed)
+    end
+    -- Cada tecla espera a que termine la animación anterior (se salta de golpe); la animación de
+    -- la última queda en marcha para poder capturarla a mitad con --frames.
+    for _, k in ipairs(mode.keys) do
+        local top = Screens.top()
+        if top.skip then top:skip() end
+        Screens.keypressed(k)
+    end
 end
 
 function love.update(dt)
+    -- Con --frames el tiempo avanza 1/60 por fotograma: la captura sale siempre en el mismo
+    -- momento de la animación, vaya la máquina a los fotogramas que vaya.
+    if mode.frames then dt = 1 / 60 end
+    if Screens then Screens.update(dt) end
     if not mode.frames then return end
     mode.count = mode.count + 1
     if mode.count == mode.frames and mode.shot then
@@ -48,17 +73,14 @@ function love.update(dt)
 end
 
 function love.draw()
-    if not title_font then return end
-    local w, h = love.graphics.getDimensions()
-    love.graphics.clear(0.18, 0.11, 0.08)
-    love.graphics.setColor(0.95, 0.85, 0.6)
-    love.graphics.setFont(title_font)
-    love.graphics.printf("REVOLVER", 0, h / 2 - 60, w, "center")
-    love.graphics.setFont(body_font)
-    love.graphics.printf("Esqueleto (tarea 1). Esc para salir.", 0, h / 2 + 30, w, "center")
-    love.graphics.setColor(1, 1, 1)
+    if Screens then Screens.draw() end
 end
 
 function love.keypressed(key)
-    if key == "escape" then love.event.quit(0) end
+    if key == "escape" then love.event.quit(0) return end
+    if Screens then Screens.keypressed(key) end
+end
+
+function love.mousepressed(x, y, button)
+    if Screens then Screens.mousepressed(x, y, button) end
 end

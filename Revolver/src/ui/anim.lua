@@ -1,0 +1,368 @@
+-- Cola de animación del duelo. Reproduce en orden los eventos que devuelven las reglas, con
+-- tiempos y efectos (giro del tambor, nombre de la bala, números flotantes, sacudida).
+-- No calcula reglas ni toca el duelo (R8.6): lleva un "modelo mostrado" (salud, escudo,
+-- quemadura, mechas, puntero) que solo cambia con los datos de cada evento, y al vaciarse la
+-- cola se iguala al estado real con sync(). Sin love.*: se prueba en tests/test_anim.lua.
+--
+-- Uso desde la pantalla:
+--   local a = Anim.new(); a:reset(duelo)        -- antes de reproducir los eventos de Duel.new
+--   a:push(eventos, lineas, inicios)            -- lineas/inicios de Text.describe
+--   a:update(dt); if not a:busy() then a:sync(duelo) end
+-- a.on_line(linea) se llama cuando empieza el evento de esa línea del registro.
+local Cylinder = require("src.rules.cylinder")
+local Text = require("src.ui.text")
+
+local M = {}
+M.__index = M
+
+local SIZE = Cylinder.SIZE
+
+-- Duración de cada paso de la cola, en segundos. Presentación, no balance.
+M.STEP = {
+    spin = 0.75,         -- giro con vuelta completa hasta la recámara
+    spin_start = 0.55,   -- giro automático al empezar el duelo
+    spin_chosen = 0.45,  -- El Tahúr coloca el tambor en la opción elegida
+    spin_options = 0.30,
+    turn_player = 0.15,
+    turn_rival = 0.35,
+    fire = 0.45,
+    trait = 0.35,
+    damage = 0.40,
+    damage_big = 0.55,   -- 4 o más de daño: algo más de pausa
+    click = 0.45,
+    shield = 0.40,
+    shield_lost = 0.30,
+    burn = 0.35,
+    fuse = 0.40,
+    fuse_tick = 0.30,
+    win = 0.50,
+}
+M.BIG_HIT = 4
+M.ADVANCE = { delay = 0.15, dur = 0.25 } -- el tambor pasa a la recámara siguiente tras disparar
+M.FLOAT_LIFE = 1.1
+M.NAME_LIFE = 0.9
+M.TRAUMA_DECAY = 1.6 -- por segundo
+M.MAX_DT = 1 / 20
+
+local function copy_fuses(list)
+    local out = {}
+    for i, f in ipairs(list) do out[i] = { turns = f.turns, damage = f.damage } end
+    return out
+end
+
+local function snapshot(f)
+    return {
+        hp = f.hp,
+        max_hp = f.max_hp,
+        shield = f.shield,
+        burn_turns = f.burn_turns,
+        fuses = copy_fuses(f.fuses),
+        next_bonus = f.next_bonus,
+        pointer = f.cylinder.pointer,
+    }
+end
+
+local function wrap(i)
+    return (i - 1) % SIZE + 1
+end
+
+local function ease_out_cubic(x)
+    local u = 1 - x
+    return 1 - u * u * u
+end
+
+function M.new()
+    local self = setmetatable({}, M)
+    self.queue = {}
+    self.step = nil
+    self.time = 0
+    self.trauma = 0
+    self.floaters = {}
+    self.on_line = nil
+    return self
+end
+
+-- Empieza un duelo nuevo. Los tambores se muestran en la recámara 1 (como los crea Cylinder.new)
+-- y los eventos de giro iniciales los llevan a su sitio.
+function M:reset(duel)
+    self.queue, self.step, self.floaters, self.trauma = {}, nil, {}, 0
+    self.shown = { player = snapshot(duel.player), rival = snapshot(duel.rival) }
+    self.rot, self.tween, self.spinning, self.flash, self.muzzle = {}, {}, {}, {}, {}
+    self.bar, self.ghost, self.ghost_hold, self.fuse_cursor = {}, {}, {}, {}
+    for _, side in ipairs({ "player", "rival" }) do
+        self.shown[side].pointer = 1
+        self.rot[side] = 1
+        self.flash[side], self.muzzle[side] = 0, 0
+        self.bar[side] = self.shown[side].hp
+        self.ghost[side] = self.shown[side].hp
+        self.ghost_hold[side] = 0
+        self.fuse_cursor[side] = 1
+    end
+    self.actor = "player"
+    self.winner = nil
+end
+
+-- Encola eventos. lines/starts (opcionales) vienen de Text.describe(events): la línea k se
+-- anuncia cuando empieza el evento starts[k].
+function M:push(events, lines, starts)
+    local by_event = {}
+    for k, line in ipairs(lines or {}) do
+        local i = starts[k]
+        by_event[i] = by_event[i] or {}
+        table.insert(by_event[i], line)
+    end
+    for i, ev in ipairs(events) do
+        self.queue[#self.queue + 1] = { ev = ev, lines = by_event[i] }
+    end
+end
+
+function M:busy()
+    if self.step or #self.queue > 0 then return true end
+    for _, tw in pairs(self.tween) do
+        if tw then return true end
+    end
+    return false
+end
+
+-- Duración que falta, sin contar los efectos que siguen tras el último paso.
+function M:remaining()
+    local total = self.step and (self.step.dur - self.step.t) or 0
+    for _, item in ipairs(self.queue) do total = total + M.step_duration(item.ev) end
+    return total
+end
+
+function M.step_duration(ev)
+    local S = M.STEP
+    local t = ev.type
+    if t == "spin" then
+        if ev.chosen then return S.spin_chosen end
+        return ev.spins_left and S.spin or S.spin_start
+    elseif t == "turn" then
+        return ev.who == "rival" and S.turn_rival or S.turn_player
+    elseif t == "damage" then
+        return ev.amount >= M.BIG_HIT and S.damage_big or S.damage
+    end
+    return S[t] or 0.3
+end
+
+-- Efectos ---------------------------------------------------------------------------------------
+
+-- kind: "name", "damage", "absorbed", "shield", "click", "status", "trait".
+function M:float(side, kind, text, bullet)
+    local n, under_name = 0, false
+    for _, f in ipairs(self.floaters) do
+        if f.side == side and f.kind ~= "name" and f.age < 0.5 then n = n + 1 end
+        if f.side == side and f.kind == "name" then under_name = true end
+    end
+    self.floaters[#self.floaters + 1] = {
+        side = side, kind = kind, text = text, bullet = bullet, age = 0,
+        life = kind == "name" and M.NAME_LIFE or M.FLOAT_LIFE,
+        stack = kind == "name" and 0 or n,
+        under_name = kind ~= "name" and under_name, -- comparte sitio con el nombre de la bala
+    }
+end
+
+function M:add_trauma(x)
+    self.trauma = math.min(1, self.trauma + x)
+end
+
+-- Desplazamiento de la sacudida (trauma al cuadrado, senos de frecuencias distintas).
+function M:shake(max_x, max_y)
+    local s = self.trauma * self.trauma
+    return max_x * s * math.sin(self.time * 51), max_y * s * math.sin(self.time * 69 + 1.3)
+end
+
+-- Gira el tambor de `side` hasta `slot`; laps vueltas completas extra.
+function M:rotate(side, slot, dur, laps, delay)
+    local old = self.tween[side]
+    if old then self.rot[side] = old.to end -- termina el giro anterior
+    local from = self.rot[side]
+    local delta = (slot - wrap(from)) % SIZE + SIZE * (laps or 0)
+    self.tween[side] = { from = from, to = from + delta, t = 0, dur = dur, delay = delay or 0, spin = (laps or 0) > 0 }
+    self.spinning[side] = (laps or 0) > 0
+end
+
+-- Puntero que decide qué recámaras se ven: el anterior mientras el tambor se mueve.
+function M:view_pointer(side)
+    local tw = self.tween[side]
+    if tw then return wrap(tw.from) end
+    return self.shown[side].pointer
+end
+
+-- Paso de un evento ------------------------------------------------------------------------------
+
+local function other(side)
+    return side == "player" and "rival" or "player"
+end
+
+function M:apply(ev)
+    local t = ev.type
+    local sh = self.shown
+    if t == "spin" then
+        sh[ev.who].pointer = ev.slot
+        if ev.chosen then
+            self:rotate(ev.who, ev.slot, M.STEP.spin_chosen, 0)
+        else
+            self:rotate(ev.who, ev.slot, ev.spins_left and M.STEP.spin or M.STEP.spin_start, 1)
+        end
+    elseif t == "turn" then
+        self.actor = ev.who
+        self.fuse_cursor[ev.who] = 1
+    elseif t == "fire" then
+        sh[ev.who].pointer = wrap(ev.slot + 1)
+        self:float(ev.who, "name", Text.bullet_name(ev.bullet), ev.bullet)
+        if ev.bullet then -- la recámara vacía no da fogonazo ni sacudida: solo el clic
+            self.muzzle[ev.who] = 1
+            self:add_trauma(0.12)
+        end
+        self:rotate(ev.who, wrap(ev.slot + 1), M.ADVANCE.dur, 0, M.ADVANCE.delay)
+    elseif t == "trait" then
+        self:float(ev.who, "trait", "x2: otra vez")
+    elseif t == "damage" then
+        local f = sh[ev.target]
+        f.shield = math.max(0, f.shield - ev.absorbed)
+        f.hp = math.max(0, f.hp - ev.amount)
+        if ev.absorbed > 0 then self:float(ev.target, "absorbed", "-" .. ev.absorbed .. " escudo") end
+        if ev.amount > 0 or ev.absorbed == 0 then
+            self:float(ev.target, "damage", "-" .. ev.amount)
+        end
+        if ev.amount > 0 then
+            self.flash[ev.target] = 1
+            self.ghost_hold[ev.target] = 0.35
+            local base = ev.target == "player" and 0.30 or 0.20
+            self:add_trauma(base + 0.08 * ev.amount)
+        end
+        if ev.cause == "burn" then
+            f.burn_turns = ev.turns_left or math.max(0, f.burn_turns - 1)
+        elseif ev.cause == "fuse" then
+            local src = ev.source or other(ev.target)
+            table.remove(sh[src].fuses, self.fuse_cursor[src])
+        end
+    elseif t == "click" then
+        local who = ev.source or self.actor
+        self:float(who, "click", "clic")
+    elseif t == "shield" then
+        sh[ev.target].shield = sh[ev.target].shield + ev.amount
+        self:float(ev.target, "shield", "+" .. ev.amount .. " escudo")
+    elseif t == "shield_lost" then
+        sh[ev.target].shield = 0
+        self:float(ev.target, "status", "pierde el escudo")
+    elseif t == "burn" then
+        sh[ev.target].burn_turns = ev.turns
+        self:float(ev.target, "status", "quemado")
+    elseif t == "fuse" then
+        local src = ev.source or other(ev.target)
+        table.insert(sh[src].fuses, { turns = ev.turns, damage = ev.amount })
+        self:float(src, "status", "mecha encendida")
+    elseif t == "fuse_tick" then
+        local list = sh[ev.source].fuses
+        local i = self.fuse_cursor[ev.source]
+        if list[i] then list[i].turns = ev.turns_left end
+        self.fuse_cursor[ev.source] = i + 1
+    elseif t == "win" then
+        self.winner = ev.who
+    end
+end
+
+local function start_next(self)
+    local item = table.remove(self.queue, 1)
+    if not item then
+        self.step = nil
+        return
+    end
+    self.step = { ev = item.ev, t = 0, dur = M.step_duration(item.ev) }
+    self:apply(item.ev)
+    if self.on_event and not self.silent then self.on_event(item.ev) end
+    if item.lines and self.on_line then
+        for _, line in ipairs(item.lines) do self.on_line(line) end
+    end
+end
+
+-- Avanza efectos y cola.
+function M:update(dt)
+    dt = math.min(dt, M.MAX_DT)
+    self.time = self.time + dt
+    self.trauma = math.max(0, self.trauma - M.TRAUMA_DECAY * dt)
+
+    for side, tw in pairs(self.tween) do
+        if tw then
+            if tw.delay > 0 then
+                tw.delay = tw.delay - dt
+            else
+                tw.t = tw.t + dt
+                if tw.t >= tw.dur then
+                    self.rot[side] = wrap(tw.to)
+                    self.tween[side] = false
+                    self.spinning[side] = false
+                else
+                    self.rot[side] = tw.from + (tw.to - tw.from) * ease_out_cubic(tw.t / tw.dur)
+                end
+            end
+        end
+    end
+
+    for _, side in ipairs({ "player", "rival" }) do
+        self.flash[side] = math.max(0, self.flash[side] - dt * 4)
+        self.muzzle[side] = math.max(0, self.muzzle[side] - dt * 5)
+        local target = self.shown[side].hp
+        self.bar[side] = self.bar[side] + (target - self.bar[side]) * math.min(1, dt * 12)
+        if math.abs(self.bar[side] - target) < 0.01 then self.bar[side] = target end
+        if self.ghost_hold[side] > 0 then
+            self.ghost_hold[side] = self.ghost_hold[side] - dt
+        else
+            self.ghost[side] = math.max(target, self.ghost[side] - dt * 8)
+            if self.ghost[side] < target then self.ghost[side] = target end
+        end
+    end
+
+    local alive = {}
+    for _, f in ipairs(self.floaters) do
+        f.age = f.age + dt
+        if f.age < f.life then alive[#alive + 1] = f end
+    end
+    self.floaters = alive
+
+    if not self.step then start_next(self) end
+    local guard = 0
+    while self.step do
+        if self.step.t + dt < self.step.dur then
+            self.step.t = self.step.t + dt
+            break
+        end
+        dt = math.max(0, dt - (self.step.dur - self.step.t))
+        start_next(self)
+        guard = guard + 1
+        if guard > 1000 then error("la cola de animación no avanza") end
+        if dt <= 0 then break end
+    end
+end
+
+-- Reproduce de golpe lo que queda (para --keys y pruebas). Los efectos visuales se descartan.
+function M:finish()
+    self.silent = true -- saltar la animación no hace sonar todo de golpe
+    while self.step or #self.queue > 0 do start_next(self) end
+    self.silent = false
+    for side, tw in pairs(self.tween) do
+        if tw then self.rot[side] = wrap(tw.to) end
+        self.tween[side] = false
+        self.spinning[side] = false
+    end
+    for _, side in ipairs({ "player", "rival" }) do
+        self.bar[side] = self.shown[side].hp
+        self.ghost[side] = self.shown[side].hp
+        self.flash[side], self.muzzle[side] = 0, 0
+    end
+    self.floaters = {}
+    self.trauma = 0
+end
+
+-- Iguala el modelo mostrado al estado real (con la cola vacía). Solo lee el duelo.
+function M:sync(duel)
+    for _, side in ipairs({ "player", "rival" }) do
+        local s = snapshot(duel[side])
+        self.shown[side] = s
+        if not self.tween[side] then self.rot[side] = s.pointer end
+    end
+end
+
+return M

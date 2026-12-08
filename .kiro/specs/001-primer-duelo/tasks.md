@@ -33,46 +33,46 @@ Si una tarea en Auto falla dos veces seguidas en lo mismo, repetirla en Opus en 
   - Verificar: prueba que falla a propósito da exit 1 (no se deja); error de Lua forzado da exit 1 con traza; captura generada.
   - _R1_
 
-- [ ] 2. Generador y tambor
+- [x] 2. Generador y tambor
   - `rng.lua`, `cylinder.lua` y pruebas: avance de 6 a 1, giro conserva el orden, determinismo, distribución del giro aproximadamente uniforme.
   - _R2_
 
-- [ ] 3. Balas
+- [x] 3. Balas
   - `data/bullets.lua`, `rules/bullets.lua`, prueba por bala y del orden de cálculo con escudo.
   - _R4_
 
-- [ ] 4. Duelo
+- [x] 4. Duelo
   - `duel.lua`: turnos, giros limitados, inicio de turno (quemadura, mecha, escudo), fin y empate, eventos. Rivales siempre disparan.
   - _R3, R5.2_
 
-- [ ] 5. Personajes y rivales
+- [x] 5. Personajes y rivales
   - `data/characters.lua`, `data/rivals.lua`, rasgos de El Chico y El Tahúr, vista de recámaras (R5.3) con pruebas.
   - _R5_
 
-- [ ] 6. Partida y recompensa
+- [x] 6. Partida y recompensa
   - `run.lua`: secuencia completa, salud conservada, recompensa (3 distintas, sustituir recámara, pasar).
   - _R6_
 
-- [ ] 7. Bot y simulación
+- [x] 7. Bot y simulación
   - `bot.lua` y `--sim N`; informe de tasa de victoria por personaje, turnos y daño. Añadir 200 partidas a `check.ps1`.
   - Entregar al usuario la primera tabla de equilibrio.
   - _R7_
 
-- [ ] 8. Pantalla del duelo (estática)
+- [x] 8. Pantalla del duelo (estática)
   - `screens.lua`, `duel_view.lua`: tambores, puntero, recámaras visibles, barras, intención, registro, controles. Jugable sin animaciones.
   - Captura revisada.
   - _R8.1, R8.3, R8.4, R8.5_
 
-- [ ] 9. Animación y efectos
+- [x] 9. Animación y efectos
   - `anim.lua`: giro hasta la recámara, nombre de la bala, daño flotante, sacudida, bloqueo de entrada durante la cola.
   - Capturas en mitad de una animación revisadas.
   - _R8.2, R8.6_
 
-- [ ] 10. Sonido
+- [x] 10. Sonido
   - `sfx.lua`: disparo, clic de vacía, giro, impacto en escudo. Pedir al usuario que lo escuche.
   - _R8.2_
 
-- [ ] 11. Selección, recompensa y final
+- [x] 11. Selección, recompensa y final
   - `select.lua`, `reward.lua`, `final.lua`. Partida completa de principio a fin con "Otra partida".
   - _R6, R8_
 
