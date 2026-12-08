@@ -1,0 +1,38 @@
+# Godot 4
+.godot/
+.mono/
+data_*/
+*.translation
+export_credentials.cfg
+*.exe~
+
+# Compilados y exportaciones
+/build/
+/export/
+
+# Logs
+*.log
+
+# Secretos locales
+.env
+.env.*
+*.key
+*.pem
+
+# Sistema operativo
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Editores
+.vscode/
+.idea/
+*.swp
+
+# Python (herramientas locales, por ejemplo gdtoolkit)
+.venv/
+__pycache__/
+
+# LÖVE
+*.love
+/Revolver/build/
