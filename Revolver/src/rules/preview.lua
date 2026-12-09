@@ -1,0 +1,152 @@
+-- Previsión del disparo (Spec 005). Reglas puras: sin love.graphics/audio/window.
+--
+-- Preview.current(duel, side, slot) calcula qué haría ahora el disparo de `side` sin hacerlo:
+-- copia en profundidad los dos combatientes (con su tambor) y llama a Duel.resolve_shot sobre la
+-- copia. No toca el duelo, su generador ni su historial.
+-- slot (opcional): recámara desde la que se dispararía (opciones de giro de El Tahúr); por
+-- defecto, la del puntero.
+--
+-- Devuelve uno de:
+--   { lassoed = true, slot }  el tirador está enlazado: el disparo será un clic
+--   { click = true, slot }    recámara vacía o gastada
+--   { bullet, slot, hits = { { raw, absorbed, dodged, parts } }, total, twice, chain, saloon,
+--     rebote, plata, dead, shielded, shield, heal, fuse }
+-- raw = daño bruto del impacto (amount + absorbed + dodged); total = suma de raw. twice = el doble
+-- de El Chico se resuelve dos veces. chain y saloon = lo que suman (nil si no aplican). rebote =
+-- bonus de Rebote gastado. plata y dead = bonus de Plata y recámaras contadas. shielded = Punta hueca
+-- contra escudo. shield, heal y fuse = suma de los eventos de Fogueo, Whisky y Dinamita (nil si no hay).
+-- Los efectos de inicio de turno (quemaduras, mechas) no entran: es el disparo, no el turno.
+local Duel = require("src.rules.duel")
+local Bullets = require("src.rules.bullets")
+local BulletData = require("src.data.bullets")
+
+local M = {}
+
+-- Copia en profundidad con metatablas (Cylinder, Bandolier) y referencias repetidas.
+local function deep_copy(v, seen)
+    if type(v) ~= "table" then return v end
+    seen = seen or {}
+    if seen[v] then return seen[v] end
+    local c = {}
+    seen[v] = c
+    for k, x in pairs(v) do
+        c[deep_copy(k, seen)] = deep_copy(x, seen)
+    end
+    return setmetatable(c, getmetatable(v))
+end
+
+M.deep_copy = deep_copy
+
+local function summarize(events, shooter_side, bullet, slot)
+    local s = { bullet = bullet, slot = slot, hits = {}, total = 0 }
+    for _, ev in ipairs(events) do
+        if ev.type == "damage" and ev.source == shooter_side then
+            local raw = ev.amount + (ev.absorbed or 0) + (ev.dodged or 0)
+            s.hits[#s.hits + 1] = { raw = raw, absorbed = ev.absorbed or 0, dodged = ev.dodged, parts = ev.parts }
+            s.total = s.total + raw
+            local p = ev.parts
+            if p then
+                if p.rebote and p.rebote > 0 then s.rebote = (s.rebote or 0) + p.rebote end
+                if p.plata and s.plata == nil then s.plata, s.dead = p.plata, p.dead end
+                if p.shielded ~= nil and s.shielded == nil then s.shielded = p.shielded end
+            end
+        elseif ev.type == "trait" and ev.trait == "double_first_slot" then
+            s.twice = true
+        elseif ev.type == "trait" and ev.trait == "chain_bonus" then
+            s.chain = ev.amount
+        elseif ev.type == "shield" or ev.type == "heal" or ev.type == "fuse" then
+            s[ev.type] = (s[ev.type] or 0) + ev.amount
+        end
+    end
+    return s
+end
+
+function M.current(duel, side, slot)
+    local shooter = deep_copy(duel:fighter(side))
+    local target = deep_copy(duel:fighter(side == "player" and "rival" or "player"))
+    local cyl = shooter.cylinder
+    if slot then cyl.pointer = slot end
+    slot = cyl.pointer
+    if shooter.lassoed then return { lassoed = true, slot = slot } end
+    local bullet = cyl:live(slot)
+    if not bullet then return { click = true, slot = slot } end
+    local dead_slots = cyl:empty_count() + cyl:spent_count()
+    local saloon = shooter.bonus and shooter.bonus.bullet_id == bullet and shooter.bonus.amount or nil
+    local events = Duel.resolve_shot(shooter, target, bullet, slot, dead_slots)
+    local s = summarize(events, shooter.side, bullet, slot)
+    s.saloon = saloon
+    return s
+end
+
+-- Preview.plan(bullets, opts): modificadores por orden del tambor y nominal de cada recámara, para
+-- la carga y para "Luego"/"Después". No es un pronóstico del duelo: supone una vuelta en orden.
+-- bullets: lista de recámaras (id o false). opts = { trait, chain_bonus, bonus = {bullet_id, amount},
+-- spent = { [i] = true }, target_shield } (todo opcional; target_shield 0 por defecto).
+-- Devuelve una lista del tamaño del tambor: false en recámaras vacías o gastadas; en las demás
+--   { slot, bullet, rebote_from, rebote, chain, saloon, twice, dead, gives_to, nominal }
+-- rebote_from/rebote: recámara del Rebote que le da su bonus y cuánto (nil si no recibe).
+-- gives_to (solo Rebote): receptora de su bonus = primera recámara posterior, dando la vuelta, con
+-- bala viva que gasta el bonus (Bullets.consumes_bonus); puede ser el mismo Rebote.
+-- chain: +N de El Predicador si la recámara anterior tiene viva la misma bala (un clic rompe la
+-- cadena). saloon: lo que suma Saloon. twice: recámara 1 de El Chico. dead (solo Plata): vacías y
+-- gastadas. nominal: resumen como el de current, con Duel.resolve_shot sobre un tirador hipotético
+-- (next_bonus = el Rebote que recibe, last_fired = la bala anterior si es igual) y un blanco con
+-- target_shield y salud de sobra.
+local BIG_HP = 1000
+
+function M.plan(bullets, opts)
+    opts = opts or {}
+    local spent = opts.spent or {}
+    local n = #bullets
+    local live, dead = {}, 0
+    for i = 1, n do
+        live[i] = bullets[i] and not spent[i] and bullets[i] or nil
+        if not live[i] then dead = dead + 1 end
+    end
+    local function ahead(i, k) return (i - 1 + k) % n + 1 end
+
+    local plan, from = {}, {}
+    for i = 1, n do
+        if live[i] == "rebote" then
+            for k = 1, n do
+                local j = ahead(i, k)
+                if live[j] and Bullets.consumes_bonus(live[j]) then
+                    from[j] = i
+                    break
+                end
+            end
+        end
+    end
+    for i = 1, n do
+        local id = live[i]
+        if not id then
+            plan[i] = false
+        else
+            local prev = live[ahead(i, n - 1)]
+            local shooter = {
+                side = "player", hp = 1, max_hp = BIG_HP, shield = 0, burn_turns = 0, fuses = {},
+                next_bonus = from[i] and BulletData.rebote.next_bonus or 0,
+                trait = opts.trait, chain_bonus = opts.chain_bonus, bonus = opts.bonus,
+                last_fired = prev == id and id or nil, dodge = false, lassoed = false,
+            }
+            local target = {
+                side = "rival", hp = BIG_HP, max_hp = BIG_HP, shield = opts.target_shield or 0,
+                burn_turns = 0, fuses = {}, next_bonus = 0, dodge = false, lassoed = false,
+            }
+            local events = Duel.resolve_shot(shooter, target, id, i, dead)
+            local s = summarize(events, "player", id, i)
+            s.saloon = opts.bonus and opts.bonus.bullet_id == id and opts.bonus.amount or nil
+            plan[i] = {
+                slot = i, bullet = id,
+                rebote_from = from[i], rebote = from[i] and BulletData.rebote.next_bonus or nil,
+                chain = s.chain, saloon = s.saloon, twice = s.twice,
+                dead = id == "plata" and dead or nil,
+                nominal = s,
+            }
+        end
+    end
+    for j, i in pairs(from) do plan[i].gives_to = j end
+    return plan
+end
+
+return M

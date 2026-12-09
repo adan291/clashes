@@ -53,7 +53,8 @@ function S.test_real_duel_marks_match_fires()
         feed(evs)
         for _ = 1, 12 do
             if d:is_over() then break end
-            feed(d:player_fire())
+            -- Sin balas (Spec 003 R2.2) recarga; el giro tras recargar empieza vuelta nueva.
+            feed(d:must_reload() and d:player_reload_close(d:player_reload_start()) or d:player_fire())
             if d.phase == "rival" then feed(d:rival_turn()) end
             for slot = 1, 6 do t.eq(s.player[slot], expected[slot]) end
             if not d:is_over() then t.eq(s.player[d.player.cylinder.pointer], nil, "la actual no está marcada") end

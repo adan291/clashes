@@ -144,13 +144,30 @@ function S.test_punta_hueca_4_sin_escudo_1_con_escudo()
 end
 
 function S.test_plata_suma_1_por_recamara_vacia()
-    local ctx, _, tg = setup({ "plata", "plomo" }) -- 4 vacías
+    local ctx, _, tg = setup({ "plata", "plomo", "plomo", "plomo", "plomo" }) -- 1 vacía
     Bullets.resolve("plata", ctx)
-    t.eq(tg.hp, 10 - 5)
-    ctx.shooter.cylinder:set(3, "plomo")
+    t.eq(tg.hp, 10 - 2)
+    ctx.shooter.cylinder:set(3, nil)
     tg.hp = 10
     Bullets.resolve("plata", ctx)
-    t.eq(tg.hp, 10 - 4, "con 3 vacías")
+    t.eq(tg.hp, 10 - 3, "con 2 vacías")
+end
+
+function S.test_plata_cuenta_gastadas_y_tiene_tope()
+    local ctx, _, tg = setup({ "plata", "plomo", "plomo", "plomo", "plomo" }) -- 1 vacía
+    local cyl = ctx.shooter.cylinder
+    cyl:spend(2)
+    Bullets.resolve("plata", ctx)
+    t.eq(tg.hp, 10 - 3, "1 vacía + 1 gastada = +2")
+    cyl:spend(3); cyl:spend(4); cyl:spend(5) -- 1 vacía + 4 gastadas
+    tg.hp = 10
+    Bullets.resolve("plata", ctx)
+    t.eq(tg.hp, 10 - (1 + Data.plata.max_bonus), "con 5 muertas, tope +3")
+    t.eq(Data.plata.max_bonus, 3, "tope provisional D-030")
+    tg.hp = 10
+    ctx.dead_slots = 1 -- el duelo pasa la cuenta
+    Bullets.resolve("plata", ctx)
+    t.eq(tg.hp, 10 - 2, "usa la cuenta del contexto")
 end
 
 function S.test_orden_de_calculo_base_bonus_escudo_salud()
@@ -186,12 +203,175 @@ function S.test_bala_desconocida_da_error()
     t.eq(ok, false)
 end
 
+-- Spec 004, R5 (D-048) ---------------------------------------------------------------------
+
+function S.test_esquiva_no_dana_y_anula_el_siguiente_dano()
+    local ctx, s, tg = setup()
+    local ev = Bullets.resolve("esquiva", ctx)
+    t.eq(#ev, 1); t.eq(ev[1].type, "dodge"); t.eq(ev[1].target, "player"); t.eq(ev[1].already, nil)
+    t.eq(tg.hp, 10, "no dispara")
+    t.eq(s.dodge, true)
+    local back = { shooter = tg, target = s }
+    local hitev = Bullets.resolve("plomo", back)
+    t.eq(s.hp, 10, "el Plomo queda anulado")
+    t.eq(hitev[1].amount, 0); t.eq(hitev[1].dodged, 2)
+    t.eq(s.dodge, false, "se gasta")
+    Bullets.resolve("plomo", back)
+    t.eq(s.hp, 8, "solo uno")
+end
+
+function S.test_esquiva_no_se_acumula()
+    local ctx, s, tg = setup()
+    Bullets.resolve("esquiva", ctx)
+    local ev = Bullets.resolve("esquiva", ctx)
+    t.eq(ev[1].already, true)
+    local back = { shooter = tg, target = s }
+    Bullets.resolve("plomo", back)
+    Bullets.resolve("plomo", back)
+    t.eq(s.hp, 8, "dos Esquivas anulan un solo impacto")
+end
+
+function S.test_esquiva_va_antes_del_escudo()
+    local _, s, tg = setup()
+    s.dodge = true
+    s.shield = 3
+    Bullets.resolve("plomo", { shooter = tg, target = s })
+    t.eq(s.shield, 3, "el escudo no se toca")
+    t.eq(s.hp, 10)
+end
+
+function S.test_esquiva_con_doble_anula_solo_el_primer_impacto()
+    local _, s, tg = setup()
+    s.dodge = true
+    local ev = Bullets.resolve("doble", { shooter = tg, target = s })
+    t.eq(ev[1].dodged, 1); t.eq(ev[2].dodged, nil); t.eq(ev[2].amount, 1)
+    t.eq(s.hp, 9)
+end
+
+function S.test_esquiva_anula_tambien_quemadura_o_mecha()
+    local _, s = setup()
+    s.dodge = true
+    local ev = Bullets.deal_damage(s, 5) -- el duelo usa deal_damage para quemaduras y mechas
+    t.eq(ev.dodged, 5); t.eq(s.hp, 10); t.eq(s.dodge, false)
+end
+
+function S.test_whisky_cura_2_sin_pasar_del_maximo()
+    local ctx, s, tg = setup()
+    s.hp = 5
+    local ev = Bullets.resolve("whisky", ctx)
+    t.eq(s.hp, 7); t.eq(ev[1].type, "heal"); t.eq(ev[1].target, "player"); t.eq(ev[1].amount, 2)
+    t.eq(tg.hp, 10, "no dispara")
+    s.hp = 9
+    ev = Bullets.resolve("whisky", ctx)
+    t.eq(s.hp, 10, "tope en el máximo"); t.eq(ev[1].amount, 1)
+    ev = Bullets.resolve("whisky", ctx)
+    t.eq(s.hp, 10); t.eq(ev[1].amount, 0)
+    t.eq(Data.whisky.heal, 2)
+end
+
+function S.test_whisky_con_cadena_cura_mas()
+    local ctx, s = setup()
+    s.hp = 2
+    ctx.extra = 1
+    Bullets.resolve("whisky", ctx)
+    t.eq(s.hp, 5)
+end
+
+function S.test_lazo_1_de_dano_y_enlaza_al_blanco()
+    local ctx, s, tg = setup()
+    s.next_bonus = 2
+    local ev = Bullets.resolve("lazo", ctx)
+    t.eq(tg.hp, 7, "1 + bonus de Rebote")
+    t.eq(ev[1].type, "damage"); t.eq(ev[2].type, "lasso"); t.eq(ev[2].target, "rival")
+    t.eq(tg.lassoed, true)
+    ev = Bullets.resolve("lazo", ctx)
+    t.eq(ev[2].already, true, "no se acumula")
+end
+
+function S.test_lazo_con_escudo_y_con_esquiva_enlaza_igual()
+    local ctx, _, tg = setup()
+    tg.shield = 3
+    local ev = Bullets.resolve("lazo", ctx)
+    t.eq(ev[1].absorbed, 1); t.eq(tg.hp, 10); t.eq(tg.lassoed, true)
+    tg.lassoed, tg.shield, tg.dodge = false, 0, true
+    ev = Bullets.resolve("lazo", ctx)
+    t.eq(ev[1].dodged, 1); t.eq(tg.hp, 10); t.eq(tg.lassoed, true, "la Esquiva anula el daño, no el lazo")
+end
+
 function S.test_todas_las_balas_tienen_datos_y_resolver()
     for id in pairs(Data) do
         local ctx = setup()
         local ok, err = pcall(Bullets.resolve, id, ctx)
         t.truthy(ok, id .. ": " .. tostring(err))
     end
+end
+
+-- Spec 005, tarea 3.1: consumes_bonus dice lo mismo que hace cada resolutor.
+function S.test_consumes_bonus_coincide_con_cada_resolutor()
+    for id in pairs(Data) do
+        local ctx, s = setup()
+        s.next_bonus = 5
+        Bullets.resolve(id, ctx)
+        t.eq(Bullets.consumes_bonus(id), s.next_bonus ~= 5, id)
+    end
+    t.eq(Bullets.consumes_bonus(nil), false, "vacía")
+end
+
+-- Spec 005, tarea 3.1: el desglose suma el daño bruto de cada impacto en muchos contextos.
+function S.test_parts_suman_el_dano_bruto()
+    local checked = 0
+    for id in pairs(Data) do
+        for _, bonus in ipairs({ 0, 2 }) do
+            for _, ex in ipairs({ 0, 1 }) do
+                for _, shield in ipairs({ 0, 2 }) do
+                    for _, dodge in ipairs({ false, true }) do
+                        for _, dead in ipairs({ 0, 2, 5 }) do
+                            local ctx, s, tg = setup()
+                            s.next_bonus, s.hp = bonus, 5
+                            tg.shield, tg.dodge = shield, dodge
+                            ctx.extra, ctx.dead_slots = ex, dead
+                            local ev = Bullets.resolve(id, ctx)
+                            local rebote_total, first = 0, true
+                            for _, e in ipairs(ev) do
+                                local p = e.parts
+                                if e.type == "damage" then
+                                    t.truthy(p, id .. ": damage sin parts")
+                                    local raw = e.amount + e.absorbed + (e.dodged or 0)
+                                    t.eq(p.base + p.rebote + p.extra + (p.plata or 0), raw, id)
+                                    rebote_total = rebote_total + p.rebote
+                                    if not first then t.eq(p.rebote + p.extra, 0, id .. ": bonus fuera del 1er impacto") end
+                                    first = false
+                                    checked = checked + 1
+                                elseif e.type == "shield" or e.type == "fuse" or e.type == "heal" then
+                                    t.truthy(p, id .. ": " .. e.type .. " sin parts")
+                                    t.eq(p.base + p.extra, e.amount, id)
+                                    checked = checked + 1
+                                end
+                            end
+                            if Bullets.consumes_bonus(id) then t.eq(rebote_total, bonus, id .. ": rebote gastado") end
+                            if id == "punta_hueca" then t.eq(ev[1].parts.shielded, shield > 0) end
+                            if id == "plata" then
+                                t.eq(ev[1].parts.dead, dead)
+                                t.eq(ev[1].parts.plata, math.min(Data.plata.per_empty * dead, Data.plata.max_bonus))
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    t.truthy(checked > 0)
+end
+
+function S.test_parts_ejemplos()
+    local ctx, s = setup()
+    s.next_bonus = 2
+    local ev = Bullets.resolve("plomo", ctx)
+    t.eq(ev[1].parts.base, 2); t.eq(ev[1].parts.rebote, 2); t.eq(ev[1].parts.extra, 0)
+    ctx, s = setup()
+    s.next_bonus = 2
+    ev = Bullets.resolve("doble", ctx)
+    t.eq(ev[1].parts.rebote, 2); t.eq(ev[2].parts.rebote, 0); t.eq(ev[2].parts.base, 1)
 end
 
 return S

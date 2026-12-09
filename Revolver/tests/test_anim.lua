@@ -8,7 +8,7 @@ local Run = require("src.rules.run")
 local Bot = require("src.rules.bot")
 local Characters = require("src.data.characters")
 local Rivals = require("src.data.rivals")
-local Cylinder = require("src.rules.cylinder")
+local Weapons = require("src.data.weapons")
 
 local S = {}
 
@@ -37,14 +37,20 @@ local function same_as_rules(a, d, msg)
         end
         t.eq(s.pointer, f.cylinder.pointer, msg .. " " .. side .. " puntero")
         t.eq(a.rot[side], f.cylinder.pointer, msg .. " " .. side .. " tambor en reposo")
+        -- Spec 003 R10.1/R10.2: gastadas, contenido tras recargar y balas sin gastar.
+        for i = 1, f.cylinder:size() do
+            t.eq(s.slots[i], f.cylinder:get(i) or false, msg .. " " .. side .. " recámara " .. i)
+            t.eq(s.spent[i], f.cylinder:is_spent(i), msg .. " " .. side .. " gastada " .. i)
+        end
+        t.eq(a:live_count(side), f.cylinder:live_count(), msg .. " " .. side .. " balas sin gastar")
     end
 end
 
 -- Duelos enteros de ambos personajes contra ambos rivales: tras cada acción, al vaciarse la cola
 -- y antes de sync(), lo mostrado coincide con las reglas solo a partir de los eventos.
 function S.test_replay_matches_rules()
-    local checks = 0
-    for _, cid in ipairs(Characters.order) do
+    local checks, reloads = 0, 0
+    for _, cid in ipairs(Characters.sim_order) do
         for _, rid in ipairs(Rivals.order) do
             for seed = 1, 15 do
                 local d, ev = Duel.new(Characters[cid], Rivals[rid], seed)
@@ -57,7 +63,9 @@ function S.test_replay_matches_rules()
                 while not d:is_over() do
                     guard = guard + 1
                     if guard > 200 then error("duelo sin fin") end
-                    if d.phase == "player" then a:push(Bot.player_step(d)) else a:push(d:rival_turn()) end
+                    local step = (d.phase == "player" or d.phase == "choose") and Bot.player_step(d) or d:rival_turn()
+                    for _, e in ipairs(step) do if e.type == "reload" then reloads = reloads + 1 end end
+                    a:push(step)
                     drain(a)
                     same_as_rules(a, d, cid .. "/" .. rid .. "/" .. seed .. " paso " .. guard)
                     checks = checks + 1
@@ -66,6 +74,7 @@ function S.test_replay_matches_rules()
         end
     end
     t.truthy(checks > 100, "se han comprobado pocos pasos: " .. checks)
+    t.truthy(reloads > 0, "ningún duelo tuvo recarga")
 end
 
 function S.test_blocks_until_queue_is_played()
@@ -116,7 +125,10 @@ function S.test_log_lines_arrive_in_order_with_their_event()
 
     local all = {}
     local expected = {}
+    local guard = 0
     while not d:is_over() do
+        guard = guard + 1
+        if guard > 200 then error("duelo sin fin") end
         local step = d.phase == "player" and Bot.player_step(d) or d:rival_turn()
         local l, s = Text.describe(step, names)
         for _, line in ipairs(l) do expected[#expected + 1] = line end
@@ -222,11 +234,12 @@ end
 
 -- Comprueba un giro: n-1 clics por las recámaras que pasan (en orden) y un golpe en ev.slot.
 local function check_spin(log, from, ev, laps, msg)
-    local delta = (ev.slot - from) % Cylinder.SIZE + Cylinder.SIZE * laps
+    local n = Weapons.revolver.capacity
+    local delta = (ev.slot - from) % n + n * laps
     t.eq(#log, delta, msg .. " avisos")
     for k = 1, delta - 1 do
         t.eq(log[k].kind, "tick", msg .. " clic " .. k)
-        t.eq(log[k].slot, (from + k - 1) % Cylinder.SIZE + 1, msg .. " recámara del clic " .. k)
+        t.eq(log[k].slot, (from + k - 1) % n + 1, msg .. " recámara del clic " .. k)
     end
     t.eq(log[delta].kind, "stop", msg .. " golpe al final")
     t.eq(log[delta].slot, ev.slot, msg .. " para en la recámara de las reglas")
@@ -241,8 +254,16 @@ function S.test_ruleta_termina_en_la_recamara_de_las_reglas_con_un_clic_por_reca
             a:reset(d)
             local log = record(a)
             a:push(ev)
-            drain(a)
-            check_spin(log.player, 1, ev[1], SpinData.start.laps, cid .. "/" .. seed .. " inicio jugador")
+            if d:can_choose_spin() then
+                -- El Tahúr elige su giro inicial (R6.2): el tambor rueda hasta la opción elegida.
+                local cev = d:player_choose_spin(1 + seed % 2)
+                a:push(cev)
+                drain(a)
+                check_spin(log.player, 1, cev[1], SpinData.chosen.laps, cid .. "/" .. seed .. " inicio elegido")
+            else
+                drain(a)
+                check_spin(log.player, 1, ev[1], SpinData.start.laps, cid .. "/" .. seed .. " inicio jugador")
+            end
             check_spin(log.rival, 1, ev[2], SpinData.start.laps, cid .. "/" .. seed .. " inicio rival")
             t.eq(a.rot.player, d.player.cylinder.pointer, "tambor del jugador en la recámara de las reglas")
             t.eq(a.rot.rival, d.rival.cylinder.pointer, "tambor del rival en la recámara de las reglas")

@@ -61,8 +61,8 @@ end
 function M.cue(ev)
     local t = ev.type
     if t == "fire" then
-        if ev.bullet then return "shot" end
-        return nil
+        if ev.bullet and not ev.lassoed then return "shot" end
+        return nil -- vacía o enlazada (Lazo): suena solo su "click"
     elseif t == "click" then
         return "click"
     elseif t == "damage" then

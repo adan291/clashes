@@ -12,14 +12,11 @@
 -- a.on_step(evento) se llama al empezar cada evento (tras sus líneas), también al saltar con finish().
 -- a.on_spin(tipo, lado, recámara) se llama durante un giro de ruleta: tipo "tick" por cada
 -- recámara que pasa bajo el puntero y "stop" cuando para en la recámara de las reglas.
-local Cylinder = require("src.rules.cylinder")
 local Text = require("src.ui.text")
 local SpinData = require("src.data.spin")
 
 local M = {}
 M.__index = M
-
-local SIZE = Cylinder.SIZE
 
 -- Duración de cada paso de la cola, en segundos. Presentación, no balance.
 -- Los giros salen de src/data/spin.lua (duración y vueltas).
@@ -41,6 +38,8 @@ M.STEP = {
     fuse = 0.40,
     fuse_tick = 0.30,
     win = 0.50,
+    spent = 0,          -- recámara gastada: se ve el casquillo al llegar el evento, sin pausa
+    reload = 0.40,      -- recarga: pausa antes del giro (la animación propia es la tarea 10)
 }
 M.BIG_HIT = 4
 M.ADVANCE = { delay = 0.15, dur = 0.25 } -- el tambor pasa a la recámara siguiente tras disparar
@@ -55,20 +54,32 @@ local function copy_fuses(list)
     return out
 end
 
+-- slots[i] = bala cargada (false = vacía) y spent[i] = true si está gastada, como en el tambor.
 local function snapshot(f)
+    local cyl = f.cylinder
+    local slots, spent = {}, {}
+    for i = 1, cyl:size() do
+        slots[i] = cyl:get(i) or false
+        spent[i] = cyl:is_spent(i)
+    end
     return {
+        slots = slots,
+        spent = spent,
         hp = f.hp,
         max_hp = f.max_hp,
         shield = f.shield,
         burn_turns = f.burn_turns,
         fuses = copy_fuses(f.fuses),
         next_bonus = f.next_bonus,
+        dodge = f.dodge or false,
+        lassoed = f.lassoed or false,
         pointer = f.cylinder.pointer,
     }
 end
 
-local function wrap(i)
-    return (i - 1) % SIZE + 1
+-- self.size: recámaras del tambor del duelo (capacidad del arma), fijada en reset().
+local function wrap(self, i)
+    return (i - 1) % self.size + 1
 end
 
 -- Curva de frenado de la ruleta: 0 -> 0, 1 -> 1, creciente y con velocidad decreciente.
@@ -92,6 +103,7 @@ end
 -- y los eventos de giro iniciales los llevan a su sitio.
 function M:reset(duel)
     self.queue, self.step, self.floaters, self.trauma = {}, nil, {}, 0
+    self.size = duel.player.cylinder:size()
     self.shown = { player = snapshot(duel.player), rival = snapshot(duel.rival) }
     self.rot, self.tween, self.spinning, self.flash, self.muzzle = {}, {}, {}, {}, {}
     self.bar, self.ghost, self.ghost_hold, self.fuse_cursor = {}, {}, {}, {}
@@ -187,7 +199,7 @@ function M:rotate(side, slot, dur, laps, delay, roulette)
     local old = self.tween[side]
     if old then self.rot[side] = old.to end -- termina el giro anterior
     local from = self.rot[side]
-    local delta = (slot - wrap(from)) % SIZE + SIZE * (laps or 0)
+    local delta = (slot - wrap(self, from)) % self.size + self.size * (laps or 0)
     self.tween[side] = {
         from = from, to = from + delta, t = 0, dur = dur, delay = delay or 0,
         spin = (laps or 0) > 0, roulette = roulette, passed = math.floor(from),
@@ -214,14 +226,23 @@ local function emit_ticks(self, side, tw, upto)
     local last = math.min(upto, tw.to - 1)
     while tw.passed < last do
         tw.passed = tw.passed + 1
-        spin_signal(self, "tick", side, wrap(tw.passed))
+        spin_signal(self, "tick", side, wrap(self, tw.passed))
     end
+end
+
+-- Balas cargadas y sin gastar en el modelo mostrado de `side` (contador "Balas: N de M").
+function M:live_count(side)
+    local f, n = self.shown[side], 0
+    for i = 1, self.size do
+        if f.slots[i] and not f.spent[i] then n = n + 1 end
+    end
+    return n
 end
 
 -- Puntero que decide qué recámaras se ven: el anterior mientras el tambor se mueve.
 function M:view_pointer(side)
     local tw = self.tween[side]
-    if tw then return wrap(tw.from) end
+    if tw then return wrap(self, tw.from) end
     return self.shown[side].pointer
 end
 
@@ -244,22 +265,42 @@ function M:apply(ev)
     elseif t == "turn" then
         self.actor = ev.who
         self.fuse_cursor[ev.who] = 1
+    elseif t == "spent" then
+        sh[ev.who].spent[ev.slot] = true
+    elseif t == "reload" then
+        local f = sh[ev.who]
+        for i = 1, self.size do
+            f.slots[i] = ev.bullets[i] or false
+            f.spent[i] = false
+        end
+        self:float(ev.who, "status", "recarga")
     elseif t == "fire" then
-        sh[ev.who].pointer = wrap(ev.slot + 1)
+        sh[ev.who].pointer = wrap(self, ev.slot + 1)
         self:float(ev.who, "name", Text.bullet_name(ev.bullet), ev.bullet)
-        if ev.bullet then -- la recámara vacía no da fogonazo ni sacudida: solo el clic
+        if ev.lassoed then sh[ev.who].lassoed = false end
+        if ev.bullet and not ev.lassoed then -- vacía o enlazada: sin fogonazo ni sacudida, solo el clic
             self.muzzle[ev.who] = 1
             self:add_trauma(0.12)
         end
-        self:rotate(ev.who, wrap(ev.slot + 1), M.ADVANCE.dur, 0, M.ADVANCE.delay)
+        self:rotate(ev.who, wrap(self, ev.slot + 1), M.ADVANCE.dur, 0, M.ADVANCE.delay)
     elseif t == "trait" then
-        self:float(ev.who, "trait", "x2: otra vez")
+        local label = "x2: otra vez"
+        if ev.trait == "chain_bonus" then
+            label = "Cadena +" .. tostring(ev.amount)
+        elseif ev.trait == "free_forced_reload" then
+            label = "Sigue tu turno"
+        end
+        self:float(ev.who, "trait", label)
     elseif t == "damage" then
         local f = sh[ev.target]
         f.shield = math.max(0, f.shield - ev.absorbed)
         f.hp = math.max(0, f.hp - ev.amount)
+        if ev.dodged then
+            f.dodge = false
+            self:float(ev.target, "status", "esquiva")
+        end
         if ev.absorbed > 0 then self:float(ev.target, "absorbed", "-" .. ev.absorbed .. " escudo") end
-        if ev.amount > 0 or ev.absorbed == 0 then
+        if not ev.dodged and (ev.amount > 0 or ev.absorbed == 0) then
             self:float(ev.target, "damage", "-" .. ev.amount)
         end
         if ev.amount > 0 then
@@ -276,10 +317,20 @@ function M:apply(ev)
         end
     elseif t == "click" then
         local who = ev.source or self.actor
-        self:float(who, "click", "clic")
+        self:float(who, "click", ev.lasso and "clic: lazo" or "clic")
     elseif t == "shield" then
         sh[ev.target].shield = sh[ev.target].shield + ev.amount
         self:float(ev.target, "shield", "+" .. ev.amount .. " escudo")
+    elseif t == "dodge" then
+        sh[ev.target].dodge = true
+        self:float(ev.target, "status", ev.already and "ya esquiva" or "esquiva lista")
+    elseif t == "heal" then
+        local f = sh[ev.target]
+        f.hp = math.min(f.max_hp, f.hp + ev.amount)
+        self:float(ev.target, "heal", "+" .. ev.amount .. " salud")
+    elseif t == "lasso" then
+        sh[ev.target].lassoed = true
+        self:float(ev.target, "status", "enlazado")
     elseif t == "shield_lost" then
         sh[ev.target].shield = 0
         self:float(ev.target, "status", "pierde el escudo")
@@ -328,12 +379,12 @@ function M:update(dt)
             else
                 tw.t = tw.t + dt
                 if tw.t >= tw.dur then
-                    self.rot[side] = wrap(tw.to)
+                    self.rot[side] = wrap(self, tw.to)
                     self.tween[side] = false
                     self.spinning[side] = false
                     if tw.roulette then
                         emit_ticks(self, side, tw, tw.to)
-                        spin_signal(self, "stop", side, wrap(tw.to))
+                        spin_signal(self, "stop", side, wrap(self, tw.to))
                     end
                 else
                     self.rot[side] = tw.from + (tw.to - tw.from) * M.ease_out(tw.t / tw.dur)
@@ -386,7 +437,7 @@ function M:finish()
     while self.step or #self.queue > 0 do start_next(self) end
     self.silent = false
     for side, tw in pairs(self.tween) do
-        if tw then self.rot[side] = wrap(tw.to) end
+        if tw then self.rot[side] = wrap(self, tw.to) end
         self.tween[side] = false
         self.spinning[side] = false
     end

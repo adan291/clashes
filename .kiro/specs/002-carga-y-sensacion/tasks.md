@@ -25,7 +25,6 @@ Sigue .kiro/steering/workflow.md. Al terminar, propón el commit y para.
 | 11. Selección legible | Auto | Textos y disposición de una pantalla |
 | 12. Balas que vuelven, visibles | **Opus** | Legibilidad del duelo |
 | 13. Curación visible | Auto | Animación de una barra existente |
-| 14. Música sintetizada por fase | **Opus** | Sensación y mezcla con los efectos |
 
 Si una tarea en Auto falla dos veces en lo mismo, repetirla en Opus.
 
@@ -79,7 +78,7 @@ Si una tarea en Auto falla dos veces en lo mismo, repetirla en Opus.
   - Elegir los archivos, leer y guardar la licencia, copiarlos a `assets/sfx/` y cargarlos en `sfx.lua` con reserva a la síntesis. Informar al usuario de qué se ha descargado y de dónde.
   - _R7_
 
-- [ ] 10. Prueba del usuario
+- [x] 10. Prueba del usuario
   - Dos partidas. Registrar en `ESTADO.md` qué no se entendió, qué gustó, si sigue soso y si apetece otra. Proponer ajustes.
   - _Criterio de éxito_
 
@@ -95,17 +94,3 @@ Si una tarea en Auto falla dos veces en lo mismo, repetirla en Opus.
   - `src/ui/reward.lua`: barra de salud que sube con un "+N" (N de `heal_between_duels` en `src/data/run.lua`, sin copiar el número a la UI). `src/ui/load_view.lua`: barra de salud visible en la carga a partir del duelo 2. Solo presentación.
   - Capturas: recompensa con la curación y carga del duelo 2.
   - _Prueba del usuario (tarea 10), ajuste 3_
-
-- [ ] 14. Música sintetizada por fase
-  - Motivo: las pistas de Suno se hicieron con el plan gratuito (uso no comercial, derechos de Suno), así que no se usan. La música se genera en código, sin assets ni licencias nuevas.
-  - `src/ui/music.lua`: síntesis con `love.sound.newSoundData` y `love.audio.newQueueableSource` (LÖVE 11.5), un bucle por fase. Patrones, tempo, escalas y volúmenes en `src/data/music.lua`.
-  - Ambiente por fase, estilo western tranquilo e instrumental:
-    - Selección: guitarra pulsada lenta, unos 80 BPM.
-    - Carga: la más calmada, pocas capas, guitarra con trémolo y bajo.
-    - Duelo: pulso de tensión baja (bajo y percusión suave), unos 95 BPM, sin agudos que tapen los clics del tambor ni los disparos.
-    - Recompensa: variante suave de la carga.
-    - Victoria y derrota: remates cortos de 3 a 6 s, sin bucle.
-  - Transición suave entre fases, volumen de la música claramente por debajo de los efectos, tecla para silenciarla. Sin aleatoriedad fuera del generador con semilla.
-  - Modo `--test` y `--sim` sin audio. Prueba de que cada fase tiene pista y de que los datos son válidos.
-  - El usuario escucha cada fase y aprueba o pide cambios. Decisión registrada en `DECISIONES.md`.
-  - _Prueba del usuario (tarea 10), sensación_

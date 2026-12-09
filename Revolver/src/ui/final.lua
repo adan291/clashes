@@ -1,5 +1,6 @@
--- Pantalla final de la partida en el lienzo de 640x360: sello de resultado, resumen, tu tambor y
--- "Otra partida" (Intro o clic).
+-- Pantalla final de la partida en el lienzo de 640x360: sello de resultado, rival que te ganó,
+-- racha, mejor racha (o "nueva mejor"), mejor bala de la partida, tu tambor y "Otra partida"
+-- (Espacio, Intro o clic).
 local Screens = require("src.ui.screens")
 local Style = require("src.ui.style")
 local Canvas = require("src.ui.canvas")
@@ -7,33 +8,58 @@ local Fonts = require("src.ui.fonts")
 local Text = require("src.ui.text")
 local Rivals = require("src.data.rivals")
 local Sfx = require("src.ui.sfx")
+local Sprites = require("src.ui.sprites")
+local Save = require("src.save")
+local Stats = require("src.rules.stats")
 
 local M = {}
 
 M.BUTTON = { x = 220, y = 294, w = 200, h = 22 }
 
+-- Al entrar guarda la racha si es la mejor de ese personaje (src/save.lua, R6.1) y recuerda la
+-- mejor anterior para decir si es nueva.
 function M:enter(run, seed)
     self.run = run
     self.seed = seed
     self.mx, self.my = nil, nil
+    local id = run.character.id
+    self.prev_best = Save.load_best()[id]
+    self.new_best = Save.save_best(id, run.streak) == true
+    self.best = self.new_best and run.streak or (self.prev_best or 0)
 end
 
--- Texto del resultado, sin dibujar (se prueba en tests/test_flow.lua).
+local function duels(n)
+    return n == 1 and "1 duelo ganado" or (n .. " duelos ganados")
+end
+
+-- Texto del resultado, sin dibujar (se prueba en tests/test_final.lua y test_flow.lua).
+-- La racha no tiene fin fijo: la partida siempre termina en derrota (Spec 004 R1.1).
 function M:summary()
     local run = self.run
     local rival = Rivals[run.rival_id].name
-    if run.result == "won" then
-        return "HAS GANADO LA PARTIDA",
-            "Has vencido a " .. rival .. " en el duelo " .. run.duel_index .. " de " .. #Rivals.order
-            .. " y terminas con " .. run.hp .. " de " .. run.character.hp .. " de salud."
+    return "HAS PERDIDO", rival .. " te ha ganado en el duelo " .. run:duel_number() .. "."
+end
+
+-- Líneas de la racha y de la mejor bala (R8.1). Devuelve streak_line, best_line, bullet_line y
+-- la bala (id o nil) para su icono.
+function M:stats_lines()
+    local run = self.run
+    local streak = "Racha: " .. duels(run.streak) .. "."
+    local best
+    if self.new_best then
+        best = "NUEVA MEJOR RACHA de " .. run.character.name .. "."
+    else
+        best = "Mejor racha de " .. run.character.name .. ": " .. duels(self.best) .. "."
     end
-    return "HAS PERDIDO",
-        rival .. " te ha ganado en el duelo " .. run.duel_index .. " de " .. #Rivals.order .. "."
+    local id, amount = Stats.best_bullet(run.damage_by_bullet or Stats.new())
+    local bullet = id and ("Mejor bala: " .. Text.bullet_name(id) .. ", " .. amount .. " de daño en la partida.")
+        or "Mejor bala: ninguna hizo daño."
+    return streak, best, bullet, id
 end
 
 function M:buttons()
     local B = M.BUTTON
-    return { { key = "return", label = "[Intro] Otra partida", x = B.x, y = B.y, w = B.w, h = B.h } }
+    return { { key = "space", label = "[Espacio] Otra partida", x = B.x, y = B.y, w = B.w, h = B.h } }
 end
 
 function M:again()
@@ -42,8 +68,7 @@ function M:again()
 end
 
 function M:keypressed(key)
-    if key == "kpenter" then key = "return" end
-    if key == "return" then self:again() end
+    if key == "space" or key == "return" or key == "kpenter" then self:again() end
 end
 
 function M:pointer_down(x, y)
@@ -69,20 +94,34 @@ function M:draw()
 
     -- Sello: Silkscreen x4 si cabe, si no x3.
     local font = F.banner:getWidth(headline) + 16 <= 600 and F.banner or F.title
-    local y = Style.stamp(headline, 20, 600, 28, font, run.result == "won" and "sello" or "tinta")
+    local y = Style.stamp(headline, 20, 600, 28, font, "tinta")
     love.graphics.setFont(F.body)
     Style.color("tinta")
     local n = Style.wrap(detail, 60, y + 12, 520, "center")
 
-    -- Tu tambor al final
+    -- Racha, mejor racha y mejor bala (R8.1)
+    local streak, best, bullet_line, bullet_id = self:stats_lines()
+    local sy = y + 12 + n * Style.LINE + 6
     love.graphics.setFont(F.name)
     Style.color("tinta")
-    local ty = math.max(y + 12 + n * Style.LINE + 14, 132)
-    love.graphics.printf(run.character.name, 0, ty, Canvas.W, "center")
+    love.graphics.printf(streak, 0, sy, Canvas.W, "center")
     love.graphics.setFont(F.body)
+    Style.color(self.new_best and "sello" or "tinta_suave")
+    love.graphics.printf(best, 0, sy + 18, Canvas.W, "center")
+    Style.color("tinta")
+    local bw = F.body:getWidth(bullet_line)
+    local bx = math.floor((Canvas.W - bw) / 2)
+    if bullet_id then
+        Sprites.draw("icon_" .. Sprites.ICON_OF[bullet_id], bx - 13, sy + 36, 1)
+    end
+    Style.color("tinta") -- Sprites.draw deja el color en blanco
+    love.graphics.print(bullet_line, bx, sy + 34)
+
+    -- Tu tambor al final
+    local ty = sy + 56
     Style.color("tinta_suave")
-    love.graphics.printf("Tu tambor al final de la partida", 0, ty + 20, Canvas.W, "center")
-    local cy = ty + 38
+    love.graphics.printf("Tu tambor al final de la partida", 0, ty, Canvas.W, "center")
+    local cy = ty + 16
     for slot = 1, 6 do
         local x = 114 + (slot - 1) * 71
         local bullet = run.bullets[slot] or nil

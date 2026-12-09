@@ -1,7 +1,8 @@
 -- Resolución de balas. Reglas puras: sin love.graphics/audio/window.
 --
 -- resolve(id, ctx) -> lista de eventos. ctx = { shooter = c, target = c }, donde cada
--- combatiente es una tabla { side, hp, shield, burn_turns, fuses, next_bonus, cylinder }.
+-- combatiente es una tabla { side, hp, max_hp, shield, burn_turns, fuses, next_bonus, cylinder,
+-- dodge, lassoed }. dodge = Esquiva pendiente; lassoed = su siguiente disparo es clic (Lazo).
 -- Muta shooter y target. No emite "fire" (lo emite el duelo) ni decide el fin del duelo.
 --
 -- Orden de cálculo del daño: base, más bonificaciones (Rebote), menos escudo, a la salud.
@@ -11,7 +12,13 @@ local Data = require("src.data.bullets")
 local M = {}
 
 -- Aplica un golpe: el escudo absorbe primero, el resto va a la salud. Devuelve el evento.
+-- Esquiva pendiente (target.dodge, D-048): anula el golpe entero antes del escudo, sea de bala,
+-- quemadura o mecha; el evento lleva amount = 0, absorbed = 0 y dodged = daño anulado.
 function M.deal_damage(target, amount)
+    if target.dodge and amount > 0 then
+        target.dodge = false
+        return { type = "damage", target = target.side, amount = 0, absorbed = 0, dodged = amount }
+    end
     local absorbed = math.min(target.shield, amount)
     target.shield = target.shield - absorbed
     local dealt = amount - absorbed
@@ -26,9 +33,19 @@ local function take_bonus(shooter)
     return bonus
 end
 
+-- ctx.extra: suma al número de la bala (cadena de El Predicador, D-041). Por defecto 0.
+local function extra(ctx)
+    return ctx.extra or 0
+end
+
+-- Golpe con desglose: el evento lleva parts = { base, rebote, extra } (spec 005), con
+-- base + rebote + extra = daño bruto (amount + absorbed + dodged). Devuelve el evento.
 local function hit(ctx, events, base)
-    local amount = base + take_bonus(ctx.shooter)
-    events[#events + 1] = M.deal_damage(ctx.target, amount)
+    local rebote, ex = take_bonus(ctx.shooter), extra(ctx)
+    local ev = M.deal_damage(ctx.target, base + rebote + ex)
+    ev.parts = { base = base, rebote = rebote, extra = ex }
+    events[#events + 1] = ev
+    return ev
 end
 
 local resolvers = {}
@@ -38,8 +55,10 @@ function resolvers.plomo(ctx, events, d)
 end
 
 function resolvers.fogueo(ctx, events, d)
-    ctx.shooter.shield = ctx.shooter.shield + d.shield
-    events[#events + 1] = { type = "shield", target = ctx.shooter.side, amount = d.shield }
+    local amount = d.shield + extra(ctx)
+    ctx.shooter.shield = ctx.shooter.shield + amount
+    events[#events + 1] = { type = "shield", target = ctx.shooter.side, amount = amount,
+        parts = { base = d.shield, extra = extra(ctx) } }
 end
 
 function resolvers.rebote(ctx, events, d)
@@ -48,10 +67,12 @@ function resolvers.rebote(ctx, events, d)
 end
 
 function resolvers.doble(ctx, events, d)
-    local bonus = take_bonus(ctx.shooter) -- el bonus se suma al primer impacto
+    local rebote, ex = take_bonus(ctx.shooter), extra(ctx) -- bonus y cadena, al primer impacto
     for i = 1, d.hits do
-        local amount = d.damage + (i == 1 and bonus or 0)
-        events[#events + 1] = M.deal_damage(ctx.target, amount)
+        local r, e = (i == 1 and rebote or 0), (i == 1 and ex or 0)
+        local ev = M.deal_damage(ctx.target, d.damage + r + e)
+        ev.parts = { base = d.damage, rebote = r, extra = e }
+        events[#events + 1] = ev
     end
 end
 
@@ -64,17 +85,65 @@ end
 function resolvers.dinamita(ctx, events, d)
     -- La mecha vive en el tirador (cuenta sus turnos); al agotarse daña al rival.
     local fuses = ctx.shooter.fuses
-    fuses[#fuses + 1] = { turns = d.fuse_turns, damage = d.fuse_damage }
-    events[#events + 1] = { type = "fuse", target = ctx.target.side, turns = d.fuse_turns, amount = d.fuse_damage }
+    local amount = d.fuse_damage + extra(ctx)
+    fuses[#fuses + 1] = { turns = d.fuse_turns, damage = amount }
+    events[#events + 1] = { type = "fuse", target = ctx.target.side, turns = d.fuse_turns, amount = amount,
+        parts = { base = d.fuse_damage, extra = extra(ctx) } }
 end
 
 function resolvers.punta_hueca(ctx, events, d)
-    local base = ctx.target.shield > 0 and d.damage or d.damage_no_shield
-    hit(ctx, events, base)
+    local shielded = ctx.target.shield > 0
+    local ev = hit(ctx, events, shielded and d.damage or d.damage_no_shield)
+    ev.parts.shielded = shielded
 end
 
+-- Suma per_empty por cada recámara vacía o gastada del tirador (sin la que dispara), hasta
+-- max_bonus (D-030). La cadena (ctx.extra) va fuera del tope (D-041). El duelo pasa la cuenta en ctx.dead_slots; si falta, se cuenta en el tambor.
 function resolvers.plata(ctx, events, d)
-    hit(ctx, events, d.damage + d.per_empty * ctx.shooter.cylinder:empty_count())
+    local dead = ctx.dead_slots
+    if not dead then
+        local cyl = ctx.shooter.cylinder
+        dead = cyl:empty_count() + cyl:spent_count()
+    end
+    local plata = math.min(d.per_empty * dead, d.max_bonus)
+    local ev = hit(ctx, events, d.damage + plata)
+    ev.parts.base = d.damage -- el bonus de recámaras va aparte: base + rebote + extra + plata
+    ev.parts.plata = plata
+    ev.parts.dead = dead
+end
+
+-- Esquiva: deja una esquiva pendiente en el tirador. No se acumula: con una pendiente, el evento
+-- lleva already = true y no cambia nada. La cadena de El Predicador no le suma nada.
+function resolvers.esquiva(ctx, events)
+    local s = ctx.shooter
+    events[#events + 1] = { type = "dodge", target = s.side, already = s.dodge and true or nil }
+    s.dodge = true
+end
+
+-- Whisky: cura heal (+ cadena) sin pasar del máximo. amount = lo curado de verdad.
+function resolvers.whisky(ctx, events, d)
+    local s = ctx.shooter
+    local healed = math.max(0, math.min(d.heal + extra(ctx), (s.max_hp or s.hp) - s.hp))
+    s.hp = s.hp + healed
+    events[#events + 1] = { type = "heal", target = s.side, amount = healed,
+        parts = { base = d.heal, extra = extra(ctx) } }
+end
+
+-- Lazo: daño y el blanco queda enlazado: su siguiente disparo es clic (lo aplica el duelo).
+-- El lazo se pone aunque una Esquiva anule el daño. No se acumula (already = true).
+function resolvers.lazo(ctx, events, d)
+    hit(ctx, events, d.damage)
+    local tg = ctx.target
+    events[#events + 1] = { type = "lasso", target = tg.side, already = tg.lassoed and true or nil }
+    tg.lassoed = true
+end
+
+-- Balas cuyo resolutor gasta el bonus de Rebote (las que hacen daño al disparar). Una prueba
+-- lo contrasta con cada resolutor: si se añade una bala, hay que ponerla aquí si lo gasta.
+local CONSUMES = { plomo = true, rebote = true, doble = true, fuego = true, punta_hueca = true, plata = true, lazo = true }
+
+function M.consumes_bonus(id)
+    return CONSUMES[id] == true
 end
 
 -- id nil o false = recámara vacía.

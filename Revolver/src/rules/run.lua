@@ -1,25 +1,69 @@
--- Partida completa: personaje, carga, duelo 1, recompensa, carga, duelo 2, final. Reglas puras.
+-- Partida: una racha de duelos hasta la primera derrota (Spec 004 R1). Reglas puras.
 --
 --   local run = Run.new("chico", semilla)      -- fase "load" del duelo 1
 --   run:loadout():place(6, "plomo")            -- edita la carga (src/rules/loadout.lua)
 --   local ev = run:close_and_spin()            -- valida, guarda la carga y empieza run.duel
 --   ... se juega run.duel con sus acciones ...
---   run:finish_duel()                          -- cuando run.duel:is_over(); pasa a recompensa o final
+--   run:finish_duel()                          -- cuando run.duel:is_over(); derrota = "over"
 --   run:reward_options()                       -- 3 ids de bala distintos (fase "reward")
 --   run:choose_reward(bala, descarte)          -- añade a la cartuchera; pasa a "load"
 --   run:skip_reward()                          -- pasa a "load" sin cambiar la cartuchera
--- Fases: "load", "duel", "reward", "over". Al final, run.result = "won" o "lost".
--- Al ganar un duelo se recupera Balance.heal_between_duels de salud, sin pasar del máximo
--- (run.healed guarda cuánto); el resto pasa al duelo siguiente (DISENO.md, D-014).
+--   run:event_info()                           -- { id, offer } del evento (fase "event")
+--   run:choose_event(elección)                 -- true, o nil y motivo sin cambiar nada; pasa a "reward"
+--   run:skip_event()                           -- no hace nada en el evento; pasa a "reward"
+--
+-- Fases: "load", "duel", "event", "reward", "over". No hay número fijo de duelos: cada victoria
+-- suma 1 a run.streak (duelos ganados) y sigue; la primera derrota pasa a "over" con
+-- run.result = "lost". run:duel_number() = run.streak + 1 es el duelo que se carga, se juega o
+-- se acaba de perder.
+-- Tras cada victoria: curación (Balance.heal_between_duels sin pasar del máximo, run.healed guarda
+-- cuánto; D-014), rival del duelo siguiente (run.next_rival_id), evento del camino si sale (fase
+-- "event", R4; src/rules/events.lua) y recompensa (fase "reward"). Sin evento, tras finish_duel
+-- la fase ya es "reward". run.last_event es el último evento salido (no se repite seguido).
+-- El Saloon deja run.bonus_next_duel = { bullet_id, amount }: entra en el duelo siguiente
+-- (Duel.new) y se borra al cerrar su carga.
+-- Rival de cada duelo: src/rules/opponents.lua (tramos, jefe cada 5 y salud escalada; R2).
+-- run.opponent = { id, hp, boss, condition } del duelo que se carga o se juega (run.rival_id = su
+-- id); run.next_opponent / run.next_rival_id, el del siguiente mientras dura la recompensa. Tras
+-- ganar a un jefe la recompensa ofrece Balance.boss_reward_count balas (R2.2).
+--
+-- Condición de cada duelo (R3): run.opponent.condition ("emboscada", "mediodia", "tormenta" o nil),
+-- ya decidida en la carga para poder cargar distinto; se pasa a Duel.new.
+--
+-- Orden fijo del azar de la partida (todo sale de run.rng, en este orden; R1.4):
+--   Run.new:
+--     1. rival del duelo 1                        (Opponents.pick: 1 tirada; 0 si es jefe)
+--     2. condición del duelo 1                    (Conditions.roll: 0 tiradas, el duelo 1 no trae)
+--   close_and_spin (al cerrar la carga de cada duelo):
+--     3. semilla del duelo                        (rng:random(1000000000))
+--   finish_duel con victoria:
+--     4. rival del duelo siguiente                (Opponents.pick: 1 tirada; 0 si es jefe)
+--     5. condición del duelo siguiente            (Conditions.roll: 0 si es jefe; si no, 1 tirada
+--                                                  de probabilidad y otra si sale condición)
+--     6. evento del camino                        (Events.roll: 0 tras jefe; si no, 1 tirada de
+--                                                  probabilidad y otra si sale evento)
+--        y su oferta                              (Events.open: vendedor 4 tiradas, diligencia 3,
+--                                                  saloon y enterrador 0)
+--     7. ofertas de la recompensa                 (Fisher-Yates parcial: 3 tiradas, 4 tras jefe)
+--   Las elecciones del evento no sacan números: las ofertas de la recompensa ya están sacadas.
+--   La recarga dentro del duelo usa el generador del duelo, no run.rng.
+--
 -- run.bandolier es la cartuchera; run.bullets, la última carga cerrada (o la inicial antes
--- del primer duelo). La carga de cada duelo empieza con la anterior (R2.3).
+-- del primer duelo), también las de recarga dentro del duelo (Spec 003 R2.5). La carga de cada
+-- duelo empieza con la anterior (R2.3).
+-- run.damage_by_bullet: daño hecho por cada bala del jugador en toda la partida (src/rules/stats.lua),
+-- sumado en finish_duel con el historial del duelo; la pantalla final saca de ahí la mejor bala (R8.1).
 local Rng = require("src.rules.rng")
+local Stats = require("src.rules.stats")
 local Duel = require("src.rules.duel")
 local Bandolier = require("src.rules.bandolier")
 local Loadout = require("src.rules.loadout")
 local Characters = require("src.data.characters")
-local Rivals = require("src.data.rivals")
+local Opponents = require("src.rules.opponents")
+local Conditions = require("src.rules.conditions")
+local Events = require("src.rules.events")
 local Balance = require("src.data.run")
+local Weapons = require("src.data.weapons")
 
 local M = {}
 M.__index = M
@@ -30,12 +74,33 @@ local function check_phase(self, phase, what)
     end
 end
 
+-- Pasos 1-2 y 4-5 del orden del azar: rival y condición del duelo n, sin repetir el rival del
+-- duelo anterior. La condición queda en next_opponent.condition (la de un jefe es la suya).
+local function roll_duel(self, n)
+    local o = Opponents.pick(n, self.rival_id, self.rng)
+    o.condition = Conditions.roll(n, o.boss, o, self.rng)
+    self.next_opponent = o
+    self.next_rival_id = o.id
+end
+
 -- Abre la fase de carga partiendo de la última carga (las balas que falten quedan vacías).
 local function open_load(self)
     self.duel = nil
-    self.load = Loadout.new(self.bandolier, self.bullets)
+    self.reward = nil
+    self.load = Loadout.new(self.bandolier, self.bullets, self.weapon.capacity)
     self.phase = "load"
-    self.rival_id = Rivals.order[self.duel_index] -- rival del duelo que se carga
+    self.opponent, self.rival_id = self.next_opponent, self.next_rival_id -- rival del duelo que se carga
+    self.next_opponent, self.next_rival_id = nil, nil
+end
+
+-- Pasos 6 y 7: evento (si sale) y ofertas de la recompensa, las dos cosas al ganar, para que las
+-- ofertas no dependan de lo que se elija en el evento. Con evento la fase es "event"; si no, "reward".
+local function open_event_and_reward(self, count)
+    local id = Events.roll(self.streak, self.last_event, self.rng)
+    self.event = id and Events.open(id, self.rng) or nil
+    if id then self.last_event = id end
+    self.reward = Events.draw(count, self.rng)
+    self.phase = self.event and "event" or "reward"
 end
 
 function M.new(character_id, seed)
@@ -46,15 +111,26 @@ function M.new(character_id, seed)
     local self = setmetatable({}, M)
     self.rng = Rng.new(seed)
     self.character = c
+    self.weapon = Weapons[Weapons.default]
     self.hp = c.hp
     self.bandolier = Bandolier.new(c.bandolier)
     self.bullets = {}
-    for i = 1, Loadout.SLOTS do self.bullets[i] = c.bullets[i] or false end
-    self.duel_index = 1
+    for i = 1, self.weapon.capacity do self.bullets[i] = c.bullets[i] or false end
+    self.streak = 0
+    self.damage_by_bullet = Stats.new()
     self.result = nil
     self.reward = nil
+    self.event = nil
+    self.last_event = nil
+    self.bonus_next_duel = nil
+    roll_duel(self, 1)
     open_load(self)
     return self
+end
+
+-- Número del duelo que se carga, se juega o se acaba de perder (1, 2, 3...).
+function M:duel_number()
+    return self.streak + 1
 end
 
 -- Carga editable del duelo siguiente (solo en fase "load").
@@ -72,60 +148,77 @@ function M:close_and_spin()
     end
     self.bullets = self.load:bullets()
     self.load = nil
-    local rival_id = Rivals.order[self.duel_index]
     local c = self.character
     local def = {
         name = c.name,
         hp = self.hp,
         max_hp = c.hp,
         bullets = self.bullets,
+        bandolier = self.bandolier:list(),
         trait = c.trait,
+        bonus = self.bonus_next_duel, -- Saloon: { bullet_id, amount } solo en este duelo
     }
-    local d, events = Duel.new(def, Rivals[rival_id], self.rng:random(1000000000))
+    self.bonus_next_duel = nil
+    -- Paso 3 del orden del azar.
+    local d, events = Duel.new(def, Opponents.definition(self.opponent), self.rng:random(1000000000),
+        self.weapon, self.opponent.condition)
     self.duel = d
     self.phase = "duel"
-    self.rival_id = rival_id
     return events
 end
 
--- Cierra el duelo terminado: derrota o último duelo ganado = final; si no, recompensa.
+-- Cierra el duelo terminado: derrota = final; victoria = racha + 1, curación, rival siguiente,
+-- evento (si sale) y recompensa.
 function M:finish_duel()
     if self.phase ~= "duel" or not self.duel:is_over() then
         error("el duelo no ha terminado (fase " .. self.phase .. ")", 2)
     end
     self.hp = math.max(self.duel.player.hp, 0)
+    Stats.add_damage(self.damage_by_bullet, self.duel.history, "player")
+    -- La última carga cerrada del duelo (inicial o de recarga) es la propuesta del siguiente (R2.5).
+    local last = {}
+    for i = 1, self.weapon.capacity do last[i] = self.duel.player.last_load[i] or false end
+    self.bullets = last
     if self.duel.winner ~= "player" then
         self.phase = "over"
         self.result = "lost"
-    elseif self.duel_index >= #Rivals.order then
-        self.phase = "over"
-        self.result = "won"
-    else
-        self.healed = math.min(self.character.hp, self.hp + Balance.heal_between_duels) - self.hp
-        self.hp = self.hp + self.healed
-        self.phase = "reward"
-        -- 3 distintas al azar (Fisher-Yates parcial sobre una copia del grupo).
-        local pool = {}
-        for i, id in ipairs(Balance.reward_pool) do pool[i] = id end
-        local picks = {}
-        for n = 1, math.min(Balance.reward_count, #pool) do
-            local j = n + self.rng:random(#pool - n + 1) - 1
-            pool[n], pool[j] = pool[j], pool[n]
-            picks[n] = pool[n]
-        end
-        self.reward = picks
+        return
     end
+    self.streak = self.streak + 1
+    self.healed = math.min(self.character.hp, self.hp + Balance.heal_between_duels) - self.hp
+    self.hp = self.hp + self.healed
+    roll_duel(self, self.streak + 1)
+    open_event_and_reward(self, self.opponent.boss and Balance.boss_reward_count or Balance.reward_count)
+end
+
+-- Evento del camino en curso (fase "event"): { id, offer }. Copia.
+function M:event_info()
+    check_phase(self, "event", "no hay evento ahora")
+    local offer = self.event.offer and { unpack(self.event.offer) } or nil
+    return { id = self.event.id, offer = offer }
+end
+
+-- Aplica una opción del evento (src/rules/events.lua) y pasa a la recompensa. Si no es válida
+-- devuelve nil y el motivo sin cambiar nada y la partida sigue en el evento (R4).
+function M:choose_event(choice)
+    check_phase(self, "event", "no hay evento ahora")
+    local ok, why = Events.apply(self, self.event, choice)
+    if not ok then return nil, why end
+    self.event = nil
+    self.phase = "reward"
+    return true
+end
+
+-- No hace nada en el evento y pasa a la recompensa.
+function M:skip_event()
+    check_phase(self, "event", "no hay evento ahora")
+    self.event = nil
+    self.phase = "reward"
 end
 
 function M:reward_options()
     check_phase(self, "reward", "no hay recompensa ahora")
     return { unpack(self.reward) }
-end
-
-local function next_load(self)
-    self.reward = nil
-    self.duel_index = self.duel_index + 1
-    open_load(self)
 end
 
 -- Añade la bala ofrecida a la cartuchera y pasa a la carga del duelo siguiente.
@@ -148,12 +241,12 @@ function M:choose_reward(bullet_id, discard)
         error("la cartuchera no está llena: no hace falta descartar", 2)
     end
     b:add(bullet_id)
-    next_load(self)
+    open_load(self)
 end
 
 function M:skip_reward()
     check_phase(self, "reward", "no hay recompensa ahora")
-    next_load(self)
+    open_load(self)
 end
 
 -- Datos simples (R1.4): personaje, cartuchera y carga (la que se edita en fase "load"; si no,
@@ -161,7 +254,7 @@ end
 function M:to_data()
     local load = self.load and self.load:to_data() or {}
     if not self.load then
-        for i = 1, Loadout.SLOTS do load[i] = self.bullets[i] end
+        for i = 1, self.weapon.capacity do load[i] = self.bullets[i] end
     end
     return {
         character = self.character.id,

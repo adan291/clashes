@@ -11,17 +11,22 @@ M.MAP = {
     k = "tinta", s = "sombra", p = "papel", w = "papel_claro",
     h = "laton", H = "laton_claro", n = "laton_osc",
     a = "acero", A = "acero_claro", e = "acero_osc",
-    r = "sello", R = "sello_claro", y = "fogonazo", W = "blanco",
+    r = "sello", R = "sello_claro", y = "fogonazo", W = "blanco", g = "cura",
 }
 
 -- Orden fijo de las balas para recorrerlas (hoja de prueba, pruebas).
-M.BULLETS = { "plomo", "fogueo", "rebote", "doble", "fuego", "dinamita", "punta_hueca", "plata" }
+M.BULLETS = { "plomo", "fogueo", "rebote", "doble", "fuego", "dinamita", "punta_hueca", "plata",
+    "esquiva", "whisky", "lazo" }
 
 -- Icono de efecto de cada bala.
 M.ICON_OF = {
     plomo = "damage", fogueo = "shield", rebote = "bonus", doble = "hits",
     fuego = "burn", dinamita = "fuse", punta_hueca = "no_shield", plata = "per_empty",
+    esquiva = "dodge", whisky = "heal", lazo = "lasso",
 }
+
+-- Icono de cada condición del duelo (Spec 004 R3.3).
+M.CONDITION_ICON = { emboscada = "ambush", mediodia = "noon", tormenta = "storm" }
 
 -- Cartuchos (9x20): punta distinta por bala (7 filas) sobre la misma vaina de latón.
 local TIPS = {
@@ -94,6 +99,33 @@ local TIPS = {
         "...kwk...",
         "..kwcck..",
         "..kwcck..",
+        ".kwcccck.",
+        ".kkkkkkk.",
+    },
+    esquiva = { -- punta corta y roma con banda blanca
+        ".........",
+        ".........",
+        "...kkk...",
+        "..kwcck..",
+        ".kWWWWWk.",
+        ".kwcccck.",
+        ".kkkkkkk.",
+    },
+    whisky = { -- cuello de botella con tapón
+        "...knk...",
+        "...kck...",
+        "...kck...",
+        "..kwcck..",
+        ".kwcccck.",
+        ".kwcccck.",
+        ".kkkkkkk.",
+    },
+    lazo = { -- punta con lazada de cuerda
+        "..kkkkk..",
+        ".kc...ck.",
+        ".kc...ck.",
+        "..kcwck..",
+        ".kwcccck.",
         ".kwcccck.",
         ".kkkkkkk.",
     },
@@ -202,6 +234,83 @@ local ICONS = {
         "ks..W..sk",
         ".ks...sk.",
         "..kkkkk..",
+    },
+    dodge = { -- líneas de movimiento y flecha: se aparta
+        "....kk...",
+        "....kWk..",
+        "kkk.kWWk.",
+        "....kWWWk",
+        "kkkkkWWWk",
+        "....kWWWk",
+        "kkk.kWWk.",
+        "....kWk..",
+        "....kk...",
+    },
+    heal = { -- cruz verde
+        "..kkkkk..",
+        "..kgggk..",
+        "kkkgggkkk",
+        "kgggggggk",
+        "kgggggggk",
+        "kkkgggkkk",
+        "..kgggk..",
+        "..kkkkk..",
+        ".........",
+    },
+    lasso = { -- lazada de cuerda
+        "..kkkkk..",
+        ".kHHHHHk.",
+        "kHk...kHk",
+        "kHk...kHk",
+        ".kHk.kHk.",
+        "..kHkHk..",
+        "...kHk...",
+        "....kHk..",
+        ".....kk..",
+    },
+    ambush = { -- Emboscada: ojo entre matorrales
+        ".........",
+        "..kkkkk..",
+        ".kwwwwwk.",
+        "kwwkkkwwk",
+        "kwwkrkwwk",
+        ".kwwwwwk.",
+        "..kkkkk..",
+        "k.k.k.k.k",
+        "kkkkkkkkk",
+    },
+    noon = { -- Mediodía: sol en lo alto
+        "....y....",
+        ".y..y..y.",
+        "...kkk...",
+        "..kyyyk..",
+        "yykyWykyy",
+        "..kyyyk..",
+        "...kkk...",
+        ".y..y..y.",
+        "....y....",
+    },
+    storm = { -- Tormenta de arena: rachas de viento
+        ".........",
+        "nnnnn....",
+        "....hn...",
+        ".hhhhhhn.",
+        "........n",
+        "..nnnnnn.",
+        ".h.......",
+        "..hhhhn..",
+        ".........",
+    },
+    reload = { -- flecha en círculo: el rival recarga
+        "...kkkk..",
+        "..kHHHHkk",
+        ".kHk..kHk",
+        "kHk...kkk",
+        "kHk......",
+        "kHk...k..",
+        ".kHk.kHk.",
+        "..kHHHk..",
+        "...kkk...",
     },
 }
 
@@ -338,6 +447,22 @@ local function chamber_grid(loaded)
     end)
 end
 
+-- Recámara gastada (19x19): casquillo de latón oscuro con el pistón hundido, sin color de bala.
+-- Se distingue de la vacía (hueco limpio de acero) y de la cargada (culote con el color de la bala).
+local function spent_grid()
+    return generate(19, 19, function(x, y)
+        local dx, dy = x - 9, y - 9
+        local d = math.sqrt(dx * dx + dy * dy)
+        if d > 9.5 then return "." end
+        if d > 8.5 then return "k" end
+        if d > 6.5 then return (dx + dy < -4) and "n" or "s" end
+        if d > 5.5 then return "k" end
+        if d > 2.5 then return (dx + dy < -3) and "n" or "s" end
+        if d > 1.5 then return "k" end
+        return "s"
+    end)
+end
+
 -- Todas las rejillas: nombre -> { rows = {...}, bullet = id o nil }.
 function M.grids()
     local g = {}
@@ -349,6 +474,7 @@ function M.grids()
         g["chamber_" .. id] = { rows = chamber_grid(true), bullet = id }
     end
     g.chamber_empty = { rows = chamber_grid(false) }
+    g.chamber_spent = { rows = spent_grid() }
     g.drum = { rows = drum_grid() }
     for name, rows in pairs(ICONS) do g["icon_" .. name] = { rows = rows } end
     g.pointer = { rows = POINTER }

@@ -1,61 +1,111 @@
 # Revolver: diseño
 
-Estado: v0.2. Hito 1 implementado; los cambios del hito 2 (cartuchera, carga y estilo) están pendientes de la Spec `002-carga-y-sensacion`. Todos los números son provisionales y viven en `src/data/`.
+Estado: v0.4. Hitos 1 y 2 implementados (Specs `001-primer-duelo` y `002-carga-y-sensacion`). Gasto de balas, recarga y los 4 personajes implementados (Spec `003-recarga-y-personajes`, falta la prueba del usuario). La racha, los rivales por tramos y jefes, las condiciones del duelo, los eventos del camino y las balas Esquiva, Whisky y Lazo (propuesta 004, D-032 a D-035) están aprobados y pendientes de la Spec `004-racha-y-eventos`: hasta entonces el juego sigue con 2 duelos. Todos los números son provisionales y viven en `src/data/`.
 
 ## Gancho
 
-Tu revólver es tu mazo. Seis recámaras, seis balas con efectos. Tú eliges qué balas metes y en qué orden, cierras el tambor, gira como una ruleta y empieza el duelo.
+Tu revólver es tu mazo. Seis recámaras, seis balas con efectos. Tú eliges qué balas metes y en qué orden, cierras el tambor, gira como una ruleta y empieza el duelo. Cada disparo gasta una bala; cuando se acaban, recargas y el tambor vuelve a girar.
 
 ## Visión a largo plazo (aprobada, no implementada)
 
-- **Racha:** la partida es una racha de duelos. Cada victoria suma +1, da recompensa y sigues; la partida acaba al perder. La racha final va a una tabla de resultados.
+- **Racha:** la partida es una racha de duelos. Cada victoria suma +1, da recompensa y sigues; la partida acaba al perder. La racha final va a una tabla de resultados. La racha local con la mejor racha guardada en el equipo es la Spec 004 (ver "La racha"); la tabla en línea es el hito 6.
 - **Rivales de otros jugadores (multijugador asíncrono):** al ganar un duelo se guarda una foto de tu cartuchera, tu carga y tu personaje. Los rivales de otros jugadores son esas fotos, emparejadas por racha, disparadas por la máquina.
 - **Most Wanted:** las fotos de las rachas más largas aparecen como jefes con cartel de "Se busca" y botín especial.
 - **PvE:** rivales diseñados por nosotros, sin conexión.
 - **PvP en directo:** fuera de alcance salvo decisión posterior.
-- **Requisito desde ya:** las reglas son deterministas (misma semilla y mismas decisiones, mismo resultado) y la cartuchera y la carga se pueden guardar como datos. Así el servidor podrá repetir un duelo para detectar trampas.
+- **Requisito desde ya:** las reglas son deterministas (misma semilla y mismas decisiones, mismo resultado, incluidas cargas y recargas) y la cartuchera y la carga se pueden guardar como datos. Así el servidor podrá repetir un duelo para detectar trampas.
 
-## Partida actual (hito 1 y 2)
+## Partida actual (hasta la Spec 004)
 
 1. Eliges personaje.
-2. **Carga** (hito 2): metes balas de tu cartuchera en el tambor.
+2. **Carga:** metes balas de tu cartuchera en el tambor.
 3. Duelo 1 contra el Forastero.
 4. Recompensa: eliges 1 de 3 balas, que va a tu cartuchera, o pasas. Recuperas 4 de salud, sin pasar del máximo (D-014).
 5. Carga y duelo 2 contra el Cuatrero.
 6. Pantalla final: ganado o perdido, resumen y "Otra partida".
 
-## Cartuchera y carga (hito 2)
+## La racha (Spec 004, aprobada, no implementada)
+
+La partida no tiene número fijo de duelos. Cada victoria suma 1 a la racha y sigues; la primera derrota termina la partida.
+
+1. Eliges personaje (la selección muestra tu mejor racha con cada uno).
+2. Si el duelo que viene es de jefe, cartel "JEFE". Carga: ves el rival y la condición del duelo, si la hay, antes de cerrar.
+3. Duelo.
+4. Si ganas: racha +1, recuperas 6 de salud sin pasar del máximo (D-014, D-052), posible evento del camino (no tras un jefe), recompensa y vuelta al paso 2.
+5. Si pierdes: pantalla final.
+
+- La racha actual se ve en la carga, en el duelo y en la recompensa ("Racha N").
+- Todo el azar de la partida (rival, condición, evento, ofertas de balas) sale del generador de la partida en un orden fijo. Misma semilla y mismas decisiones, misma partida.
+- **Mejor racha:** se guarda por personaje en el equipo (`love.filesystem`), con número de versión. Un archivo dañado o de otra versión se ignora sin error.
+- **Pantalla final:** racha conseguida, si es nueva mejor racha, el rival que te ganó y la mejor bala de la partida (la que más daño hizo). "Otra partida".
+
+## El arma
+
+El revólver es un arma descrita con datos (`src/data/weapons.lua`). Las reglas leen estos parámetros y no suponen 6 recámaras ni 2 giros. No hay más armas jugables (ideas futuras en la propuesta 003, sección 5).
+
+| Parámetro | Revólver |
+| --- | --- |
+| Capacidad (recámaras) | 6 |
+| Gira al empezar el duelo | Sí |
+| Gira tras recargar | Sí |
+| Giros voluntarios por duelo | 2 |
+| Turnos que cuesta recargar | 1 |
+
+## Cartuchera y carga
 
 - **Cartuchera:** las balas que posees, hasta 10. Cada personaje empieza con 7 (tabla de personajes).
-- **Carga:** antes de cada duelo ves el tambor abierto y tu cartuchera. Pones balas en las recámaras que quieras y en el orden que quieras; puedes dejar recámaras vacías. Las balas que no cargas no se usan en ese duelo.
-- La carga empieza rellena con la del duelo anterior (o la inicial del personaje), para que no sea pesada; solo cambias lo que quieras.
+- **Carga:** antes de cada duelo ves el tambor abierto y tu cartuchera. Pones balas en las recámaras que quieras y en el orden que quieras; puedes dejar recámaras vacías.
+- **Reserva:** las balas de la cartuchera que no están en el tambor. No disparan, pero se pueden meter al recargar. Las cargas iniciales llenan las 6 recámaras y dejan 1 bala de reserva.
+- La carga empieza rellena con la última carga cerrada (la inicial del personaje, la del duelo anterior o la de su última recarga), para que no sea pesada; solo cambias lo que quieras.
 - **Cerrar y girar:** el tambor se cierra, gira como una ruleta y empieza el duelo.
-- **Recompensa:** la bala nueva va a la cartuchera. Si está llena, eliges qué bala sale o pasas.
-- El tambor no se toca durante el duelo.
+- **Recarga a mitad de duelo:** usa la misma pantalla (ver "Recargar").
+- Ninguna bala se pierde: al acabar el duelo todas vuelven a la cartuchera.
+- **Recompensa:** la bala nueva va a la cartuchera. Si está llena, eliges qué bala sale o pasas (D-025).
 
 ## El tambor
 
-- 6 recámaras en círculo, numeradas 1 a 6. Cada una tiene una bala o está vacía.
+- 6 recámaras en círculo, numeradas 1 a 6. Cada una tiene una bala, está vacía (la dejaste sin bala al cargar) o está gastada.
 - Un puntero marca la recámara que dispara. Al disparar, el puntero avanza a la siguiente (de la 6 a la 1).
-- Las balas no se gastan al disparar: cada recámara conserva su bala todo el duelo y, tras la 6, vuelve a disparar la 1.
-- **Girar** pone el puntero en una recámara al azar. El orden de las balas nunca cambia: girar solo cambia por dónde empiezas.
-- Al empezar cada duelo, ambos tambores giran.
+- **Gasto:** al disparar, la bala se gasta y la recámara queda gastada. Queda gastada al terminar el disparo completo: los dos impactos de Doble y las dos resoluciones de El Chico salen de la misma bala.
+- Una recámara gastada funciona en las reglas igual que una vacía: clic, el puntero avanza y termina el turno; las dos cuentan para Plata. En pantalla se distinguen: gastada con casquillo oscuro, vacía con el hueco limpio.
+- **Girar** pone el puntero en una recámara al azar. El orden de las balas nunca cambia: girar solo cambia por dónde empiezas. Un giro puede caer en una recámara gastada.
+- Al empezar cada duelo, ambos tambores giran. También gira el tambor de quien recarga, al cerrarlo.
 
 ## El duelo
 
 Por turnos. Empieza el jugador.
 
-**Turno del jugador.** Ve su tambor entero, con la recámara actual y las dos siguientes resaltadas. Elige:
-- **Disparar**: se resuelve la bala actual y el puntero avanza. Termina su turno.
-- **Girar**: gasta un giro (2 por duelo) y el puntero va a una recámara al azar. Después debe disparar o volver a girar si le quedan giros.
+**Inicio de cada turno:** se aplican quemaduras y mechas del que va a actuar; después pierde su escudo (D-010). Se puede morir antes de recargar.
 
-**Turno del rival.** Dispara su recámara actual. El jugador ve la bala actual y la siguiente del rival (su intención).
+**Turno del jugador.** Ve su tambor entero, con la recámara actual y las dos siguientes resaltadas, y el contador "Balas: N de 6". Elige:
+- **Disparar**: se resuelve la bala actual, la recámara queda gastada y el puntero avanza. Termina su turno.
+- **Girar** (tecla G, D-031): gasta un giro (2 por duelo) y el puntero va a una recámara al azar. Después debe disparar, recargar o volver a girar si le quedan giros.
+- **Recargar** (tecla R, D-031): ver "Recargar". Termina su turno sin disparo.
 
-**Inicio de cada turno:** se aplican quemaduras y mechas del que va a actuar; después pierde su escudo (D-010).
+**Recarga obligatoria:** si al empezar su turno, tras quemaduras, mechas y perder el escudo, no le queda ninguna bala sin gastar, la única acción permitida es Recargar. Disparar y girar se rechazan sin cambiar nada. Cuenta "quedan balas", no "queda puntero por recorrer": las recámaras vacías no retrasan la recarga.
+
+**Turno del rival.** Dispara su recámara actual. El jugador ve la bala actual y la siguiente del rival (su intención) y su contador de balas. Si al empezar su turno no le quedan balas, recarga (ver "Recarga del rival").
 
 **Fin:** quien llega a 0 de salud pierde. Si ambos llegan a 0 en la misma resolución, gana el jugador.
 
 **Escudo:** absorbe daño antes que la salud.
+
+## Recargar
+
+- Se puede en tu turno con cualquier estado del tambor (incluso lleno, para reordenar) y también después de girar en ese turno. Cuesta el turno: no disparas y el rival juega su turno normal.
+- Abre la pantalla de carga. Todas las balas de la cartuchera están disponibles: las gastadas, las que seguían cargadas y las de reserva. El tambor aparece con la última carga cerrada (las gastadas vuelven a su sitio).
+- Puedes reordenar, cambiar balas por las de reserva y dejar recámaras vacías. La carga se valida como la inicial y además debe llevar al menos una bala. Una carga no válida se rechaza sin cambiar nada (ni el generador).
+- La pantalla de recarga muestra también la salud, el escudo, las mechas y la intención del rival. "Cerrar y girar" (Espacio) sin tocar nada recarga lo mismo con una tecla.
+- Al cerrar, el tambor gira como al empezar el duelo (ruleta, D-026), sin gastar giros voluntarios. Los giros voluntarios no se recuperan al recargar.
+- Se conservan a través de la recarga: el bonus de Rebote (hasta tu siguiente disparo con daño, D-009), las quemaduras y las mechas (la mecha vive en el tirador aunque la Dinamita vuelva a la cartuchera).
+- La última carga cerrada, inicial o de recarga, es la carga propuesta del duelo siguiente.
+- Las reglas emiten un evento `reload` (quién, carga nueva) seguido del evento `spin` del giro.
+
+## Recarga del rival
+
+- El rival no recarga por voluntad. Si al empezar su turno no le quedan balas sin gastar, ese turno recarga: no dispara, vuelve a cargar sus mismas balas en el mismo orden (su tambor es fijo) y gira.
+- Intención: cuando su bala actual es la última que le queda, "Después" dice **Recarga**. Cuando le toca recargar, "Intención" dice **Recarga** y "Después" sale como desconocida (su giro aún no ha pasado).
+- Es una ventana: ves venir el turno en que el rival no te dispara.
 
 ## Balas (8)
 
@@ -68,47 +118,108 @@ Por turnos. Empieza el jugador.
 | Fuego | 1 de daño. El rival se quema: 1 de daño al inicio de sus 2 próximos turnos |
 | Dinamita | Enciende una mecha: 5 de daño al rival al inicio de tu turno dentro de 2 turnos tuyos |
 | Punta hueca | 4 de daño si el rival no tiene escudo, 1 si lo tiene |
-| Plata | 1 de daño más 1 por cada recámara vacía de tu tambor |
-| (vacía) | Clic. No pasa nada |
+| Plata | 1 de daño más 1 por cada recámara vacía o gastada de tu tambor en el momento del disparo, sin contar la que dispara, hasta +3 (D-030) |
+| (vacía o gastada) | Clic. No pasa nada |
 
 Orden de cálculo del daño: base, más bonificaciones (Rebote, personaje), menos escudo, a la salud. Casos límite en D-009 a D-011.
 
-## Personajes (2)
+### Balas nuevas (Spec 004, D-034, no implementadas)
 
-| Personaje | Salud | Cartuchera inicial (hito 2) | Carga inicial | Regla propia |
-| --- | --- | --- | --- | --- |
-| El Chico | 10 | Plomo x4, Rebote, Fogueo x2 | Plomo, Plomo, Rebote, Fogueo, Plomo, vacía | La recámara 1 dispara dos veces seguidas |
-| El Tahúr | 10 | Plomo x3, Fogueo x2, Doble, Rebote | Plomo, Fogueo, Doble, Plomo, Rebote, vacía | Al girar, ve dos resultados al azar y elige uno |
+| Bala | Efecto al disparar |
+| --- | --- |
+| Esquiva | No dispara. El siguiente impacto que recibas en este duelo queda anulado (uno solo). No se acumula: con una Esquiva pendiente, otra no añade nada |
+| Whisky | No dispara. Curas 2, sin pasar del máximo |
+| Lazo | 1 de daño. La siguiente bala del rival se gasta sin efecto: clic, y su recámara queda gastada |
 
-Con la carga libre, El Chico decide qué bala pone en la recámara 1: es su decisión propia.
+- Las tres entran en el grupo de recompensa, en el vendedor ambulante y en la diligencia, y los rivales nuevos pueden llevarlas.
+- Cada una tiene cartucho, recámara, icono y texto propios, como las demás.
+- Decidido en la tarea 4 (D-048, provisional): Esquiva anula cualquier daño (disparo, quemadura o mecha), antes del escudo, y solo el daño (el resto del efecto de la bala sigue); con Doble, solo el primer impacto; dura el duelo. Lazo: el siguiente disparo del enlazado es un clic entero (sin doble de El Chico, rompe la cadena), se gasta aunque la recámara ya fuera clic, y si le toca recargar espera al primer disparo tras la recarga. Whisky y la cadena: +1 de curación.
+
+## Personajes (4)
+
+| Personaje | Salud | Cartuchera inicial (7) | Carga inicial (recámaras 1 a 6) | Reserva | Regla propia |
+| --- | --- | --- | --- | --- | --- |
+| El Chico | 10 | Plomo x4, Rebote, Fogueo x2 | Plomo, Fogueo, Plomo, Rebote, Plomo, Plomo | Fogueo | La recámara 1 dispara dos veces seguidas |
+| El Tahúr | 11 (D-052) | Plomo x3, Fogueo x2, Doble, Rebote | Plomo, Fogueo, Doble, Plomo, Rebote, Plomo | Fogueo | En cada giro ve dos resultados al azar y elige uno |
+| La Viuda | 9 | Plomo x3, Fogueo x2, Fuego, Punta hueca | Plomo, Fuego, Plomo, Punta hueca, Fogueo, Plomo | Fogueo | Su recarga obligatoria no le cuesta el turno; no puede recargar por voluntad |
+| El Predicador | 9 | Plomo x4, Fogueo x2, Doble | Plomo, Plomo, Plomo, Fogueo, Fogueo, Doble | Plomo | Repetir la bala del disparo anterior le suma +1 |
+
+Ninguna carga inicial tiene recámaras vacías.
+
+- **El Chico:** la recámara 1 resuelve dos veces y después queda gastada; si está gastada, un solo clic. Recargar le deja volver a poner su mejor bala en la 1, que es su decisión propia.
+- **El Tahúr:** al girar ve dos resultados distintos al azar y elige uno, en todos los giros: al empezar el duelo, tras recargar y en los voluntarios. Solo los voluntarios gastan giro (D-011).
+- **La Viuda:** cuando su recarga es obligatoria, tras recargar y girar sigue su turno y puede disparar o girar. No tiene recarga voluntaria: el botón no aparece y las reglas la rechazan sin cambiar nada. Vacía siempre el tambor entero, así que importa el orden de toda la vuelta.
+- **El Predicador:** si dispara la misma bala que en su disparo anterior, esa bala suma +1 a su número (daño; escudo en Fogueo; en Doble, al primer impacto), sin acumular. El +1 está en `src/data/characters.lua`. La cadena se rompe con un clic (vacía o gastada), una bala distinta o una recarga; girar no la rompe.
+- Cada rasgo emite un evento propio cuando actúa y el registro lo muestra (por ejemplo "Cadena: +1", "La Viuda recarga y dispara").
 
 ## Rivales (2)
 
 | Rival | Salud | Tambor (fijo) | Comportamiento |
 | --- | --- | --- | --- |
-| El Forastero | 12 | Plomo, vacía, Plomo, Fogueo, vacía, Plomo | Siempre dispara |
-| El Cuatrero | 14 | Fuego, Plomo, Dinamita, vacía, Doble, Fogueo | Siempre dispara |
+| El Forastero | 12 | Plomo, vacía, Plomo, Fogueo, vacía, Plomo | Siempre dispara; recarga cuando se queda sin balas |
+| El Cuatrero | 11 (D-052) | Fuego, Plomo, Dinamita, vacía, Doble, Fogueo | Siempre dispara; recarga cuando se queda sin balas |
+
+### Rivales por tramos y jefes (Spec 004, D-035, no implementado)
+
+- **Tramos** (en `src/data/rivals.lua`): tramo 1, duelos 1 a 3; tramo 2, duelos 4 a 7; tramo 3, del 8 en adelante. Cada tramo tiene al menos 2 rivales. En cada duelo se elige uno del tramo al azar, sin repetir el del duelo anterior.
+- **Jefes:** los duelos 5, 10, 15... son de jefe. Cada jefe tiene su condición fija (ver "Condiciones del duelo") y su recompensa ofrece 4 balas en lugar de 3. Tras un jefe no hay evento del camino. La pantalla anuncia "JEFE" antes de la carga.
+- **Escalado:** desde el tramo 3, el rival suma salud según el duelo (provisional: +1 cada 2 duelos), en `src/data/rivals.lua`.
+- **Rivales nuevos:** 3 normales y 2 jefes, con nombre original, salud y tambor fijo; pueden llevar Esquiva, Whisky y Lazo. Todos disparan siempre y recargan cuando se quedan sin balas, como los actuales.
+- Decidido en la tarea 3 (D-047, provisional): nombres, salud, tambor y tramo de cada rival, jefes por turno (Coronel con Mediodía, Juez con Emboscada) y escalado desde el duelo 8 de +1 cada 2 duelos, también a los jefes. Implementado en `src/rules/opponents.lua`; las condiciones aún no se aplican (tarea 5).
+
+## Condiciones del duelo (Spec 004; reglas en `src/rules/conditions.lua`, D-049; en pantalla, tarea 10)
+
+Desde el duelo 2, cada duelo tiene una probabilidad (provisional 1 de 3, en datos) de traer una condición. Los jefes siempre traen la suya. Afectan a los dos combatientes por igual.
+
+| Condición | Efecto |
+| --- | --- |
+| Emboscada | Al empezar el duelo, una recámara cargada al azar de cada uno queda gastada sin efecto. La bala vuelve al recargar (D-033) |
+| Mediodía | No hay giros voluntarios. Los giros al empezar el duelo y tras recargar se hacen igual (El Tahúr sigue eligiendo en ellos) |
+| Tormenta de arena | No se ve la intención del rival |
+
+- La condición se anuncia en la carga, para poder cargar distinto, y se ve durante todo el duelo con su icono y una frase.
+- Emboscada y Mediodía son reglas del duelo. La Tormenta no cambia ninguna regla: solo oculta la intención en la pantalla y en lo que recibe el bot del jugador.
+- La recámara de la Emboscada cuenta como gastada para todo (Plata, recarga obligatoria, contador).
+
+## Eventos del camino (Spec 004, no implementado)
+
+Tras ganar un duelo que no es de jefe, y tras la curación, hay una probabilidad (provisional 40 %, en datos) de un evento antes de la recompensa. Sale uno al azar, sin repetir el anterior. Cada evento es una pantalla con una frase, sus opciones y "Seguir" (Espacio).
+
+| Evento | Opciones |
+| --- | --- |
+| Vendedor ambulante | Ofrece 4 balas al azar. Cambias hasta 2 balas de tu cartuchera por 2 de las suyas, para el resto de la partida, o no cambias nada |
+| Diligencia | Trae 3 balas. Coges 1, o la asaltas: pierdes 3 de salud (sin bajar de 1) y te quedas las 3. Con la cartuchera llena se aplica la regla de descarte (D-025) |
+| Saloon | Curas 3 (sin pasar del máximo), o pagas 2 de salud para que una bala que elijas haga +1 en el duelo siguiente |
+| Enterrador | Quitas una bala de tu cartuchera para siempre, o no. La cartuchera nunca baja de 6 |
+
+- Una elección no válida se rechaza sin cambiar nada.
+- Decidido en la tarea 6 (D-050): el pago del Saloon no puede dejarte por debajo de 1 (si no llega, se rechaza); "+1" suma al número de la bala (escudo de Fogueo, cura de Whisky, mecha de Dinamita) y Esquiva no se puede elegir; el vendedor y la diligencia sacan sus balas del grupo de la recompensa.
 
 ## Recompensa
 
-Tras ganar un duelo: 3 balas distintas al azar entre Rebote, Doble, Fuego, Dinamita, Punta hueca y Plata. Eliges una (a la cartuchera) o pasas.
+Tras ganar un duelo: 3 balas distintas al azar entre Rebote, Doble, Fuego, Dinamita, Punta hueca y Plata. Eliges una (a la cartuchera) o pasas. Con la Spec 004 el grupo suma Esquiva, Whisky y Lazo, y tras un jefe se ofrecen 4.
 
-## Estilo (hito 2)
+## Estilo
 
 - **Pixel art con paleta de cartel de "Se busca":** papel sepia, tinta marrón oscura, rojo de sello y pocos colores de acento para las balas. Se dibuja a 640x360 y se amplía x2 (entero, sin suavizado).
-- Fuente pixel con licencia libre (OFL o CC0).
+- Fuentes pixel con licencia libre (D-021).
 - Tambor, balas (cartuchos con color e icono), iconos de efecto, destellos y números dibujados por nosotros como sprites en código. Retratos y marcos de packs con licencia comercial, más adelante y con aprobación.
-- **Ruleta:** el giro arranca rápido y frena con suavidad; un clic por cada recámara que pasa y un golpe seco al parar.
-- **Sonido:** pack CC0 de armas (disparo, clic, giro, carga de bala) y de interfaz.
+- **Ruleta:** el giro arranca rápido y frena con suavidad; un clic por cada recámara que pasa y un golpe seco al parar. También al cerrar una recarga.
+- **Sonido:** packs CC0 de armas (disparo, clic, giro, carga de bala) y de interfaz (D-027).
 
 ## Legibilidad (obligatorio)
 
 Cada disparo debe verse sin leer texto:
 - Tambor grande, puntero claro, cada bala reconocible por forma, color e icono.
-- Al disparar: giro hasta la recámara, nombre de la bala, número de daño, sacudida y sonido. Clic seco si está vacía.
-- Salud y escudo de ambos, grandes. Intención del rival a la vista. Registro con lo último que pasó.
+- Recámara gastada distinta de la vacía (casquillo oscuro frente a hueco limpio), en tu tambor y en lo visible del rival. Contador "Balas: N de M" bajo cada tambor, con M la capacidad del arma.
+- Al disparar: giro hasta la recámara, nombre de la bala, número de daño, sacudida y sonido. Clic seco si está vacía o gastada.
+- Botón "Recargar" (R) con su coste escrito, "pierdes el turno", oculto o apagado cuando no está permitido. Recarga obligatoria con cartel "SIN BALAS: RECARGA" antes de abrir la carga. Al recargar, cada bala entra con el sonido de carga y el tambor gira.
+- Salud y escudo de ambos, grandes. Intención del rival a la vista, con icono propio para "Recarga". Registro con lo último que pasó.
+- Spec 004: "Racha N" junto al título en carga, duelo y recompensa. Condición con icono y frase en la carga y en la columna central del duelo; con Tormenta, la intención sale como "?". Cartel "JEFE" antes de la carga de un jefe.
 
 ## Qué queremos averiguar
 
 - Hito 1: ¿el duelo se entiende y se puede ganar? (respondido en parte: se entiende, pero era soso).
 - Hito 2: ¿cargar tu propio tambor y verlo girar es satisfactorio? ¿Apetece otra partida?
+- Spec 003: ¿recargar es una decisión? ¿Se hacen combos a propósito? ¿Se nota la diferencia entre personajes?
+- Spec 004 (hito 3): ¿una racha engancha? ¿Apetece superar la mejor racha? ¿Eventos y condiciones hacen cargar distinto? ¿Algo parece injusto? Objetivo provisional con el bot: mediana de racha entre 4 y 8 por personaje y menos del 5 % de rachas por encima de 20.

@@ -3,7 +3,7 @@
 -- dibuja el modelo mostrado de la animación; al vaciarse, el estado real.
 --
 -- Recibe la partida ya creada (por load_view.lua) y los eventos de inicio del duelo. Al terminar
--- el duelo pasa a reward.lua (si hay otro duelo) o a final.lua.
+-- el duelo pasa a event_view.lua (si sale evento), a reward.lua o a final.lua.
 --
 -- Se dibuja en el lienzo de 640x360 (src/ui/canvas.lua) con la paleta de src/data/palette.lua,
 -- los sprites de src/ui/sprites.lua y las fuentes de src/ui/fonts.lua. Los botones y el ratón
@@ -14,18 +14,16 @@ local Palette = require("src.data.palette")
 local Sprites = require("src.ui.sprites")
 local Fonts = require("src.ui.fonts")
 local Duel = require("src.rules.duel")
-local Cylinder = require("src.rules.cylinder")
+local Preview = require("src.rules.preview")
 local BulletData = require("src.data.bullets")
 local Rivals = require("src.data.rivals")
 local Text = require("src.ui.text")
 local Anim = require("src.ui.anim")
 local Sfx = require("src.ui.sfx")
-local Laps = require("src.ui.laps")
 
 local M = {}
 
-M.LAP_TEXT = "Vuelta completa: el tambor sigue cargado"
-local LAP_NOTICE = 2.5   -- segundos que se ve el aviso
+M.FORCED_TEXT = "SIN BALAS: RECARGA"
 
 local LOG_LINES = 3
 local LINE = 12          -- separación entre líneas de Monogram
@@ -35,11 +33,13 @@ local DRUM_HALF = Sprites.DRUM.size * S / 2
 
 -- Disposición en píxeles del lienzo.
 M.L = {
-    player = { head = { x = 16, y = 14, w = 300 }, drum = { x = 16, y = 100 }, rows = { x = 16, y = 266, w = 300 } },
-    rival = { head = { x = 324, y = 14, w = 300 }, drum = { x = 462, y = 100 }, rows = { x = 324, y = 266, w = 300 } },
+    -- count: contador "Balas: N de M" bajo el tambor; rows: filas de balas debajo.
+    player = { head = { x = 16, y = 14, w = 300 }, drum = { x = 16, y = 100 }, count = { y = 260 }, rows = { x = 16, y = 272, w = 300 } },
+    rival = { head = { x = 324, y = 14, w = 300 }, drum = { x = 462, y = 100 }, count = { y = 260 }, rows = { x = 324, y = 272, w = 300 } },
     center = { x = 186, w = 272 },
     button = { x = 202, y = 212, w = 240, h = 20, gap = 6 },
-    log = { x = 16, y = 306, w = 608, h = 42 },
+    button3 = { y = 194, h = 18, gap = 4 }, -- tres botones: hasta y = 256, sobre las filas
+    log = { x = 16, y = 309, w = 608, h = 39 },
 }
 
 local SHAKE = { x = 7, y = 4 }
@@ -47,7 +47,7 @@ local SHAKE = { x = 7, y = 4 }
 -- Color de cada tipo de texto flotante (nombres de la paleta).
 local FLOAT_COLOR = {
     damage = "sello", absorbed = "acero_osc", shield = "acero_osc",
-    status = "tinta", click = "tinta_suave", trait = "sello",
+    status = "tinta", click = "tinta_suave", trait = "sello", heal = "cura",
 }
 
 -- Ciclo de vida ------------------------------------------------------------------------------
@@ -59,19 +59,10 @@ function M:enter(run, events, seed)
     self.anim.on_line = function(line) self.log[#self.log + 1] = line end
     self.anim.on_event = function(ev) Sfx.play(Sfx.cue(ev)) end
     self.anim.on_spin = function(kind) Sfx.play(Sfx.spin_cue(kind)) end
-    -- Recámaras disparadas en esta vuelta, a medida que la animación llega a cada evento.
-    self.laps = Laps.new()
-    self.lap_notice = 0
-    self.anim.on_step = function(ev)
-        if Laps.apply(self.laps, ev) and ev.who == "player" then
-            self.lap_notice = LAP_NOTICE
-            self.log[#self.log + 1] = M.LAP_TEXT .. "."
-        end
-    end
     self.last_buttons = {}
     self.log = {}
     self.mx, self.my = nil, nil
-    if run.duel_index > 1 then
+    if run.streak > 0 then
         self.log[1] = "Empieza el duelo contra " .. run.duel.rival.name .. ". Tu salud sigue en " .. run.duel.player.hp .. "."
     end
     self.anim:reset(run.duel)
@@ -80,6 +71,24 @@ end
 
 function M:names()
     return { player = self.run.character.name, rival = self.run.duel.rival.name }
+end
+
+-- Intención del rival que se muestra (R3.4): con Tormenta, una sola entrada { intent = "hidden" }
+-- en lugar de la lista de Duel:visible; las reglas no cambian. Sin love.*: se prueba.
+function M.shown_rival(duel, list)
+    if duel:hides_intent() then return { { intent = "hidden" } } end
+    return list
+end
+
+-- Columna central sobre el titular (R1.3, R3.3): head = "Duelo N. Racha M."; condition (frase
+-- corta con nombre) e icon, o nil sin condición.
+function M.center_info(run)
+    local c = run.duel and run.duel.condition
+    return {
+        head = "Duelo " .. run:duel_number() .. ". " .. Text.streak(run.streak) .. ".",
+        condition = c and (Text.condition_name(c) .. ": " .. Text.condition_short(c) .. ".") or nil,
+        icon = c and Sprites.CONDITION_ICON[c] or nil,
+    }
 end
 
 -- Encola los eventos; las líneas del registro salen cuando la animación llega a ellas.
@@ -93,7 +102,6 @@ function M:busy()
 end
 
 function M:update(dt)
-    self.lap_notice = math.max(0, self.lap_notice - dt)
     self.anim:update(dt)
     if not self.anim:busy() then self.anim:sync(self.run.duel) end
 end
@@ -118,9 +126,34 @@ function M:spin()
     if d:can_spin() then self:absorb(d:player_spin()) end
 end
 
+-- Recargar (Spec 003 R10.5): abre la pantalla de carga en modo recarga encima del duelo. Esta
+-- pantalla sigue en la pila con su cola de animación, registro y modelo mostrado; al cerrar la
+-- carga, after_reload anima la recarga y el giro de ruleta.
+function M:reload()
+    local d = self.run.duel
+    if not d:can_reload() then return end
+    local lo = d:player_reload_start()
+    Sfx.play("ui")
+    Screens.push(require("src.ui.load_view"), self.run, self.seed, {
+        load = lo,
+        on_close = function(events) self:after_reload(events) end,
+    })
+end
+
+-- Eventos de player_reload_close: recarga y giro; después juega el rival, salvo La Viuda en
+-- recarga obligatoria (sigue en "player") o El Tahúr eligiendo el giro ("choose").
+function M:after_reload(events)
+    local d = self.run.duel
+    self:absorb(events)
+    if d.phase == "rival" then self:absorb(d:rival_turn()) end
+end
+
 function M:choose(i)
     local d = self.run.duel
-    if d:can_choose_spin() then self:absorb(d:player_choose_spin(i)) end
+    if not d:can_choose_spin() then return end
+    self:absorb(d:player_choose_spin(i))
+    -- tras el giro elegido de una recarga, el turno pasa al rival
+    if d.phase == "rival" then self:absorb(d:rival_turn()) end
 end
 
 function M:continue()
@@ -128,7 +161,9 @@ function M:continue()
     if not run.duel:is_over() then return end
     Sfx.play("ui")
     run:finish_duel()
-    if run.phase == "reward" then
+    if run.phase == "event" then
+        Screens.switch(require("src.ui.event_view"), run, self.seed)
+    elseif run.phase == "reward" then
         Screens.switch(require("src.ui.reward"), run, self.seed)
     else
         Screens.switch(require("src.ui.final"), run, self.seed)
@@ -148,19 +183,35 @@ function M:buttons()
         y = y + B.h + B.gap
     end
     if d:can_choose_spin() then
+        local cyl = d.player.cylinder
         for i, slot in ipairs(d.spin_options) do
-            local b = d.player.cylinder:get(slot)
-            add("[" .. i .. "] Recámara " .. slot .. ": " .. Text.bullet_name(b), tostring(i), function() self:choose(i) end)
+            local name = cyl:is_spent(slot) and "gastada" or Text.bullet_name(cyl:get(slot))
+            add("[" .. i .. "] Recámara " .. slot .. ": " .. name, tostring(i), function() self:choose(i) end)
         end
-    elseif d:can_fire() then
-        add("[Espacio] Disparar", "space", function() self:fire() end)
+    elseif d.phase == "player" then
+        if d:can_fire() then
+            add("[Espacio] Disparar", "space", function() self:fire() end)
+        end
         if d:can_spin() then
             local n = d.spins_left
-            add("[R] Girar (" .. n .. (n == 1 and " giro" or " giros") .. ")", "r", function() self:spin() end)
+            add("[G] Girar (" .. n .. (n == 1 and " giro" or " giros") .. ")", "g", function() self:spin() end)
+        end
+        -- La Viuda no tiene recarga voluntaria: el botón solo sale cuando es obligatoria (R7.1).
+        if d:can_reload() then
+            local keeps = d.player.trait == "free_forced_reload"
+            add(keeps and "[R] Recargar (sigue tu turno)" or "[R] Recargar (pierdes el turno)", "r", function() self:reload() end)
         end
     elseif d:is_over() then
-        local more = self.run.duel_index < #Rivals.order and d.winner == "player"
+        local more = d.winner == "player" -- la racha sigue tras cada victoria
         add(more and "[Intro] Recompensa" or "[Intro] Ver resultado", "return", function() self:continue() end)
+    end
+    -- Con tres botones (Disparar, Girar y Recargar) se compactan para no tapar las filas de balas.
+    if #list > 2 then
+        local C3 = M.L.button3
+        for i, b in ipairs(list) do
+            b.y = C3.y + (i - 1) * (C3.h + C3.gap)
+            b.h = C3.h
+        end
     end
     return list
 end
@@ -240,13 +291,14 @@ local function plural(n, one, many)
 end
 
 -- Centro de la recámara `slot` con el tambor en la posición `rot` (decimal mientras gira).
-local function chamber_center(D, slot, rot)
+-- n: recámaras del tambor (capacidad del arma). El sprite del tambor solo dibuja 6.
+local function chamber_center(D, slot, rot, n)
     local k = slot - rot
     local ox, oy
     if k == math.floor(k) then
-        ox, oy = Sprites.chamber_offset(k % Cylinder.SIZE + 1)
+        ox, oy = Sprites.chamber_offset(k % n + 1)
     else
-        local a = -math.pi / 2 + k * 2 * math.pi / Cylinder.SIZE
+        local a = -math.pi / 2 + k * 2 * math.pi / n
         ox, oy = Sprites.DRUM.chamber_r * math.cos(a), Sprites.DRUM.chamber_r * math.sin(a)
     end
     return D.x + (DRUM_C + ox) * S + S / 2, D.y + (DRUM_C + oy) * S + S / 2
@@ -309,6 +361,12 @@ local function draw_head(name, f, H, is_player, a, side)
     if f.next_bonus > 0 then
         st[#st + 1] = "Siguiente disparo +" .. f.next_bonus
     end
+    if f.dodge then
+        st[#st + 1] = "Esquiva lista: anula el siguiente daño"
+    end
+    if f.lassoed then
+        st[#st + 1] = "Enlazado: " .. (is_player and "tu" or "su") .. " siguiente disparo será clic"
+    end
     color("tinta")
     wrap(table.concat(st, ". "), x, sy + LINE, w)
 
@@ -321,8 +379,10 @@ end
 
 -- seen[slot] = true si la recámara se ve. marks[slot] = { ring = nombre de color, width, badge }.
 -- kick (0-1): el puntero salta hacia arriba cuando pasa una recámara durante el giro.
--- fired[slot] = true si ya se disparó en esta vuelta: se apaga pero se sigue viendo la bala.
-local function draw_drum(cyl, D, rot, seen, marks, show_x2, muzzle, kick, fired)
+-- f: modelo mostrado de ese lado (slots y spent); una recámara gastada se dibuja como casquillo
+-- oscuro y una vacía como hueco limpio (R10.1).
+local function draw_drum(f, D, rot, seen, marks, show_x2, muzzle, kick)
+    local n = #f.slots
     local cx, cy = D.x + DRUM_HALF, D.y + DRUM_HALF
     color("sombra", 0.35)
     love.graphics.circle("fill", cx + 4, cy + 4, 39 * S)
@@ -333,32 +393,26 @@ local function draw_drum(cyl, D, rot, seen, marks, show_x2, muzzle, kick, fired)
         sprite("drum", D.x, D.y, S)
     else
         color("blanco")
-        love.graphics.draw(Sprites.get("drum"), cx, cy, -frac * 2 * math.pi / Cylinder.SIZE, S, S, DRUM_C + 0.5, DRUM_C + 0.5)
+        love.graphics.draw(Sprites.get("drum"), cx, cy, -frac * 2 * math.pi / n, S, S, DRUM_C + 0.5, DRUM_C + 0.5)
     end
 
     love.graphics.setLineStyle("rough")
     love.graphics.setFont(F.body)
     local fh = F.body:getHeight()
-    for slot = 1, Cylinder.SIZE do
-        local x, y = chamber_center(D, slot, rot)
-        local bullet = cyl:get(slot)
+    for slot = 1, n do
+        local x, y = chamber_center(D, slot, rot, n)
+        local bullet = f.slots[slot]
         if not seen[slot] then
             sprite("chamber_empty", x - 19, y - 19, S)
             color("papel_osc")
             love.graphics.printf("?", math.floor(x) - 19, math.floor(y - fh / 2), 38, "center")
+        elseif bullet and f.spent[slot] then
+            sprite("chamber_spent", x - 19, y - 19, S)
         elseif bullet then
             sprite("chamber_" .. bullet, x - 19, y - 19, S)
-            if fired and fired[slot] then
-                color("sombra", 0.55)
-                love.graphics.circle("fill", x, y, 19)
-            end
             sprite("icon_" .. Sprites.ICON_OF[bullet], x - 4, y - 4)
         else
             sprite("chamber_empty", x - 19, y - 19, S)
-            if fired and fired[slot] then
-                color("sombra", 0.55)
-                love.graphics.circle("fill", x, y, 19)
-            end
             color("papel_osc")
             love.graphics.printf("vacía", math.floor(x) - 19, math.floor(y - fh / 2), 38, "center")
         end
@@ -379,8 +433,8 @@ local function draw_drum(cyl, D, rot, seen, marks, show_x2, muzzle, kick, fired)
     end
 
     -- Distintivos encima de todas las recámaras (si no, el anillo de la vecina los tapa).
-    for slot = 1, Cylinder.SIZE do
-        local x, y = chamber_center(D, slot, rot)
+    for slot = 1, n do
+        local x, y = chamber_center(D, slot, rot, n)
         local m = marks[slot]
         if show_x2 and slot == 1 then
             color("papel_claro")
@@ -477,31 +531,149 @@ local function draw_floaters(a)
     end
 end
 
--- Recámaras visibles a partir del puntero mostrado: { slot, bullet }.
-local function visible_from(cyl, pointer, count)
+-- Recámaras visibles a partir del puntero mostrado, según el modelo mostrado f:
+-- { slot, bullet (nil si vacía o gastada), spent, intent = "fire" }.
+local function visible_from(f, pointer, count)
     local list = {}
-    for n = 0, count - 1 do
-        local slot = (pointer - 1 + n) % Cylinder.SIZE + 1
-        list[#list + 1] = { slot = slot, bullet = cyl:get(slot) }
+    local n = #f.slots
+    for k = 0, count - 1 do
+        local slot = (pointer - 1 + k) % n + 1
+        local spent = f.slots[slot] and f.spent[slot] or false
+        list[#list + 1] = { slot = slot, bullet = not spent and f.slots[slot] or nil, spent = spent, intent = "fire" }
     end
+    if f.lassoed and list[1] then list[1].lassoed = true end -- Lazo: el siguiente disparo es clic
     return list
 end
 
--- "Etiqueta [icono] Nombre[: efecto]" en una o dos líneas. Devuelve la x final y las líneas.
-local function bullet_item(x, y, w, label, bullet, with_desc)
+-- Texto de una entrada de visible: nombre y efecto según su intención.
+local function item_text(v, with_desc)
+    if v.intent == "reload" then
+        return with_desc and "Recarga: no dispara este turno" or "Recarga"
+    elseif v.intent == "unknown" then
+        return with_desc and "Desconocida: gira al recargar" or "Desconocida"
+    elseif v.intent == "hidden" then
+        return with_desc and "no se ve por la tormenta" or "?"
+    elseif v.spent then
+        return with_desc and "Gastada: clic, no pasa nada" or "Gastada"
+    end
+    local text = Text.bullet_name(v.bullet)
+    if v.lassoed then
+        return text .. (with_desc and ": enlazado, será clic" or " (lazo: clic)")
+    end
+    if with_desc then text = text .. ": " .. Text.bullet_desc(v.bullet) end
+    return text
+end
+
+-- Entradas del panel bajo los tambores, con el mismo criterio que draw: pvis (tu actual y las
+-- siguientes), rvis (intención del rival y la siguiente), options (giro de El Tahúr), winner.
+-- Sin love.*: se prueba sin ventana.
+local function panel_entries(self)
+    local d, a = self.run.duel, self.anim
+    local busy = a:busy()
+    local choosing = not busy and d:can_choose_spin()
+    local over = not busy and d:is_over()
+    local ps, rs = a.shown.player, a.shown.rival
+    local e = { busy = busy, choosing = choosing, pvis = {}, rvis = {}, options = {} }
+    if choosing then
+        for i, slot in ipairs(d.spin_options) do
+            local spent = ps.slots[slot] and ps.spent[slot] or false
+            e.options[i] = { slot = slot, bullet = not spent and ps.slots[slot] or nil, spent = spent, intent = "fire" }
+        end
+    elseif not a.spinning.player then
+        e.pvis = visible_from(ps, a:view_pointer("player"), Duel.VISIBLE.player)
+    end
+    -- Rival: con la cola vacía su intención sale de las reglas (Duel:visible, con "Recarga" y
+    -- "Desconocida"); mientras se anima, del modelo mostrado.
+    if not a.spinning.rival then
+        e.rvis = M.shown_rival(d, busy and visible_from(rs, a:view_pointer("rival"), Duel.VISIBLE.rival) or d:visible("rival"))
+    end
+    e.winner = a.winner or (over and d.winner)
+    return e
+end
+
+-- ¿La entrada es una bala viva que se dispararía? (no lazo, recarga, desconocida, Tormenta ni gastada)
+local function live_entry(v)
+    return v.intent == "fire" and v.bullet and not v.spent and not v.lassoed
+end
+
+-- Texto largo con la previsión (Spec 005, D-056): Preview.current y Text.shot_desc. Solo con la
+-- animación parada (R3.5); si no aplica, el texto de siempre.
+local function shot_text(d, side, v, busy, opts)
+    if not busy and live_entry(v) then
+        local s = Text.shot_desc(Preview.current(d, side, v.slot), opts)
+        if s then return s end
+    end
+    return item_text(v, true)
+end
+
+-- Plan del tambor vivo de un combatiente (nominal por orden, D-056).
+local function live_plan(f)
+    local cyl = f.cylinder
+    return Preview.plan(cyl.slots, { trait = f.trait, chain_bonus = f.chain_bonus, bonus = f.bonus, spent = cyl.spent })
+end
+
+-- Texto corto ("Luego", "Después") con la marca de Text.plan_tag si la recámara recibe un bonus.
+local function short_text(v, plan)
+    local text = item_text(v, false)
+    if plan and live_entry(v) then
+        local tag = Text.plan_tag(plan[v.slot])
+        if tag then text = text .. " " .. tag end
+    end
+    return text
+end
+
+-- Cadenas que dibuja el panel: now, later, after (bajo tu tambor), intent, rival_after (bajo el
+-- del rival) y options (opciones del giro de El Tahúr). nil si esa línea no se dibuja.
+-- Con la animación parada, las balas vivas llevan la previsión; durante la animación, el modelo
+-- animado sin previsión (R3.5).
+-- e: entradas de panel_entries (si no se pasan, se calculan). Sin love.*.
+function M.panel_texts(view, e)
+    e = e or panel_entries(view)
+    local d, busy = view.run.duel, e.busy
+    local t = { options = {} }
+    local player = { target = "rival" }
+    if e.choosing then
+        for i, v in ipairs(e.options) do t.options[i] = shot_text(d, "player", v, busy, player) end
+    elseif not view.anim.spinning.player and not e.winner and #e.pvis > 0 then
+        local plan = not busy and live_plan(d.player) or nil
+        t.now = shot_text(d, "player", e.pvis[1], busy, player)
+        if e.pvis[2] then t.later = short_text(e.pvis[2], plan) end
+        if e.pvis[3] then t.after = short_text(e.pvis[3], plan) end
+    end
+    if #e.rvis > 0 and not e.winner then
+        t.intent = shot_text(d, "rival", e.rvis[1], busy, { target = "player", both_values = true })
+        if e.rvis[2] then t.rival_after = short_text(e.rvis[2], not busy and live_plan(d.rival) or nil) end
+    end
+    return t
+end
+
+-- "Etiqueta [icono] Nombre[: efecto]" en una o dos líneas. v: entrada de visible (o una bala).
+-- text: la cadena ya calculada (panel_texts); si falta, item_text. Devuelve la x final y las líneas.
+local function bullet_item(x, y, w, label, v, with_desc, text)
+    if type(v) ~= "table" then v = { bullet = v, intent = "fire" } end
+    local bullet = v.bullet
     love.graphics.setFont(F.body)
     color("tinta_suave")
     love.graphics.print(label, x, y)
     local ix = x + F.body:getWidth(label) + 4
-    if bullet then
+    if v.intent == "reload" then
+        sprite("icon_reload", ix, y + 4)
+    elseif v.intent == "unknown" or v.intent == "hidden" then
+        color(v.intent == "hidden" and "sello" or "tinta_suave")
+        love.graphics.print("?", ix + 2, y)
+    elseif bullet then
         sprite("icon_" .. Sprites.ICON_OF[bullet], ix, y + 4)
+    elseif v.spent then
+        color("laton_osc")
+        love.graphics.rectangle("fill", ix, y + 4, 9, 9)
+        color("tinta")
+        love.graphics.rectangle("line", ix + 0.5, y + 4.5, 8, 8)
     else
         color("tinta_suave")
         love.graphics.rectangle("line", ix + 0.5, y + 4.5, 8, 8)
     end
     local tx = ix + 12
-    local text = Text.bullet_name(bullet)
-    if with_desc then text = text .. ": " .. Text.bullet_desc(bullet) end
+    text = text or item_text(v, with_desc)
     color("tinta")
     local n = wrap(text, tx, y, w - (tx - x))
     return tx + F.body:getWidth(text), n
@@ -550,39 +722,51 @@ function M:draw()
     love.graphics.rectangle("line", 12.5, 12.5, 611, 331)
 
     -- Recámaras visibles y marcas. Tu tambor se ve entero salvo mientras gira (D-015).
-    local pseen, pmarks, pvis = {}, {}, {}
+    local ps, rs = a.shown.player, a.shown.rival
+    local entries = panel_entries(self)
+    local texts = M.panel_texts(self, entries)
+    local pseen, pmarks, pvis = {}, {}, entries.pvis
     if not a.spinning.player then
-        for slot = 1, Cylinder.SIZE do pseen[slot] = true end
+        for slot = 1, #ps.slots do pseen[slot] = true end
     end
     if choosing then
         for i, slot in ipairs(d.spin_options) do
             pmarks[slot] = { ring = "sello", width = 3, badge = tostring(i) }
         end
-    elseif not a.spinning.player then
-        pvis = visible_from(d.player.cylinder, a:view_pointer("player"), Duel.VISIBLE.player)
+    else
         for n, v in ipairs(pvis) do
             pmarks[v.slot] = { ring = n == 1 and "fogonazo" or "papel_claro", width = n == 1 and 3 or 1 }
         end
     end
-    local rseen, rmarks, rvis = {}, {}, {}
+    local rseen, rmarks, rvis = {}, {}, entries.rvis
     if not a.spinning.rival then
-        rvis = visible_from(d.rival.cylinder, a:view_pointer("rival"), Duel.VISIBLE.rival)
-        for _, v in ipairs(rvis) do rseen[v.slot] = true end
-        rmarks[rvis[1].slot] = { ring = "fogonazo", width = 3 }
+        for _, v in ipairs(rvis) do
+            if v.slot then rseen[v.slot] = true end
+        end
+        if rvis[1] and rvis[1].slot then rmarks[rvis[1].slot] = { ring = "fogonazo", width = 3 } end
     end
 
-    draw_head(d.player.name, a.shown.player, L.player.head, true, a, "player")
-    draw_head(d.rival.name, a.shown.rival, L.rival.head, false, a, "rival")
-    draw_drum(d.player.cylinder, L.player.drum, a.rot.player, pseen, pmarks, d.player.trait == "double_first_slot", a.muzzle.player, a.kick.player, self.laps.player)
-    draw_drum(d.rival.cylinder, L.rival.drum, a.rot.rival, rseen, rmarks, false, a.muzzle.rival, a.kick.rival)
+    draw_head(d.player.name, ps, L.player.head, true, a, "player")
+    draw_head(d.rival.name, rs, L.rival.head, false, a, "rival")
+    draw_drum(ps, L.player.drum, a.rot.player, pseen, pmarks, d.player.trait == "double_first_slot", a.muzzle.player, a.kick.player)
+    draw_drum(rs, L.rival.drum, a.rot.rival, rseen, rmarks, false, a.muzzle.rival, a.kick.rival)
+
+    -- Contador de balas sin gastar bajo cada tambor (R10.2); M es la capacidad del arma.
+    love.graphics.setFont(F.body)
+    for _, side in ipairs({ "player", "rival" }) do
+        local D = L[side].drum
+        local live = a:live_count(side)
+        color(live == 0 and "sello" or "tinta")
+        love.graphics.printf("Balas: " .. live .. " de " .. d.weapon.capacity, D.x - 20, L[side].count.y, DRUM_HALF * 2 + 40, "center")
+    end
 
     -- Debajo de tu tambor: lo que vas a disparar (o las opciones del Tahúr).
     local winner = a.winner or (over and d.winner)
     local R = L.player.rows
     if choosing then
         local y = R.y
-        for i, slot in ipairs(d.spin_options) do
-            local _, n = bullet_item(R.x, y, R.w, "Opción " .. i .. ":", d.player.cylinder:get(slot), true)
+        for i, v in ipairs(entries.options) do
+            local _, n = bullet_item(R.x, y, R.w, "Opción " .. i .. ":", v, true, texts.options[i])
             y = y + n * LINE
         end
     elseif a.spinning.player then
@@ -590,30 +774,42 @@ function M:draw()
         color("tinta_suave")
         love.graphics.print("El tambor gira...", R.x, R.y)
     elseif not winner and #pvis > 0 then
-        local _, n = bullet_item(R.x, R.y, R.w, "Ahora:", pvis[1].bullet, true)
+        local _, n = bullet_item(R.x, R.y, R.w, "Ahora:", pvis[1], true, texts.now)
         local y = R.y + n * LINE
-        local x2 = bullet_item(R.x, y, R.w, "Luego:", pvis[2] and pvis[2].bullet, false)
-        if pvis[3] then bullet_item(x2 + 12, y, R.w - (x2 + 12 - R.x), "Después:", pvis[3].bullet, false) end
+        local x2 = bullet_item(R.x, y, R.w, "Luego:", pvis[2], false, texts.later)
+        if pvis[3] then bullet_item(x2 + 12, y, R.w - (x2 + 12 - R.x), "Después:", pvis[3], false, texts.after) end
     end
 
     -- Debajo del tambor rival: su intención y la siguiente.
     if #rvis > 0 and not winner then
         local RR = L.rival.rows
-        local _, n = bullet_item(RR.x, RR.y, RR.w, "Intención:", rvis[1].bullet, true)
-        if rvis[2] then bullet_item(RR.x, RR.y + n * LINE, RR.w, "Después:", rvis[2].bullet, false) end
+        local _, n = bullet_item(RR.x, RR.y, RR.w, "Intención:", rvis[1], true, texts.intent)
+        if rvis[2] then bullet_item(RR.x, RR.y + n * LINE, RR.w, "Después:", rvis[2], false, texts.rival_after) end
     end
 
     -- Columna central
     local C = L.center
+    local info = M.center_info(run)
     love.graphics.setFont(F.body)
     color("tinta_suave")
-    love.graphics.printf("Duelo " .. run.duel_index .. " de " .. #Rivals.order, C.x, 96, C.w, "center")
-    wrap(run.character.trait_text .. ".", C.x + 8, 96 + LINE, C.w - 16, "center")
+    love.graphics.printf(info.head, C.x, 96, C.w, "center")
+    local ty = 96 + LINE
+    if info.condition then
+        -- Condición del duelo (R3.3): icono y frase en una línea, en rojo.
+        local tw = F.body:getWidth(info.condition)
+        local ix = math.floor(C.x + (C.w - tw - 12) / 2)
+        sprite("icon_" .. info.icon, ix, ty + 4)
+        color("sello")
+        love.graphics.print(info.condition, ix + 12, ty)
+        ty = ty + LINE
+    end
+    color("tinta_suave")
+    wrap(run.character.trait_text .. ".", C.x + 8, ty, C.w - 16, "center")
 
     local headline, sub
     if winner then
         headline = winner == "player" and "HAS GANADO" or "HAS PERDIDO"
-        if winner == "player" and run.duel_index < #Rivals.order then
+        if winner == "player" then
             sub = "Recuperarás " .. require("src.data.run").heal_between_duels .. " de salud para el siguiente duelo."
         end
     elseif choosing then
@@ -623,22 +819,33 @@ function M:draw()
         headline = "GIRANDO"
     elseif busy and a.actor == "rival" then
         headline = "TURNO RIVAL"
-        sub = d.rival.name .. " dispara."
+        local reloading = a.step and a.step.ev.type == "reload"
+        sub = d.rival.name .. (reloading and " recarga el tambor." or " dispara.")
     elseif busy then
         headline = "DISPARAS"
+    elseif d:must_reload() then
+        -- Recarga obligatoria (R10.4): cartel antes de recargar.
+        headline = M.FORCED_TEXT
+        sub = d.player.trait == "free_forced_reload"
+            and "No te queda ninguna bala sin gastar. Pulsa R: recargas y sigue tu turno."
+            or "No te queda ninguna bala sin gastar. Pulsa R para recargar."
     else
         headline = "TU TURNO"
-        sub = "Dispara la recámara marcada o gira el tambor."
+        local keys = { "Espacio dispara" }
+        if d:can_spin() then keys[#keys + 1] = "G gira" end
+        if d:can_reload() then keys[#keys + 1] = "R recarga" end
+        sub = table.concat(keys, ", ") .. "."
     end
     local sub_y = 176
-    if winner then
+    local forced = headline == M.FORCED_TEXT
+    if winner or forced then
         -- Sello de victoria o derrota
-        local font = fitting(headline, C.w - 16, { "banner", "title" })
+        local font = fitting(headline, C.w - 16, { "banner", "title", "name" })
         love.graphics.setFont(font)
         local tw, th = font:getWidth(headline) + 16, font:getHeight() + 6
         local bx, by = math.floor(C.x + (C.w - tw) / 2), 128
         sub_y = by + th + 4
-        local ink = winner == "player" and "sello" or "tinta"
+        local ink = (forced or winner == "player") and "sello" or "tinta"
         color("papel_claro")
         love.graphics.rectangle("fill", bx, by, tw, th)
         color(ink)
@@ -652,11 +859,7 @@ function M:draw()
         color(headline == "TURNO RIVAL" and "sello" or "tinta")
         love.graphics.printf(headline, C.x, 142, C.w, "center")
     end
-    if self.lap_notice > 0 and not winner then
-        -- Aviso de vuelta completa en lugar del subtítulo mientras dura.
-        love.graphics.setFont(F.body)
-        tag(M.LAP_TEXT, C.x + C.w / 2, sub_y, "tinta", math.min(1, self.lap_notice / 0.3), Palette.fogonazo)
-    elseif sub then
+    if sub then
         love.graphics.setFont(F.body)
         color("tinta_suave")
         wrap(sub, C.x + 8, sub_y, C.w - 16, "center")
@@ -670,10 +873,12 @@ function M:draw()
         for _, b in ipairs(self.last_buttons) do
             draw_button(b, true, self.mx and on(b, self.mx, self.my))
         end
-        if d:can_fire() and not d:can_spin() then
+        -- Con Mediodía no se repite: la columna central ya dice que no se puede girar.
+        if d:can_fire() and not d:can_spin() and d.condition ~= "mediodia" then
             love.graphics.setFont(F.body)
             color("papel_quemado")
-            love.graphics.printf("No quedan giros en este duelo.", C.x, L.button.y + L.button.h + L.button.gap, C.w, "center")
+            local n = #self.last_buttons
+            love.graphics.printf("No quedan giros en este duelo.", C.x, L.button.y + n * (L.button.h + L.button.gap), C.w, "center")
         end
     end
 
@@ -685,7 +890,7 @@ function M:draw()
     love.graphics.rectangle("line", G.x + 0.5, G.y + 0.5, G.w - 1, G.h - 1)
     love.graphics.setFont(F.body)
     local first = math.max(1, #self.log - LOG_LINES + 1)
-    local y = G.y + 1
+    local y = G.y - 1
     for i = first, #self.log do
         color(i == #self.log and "tinta" or "tinta_suave")
         love.graphics.print(self.log[i], G.x + 6, y)

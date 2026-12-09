@@ -45,6 +45,15 @@ function M:remove(i)
     return table.remove(self.items, i)
 end
 
+-- Cambia la bala de la posición i por id. Devuelve la que sale, o nil sin cambiar nada si i no existe.
+function M:replace(i, id)
+    check_id(id)
+    if type(i) ~= "number" or i < 1 or i > #self.items or i % 1 ~= 0 then return nil end
+    local old = self.items[i]
+    self.items[i] = id
+    return old
+end
+
 function M:count(id)
     local n = 0
     for _, v in ipairs(self.items) do

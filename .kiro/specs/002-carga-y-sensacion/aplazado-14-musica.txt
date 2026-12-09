@@ -1,0 +1,18 @@
+Aplazada por decisión del usuario (2026-12-08): esta tarea sale de la Spec 002 y se retomará en una Spec futura.
+
+Fila de la tabla de modelos (quitada también de tasks.md):
+| 14. Música sintetizada por fase | **Opus** | Sensación y mezcla con los efectos |
+
+- [ ] 14. Música sintetizada por fase
+  - Motivo: las pistas de Suno se hicieron con el plan gratuito (uso no comercial, derechos de Suno), así que no se usan. La música se genera en código, sin assets ni licencias nuevas.
+  - `src/ui/music.lua`: síntesis con `love.sound.newSoundData` y `love.audio.newQueueableSource` (LÖVE 11.5), un bucle por fase. Patrones, tempo, escalas y volúmenes en `src/data/music.lua`.
+  - Ambiente por fase, estilo western tranquilo e instrumental:
+    - Selección: guitarra pulsada lenta, unos 80 BPM.
+    - Carga: la más calmada, pocas capas, guitarra con trémolo y bajo.
+    - Duelo: pulso de tensión baja (bajo y percusión suave), unos 95 BPM, sin agudos que tapen los clics del tambor ni los disparos.
+    - Recompensa: variante suave de la carga.
+    - Victoria y derrota: remates cortos de 3 a 6 s, sin bucle.
+  - Transición suave entre fases, volumen de la música claramente por debajo de los efectos, tecla para silenciarla. Sin aleatoriedad fuera del generador con semilla.
+  - Modo `--test` y `--sim` sin audio. Prueba de que cada fase tiene pista y de que los datos son válidos.
+  - El usuario escucha cada fase y aprueba o pide cambios. Decisión registrada en `DECISIONES.md`.
+  - _Prueba del usuario (tarea 10), sensación_

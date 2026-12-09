@@ -9,6 +9,15 @@
 --                             "wait" termina la animación pendiente sin pulsar nada
 --   --add a,b,c               con --char, añade esas balas a la cartuchera (capturas con la
 --                             cartuchera llena)
+--   --event ID                con --char, abre ese evento del camino (vendedor, diligencia, saloon,
+--                             enterrador) tras el duelo 1: busca desde --seed la primera semilla
+--                             en la que el bot gana el duelo 1 y sale ese evento (solo capturas)
+--   --duel N [--cond ID]      con --char, el bot juega hasta la carga del duelo N (con esa
+--                             condición si se pide); busca desde --seed (solo capturas)
+--   --reward                  con --duel N, abre la recompensa tras ganar el duelo N-1
+--   --final                   con --char, el bot juega la racha entera y abre la pantalla final
+--   --savefile F              usa F (carpeta de guardado) para la mejor racha en vez de best.txt
+--                             (capturas sin tocar la marca real)
 --   --sprites                 hoja de prueba del estilo pixel (lienzo, paleta, sprites, fuentes)
 
 local mode = { kind = "game", frames = nil, shot = nil, sims = 0, count = 0, char = nil, seed = nil, keys = {}, add = {} }
@@ -22,6 +31,12 @@ local function parse(args)
         if a == "--char" then mode.char = args[i + 1] end
         if a == "--sprites" then mode.sheet = true end
         if a == "--seed" then mode.seed = tonumber(args[i + 1]) end
+        if a == "--event" then mode.event = args[i + 1] end
+        if a == "--duel" then mode.duel = tonumber(args[i + 1]) end
+        if a == "--cond" then mode.cond = args[i + 1] end
+        if a == "--reward" then mode.reward = true end
+        if a == "--final" then mode.final = true end
+        if a == "--savefile" then mode.savefile = args[i + 1] end
         if a == "--add" then
             for k in (args[i + 1] or ""):gmatch("[^,]+") do mode.add[#mode.add + 1] = k end
         end
@@ -53,14 +68,74 @@ function love.load(args)
     end
 
     if mode.kind == "sim" then
-        print(require("src.rules.sim").format(require("src.rules.sim").run(mode.sims)))
+        local Sim = require("src.rules.sim")
+        print(Sim.format(Sim.run(mode.sims), Sim.run(mode.sims, true)))
         love.event.quit(0)
         return
     end
 
     local seed = mode.seed or (mode.frames and 1) or os.time()
     Screens = require("src.ui.screens")
-    if mode.char then
+    if mode.savefile then require("src.save").set_file(mode.savefile) end
+    if mode.char and mode.event then
+        -- Solo capturas: partida real hasta el evento pedido (el bot juega el duelo 1).
+        local Run, Bot = require("src.rules.run"), require("src.rules.bot")
+        local run
+        for s = seed, seed + 5000 do
+            local r = Run.new(mode.char, s)
+            for _, id in ipairs(mode.add) do r.bandolier:add(id) end
+            r:close_and_spin()
+            Bot.play_duel(r.duel)
+            if r.duel.winner == "player" then
+                r:finish_duel()
+                if r.phase == "event" and r:event_info().id == mode.event then run, seed = r, s break end
+            end
+        end
+        if not run then error("no sale el evento " .. tostring(mode.event) .. " en 5000 semillas") end
+        print("evento " .. mode.event .. " con la semilla " .. seed)
+        Screens.push(require("src.ui.event_view"), run, seed)
+    elseif mode.char and mode.final then
+        -- Solo capturas: el bot juega la racha hasta perder y se abre el final.
+        local Run, Bot = require("src.rules.run"), require("src.rules.bot")
+        local r = Run.new(mode.char, seed)
+        while r.phase ~= "over" do
+            Bot.load_and_spin(r)
+            Bot.play_duel(r.duel)
+            r:finish_duel()
+            if r.phase ~= "over" then
+                Bot.pass_event(r)
+                Bot.choose_reward(r)
+            end
+        end
+        print("racha " .. r.streak .. " con la semilla " .. seed)
+        Screens.push(require("src.ui.final"), r, seed)
+    elseif mode.char and mode.duel then
+        -- Solo capturas: el bot juega hasta la carga del duelo pedido (con esa condición si se
+        -- pide) o, con --reward, hasta la recompensa del duelo anterior (pasa el evento).
+        local Run, Bot = require("src.rules.run"), require("src.rules.bot")
+        local found
+        for s = seed, seed + 5000 do
+            local r = Run.new(mode.char, s)
+            local ok = true
+            while r:duel_number() < mode.duel do
+                Bot.load_and_spin(r)
+                Bot.play_duel(r.duel)
+                if r.duel.winner ~= "player" then ok = false break end
+                r:finish_duel()
+                Bot.pass_event(r)
+                if mode.reward and r:duel_number() == mode.duel then break end
+                Bot.choose_reward(r)
+            end
+            if ok and (not mode.cond or (r.opponent and r.opponent.condition == mode.cond)
+                or (mode.reward and r.next_opponent and r.next_opponent.condition == mode.cond)) then
+                found, seed = r, s
+                break
+            end
+        end
+        if not found then error("no se llega al duelo " .. mode.duel .. " en 5000 semillas") end
+        print("duelo " .. mode.duel .. " con la semilla " .. seed)
+        Screens.push(require(mode.reward and "src.ui.reward" or "src.ui.load_view"), found, seed)
+    elseif mode.char then
         local run = require("src.rules.run").new(mode.char, seed)
         for _, id in ipairs(mode.add) do run.bandolier:add(id) end
         Screens.push(require("src.ui.load_view"), run, seed)

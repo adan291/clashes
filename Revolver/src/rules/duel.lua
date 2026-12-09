@@ -2,10 +2,13 @@
 --
 -- Flujo:
 --   local d, ev = Duel.new(jugador, rival, semilla)  -- ambos tambores giran; empieza el jugador
---   d:player_spin()      -- gasta un giro (2 por duelo); después debe disparar o volver a girar
---   d:player_choose_spin(i)  -- solo El Tahúr: tras player_spin elige una de dos recámaras
+--   d:player_spin()      -- gasta un giro (voluntary_spins del arma); después debe disparar o volver a girar
+--   d:player_choose_spin(i)  -- solo El Tahúr: en fase "choose" (al empezar, tras recargar o tras
+--                            -- player_spin) elige una de dos recámaras
 --   d:player_fire()      -- dispara la recámara actual; pasa el turno al rival
---   d:rival_turn()       -- inicio de turno del rival, su disparo e inicio de turno del jugador
+--   local lo = d:player_reload_start()  -- en lugar de disparar: fase "reload"; carga editable
+--   d:player_reload_close(lo)           -- valida, recarga, gira (spin_on_reload) y pasa el turno
+--   d:rival_turn()       -- inicio de turno del rival, su disparo (o recarga) e inicio del jugador
 -- Cada acción devuelve la lista ordenada de eventos que produjo; d.history guarda todos.
 -- Una acción no permitida en la fase actual lanza un error (la UI y el bot consultan can_*).
 --
@@ -14,20 +17,39 @@
 -- El fin se comprueba al terminar cada resolución (un disparo o un inicio de turno completo):
 -- si el rival está a 0 gana el jugador, aunque él también esté a 0.
 --
--- Definición de combatiente para new(): { name, hp, max_hp, bullets = {6 ids o false}, trait }.
+-- Definición de combatiente para new(): { name, hp, max_hp, bullets = {capacidad ids o false}, trait,
+-- bandolier = {ids} }. bandolier es la cartuchera con la que se recarga; si falta, son las balas
+-- cargadas. fighter.last_load guarda la última carga cerrada (la inicial o la de la última recarga).
+--
+-- Recarga del jugador (R2, R3): en su turno puede recargar en lugar de disparar, también tras
+-- girar. Si al empezar su turno no le queda ninguna bala sin gastar (must_reload), solo puede
+-- recargar: can_fire y can_spin son falsos. Al cerrar la recarga emite "reload" y, si el arma
+-- gira tras recargar, un "spin" sin spins_left (no gasta giros) y el turno pasa al rival.
+-- Rebote, quemaduras y mechas no se tocan.
 local Rng = require("src.rules.rng")
 local Cylinder = require("src.rules.cylinder")
+local Bandolier = require("src.rules.bandolier")
+local Loadout = require("src.rules.loadout")
 local Bullets = require("src.rules.bullets")
 local BulletData = require("src.data.bullets")
+local Weapons = require("src.data.weapons")
+local CharData = require("src.data.characters")
+local Conditions = require("src.rules.conditions")
 
 local M = {}
 M.__index = M
 
-M.SPINS_PER_DUEL = 2
 M.VISIBLE = { player = 3, rival = 2 }
 
-local function make_fighter(side, def)
+local function make_fighter(side, def, weapon)
+    local load, owned = {}, {}
+    for i = 1, weapon.capacity do
+        load[i] = (def.bullets and def.bullets[i]) or false
+        if load[i] then owned[#owned + 1] = load[i] end
+    end
     return {
+        bandolier = Bandolier.new(def.bandolier or owned, math.max(#(def.bandolier or owned), 1)),
+        last_load = load,
         side = side,
         name = def.name,
         hp = def.hp,
@@ -36,8 +58,13 @@ local function make_fighter(side, def)
         burn_turns = 0,
         fuses = {},
         next_bonus = 0,
-        cylinder = Cylinder.new(def.bullets),
+        cylinder = Cylinder.new(def.bullets, weapon.capacity),
         trait = def.trait,
+        chain_bonus = def.chain_bonus,
+        last_fired = nil, -- id de la bala del disparo anterior (nil tras clic o recarga); chain_bonus
+        dodge = false, -- Esquiva pendiente: anula el siguiente daño (D-048)
+        lassoed = false, -- Lazo: su siguiente disparo es clic y gasta la bala (D-048)
+        bonus = def.bonus, -- Saloon (Spec 004 R4, D-050): { bullet_id, amount } o nil
     }
 end
 
@@ -110,54 +137,241 @@ local function start_turn(self, events, side)
     return check_end(self, events)
 end
 
-local function resolve_bullet(self, events, side, bullet, shooter, target)
-    for _, ev in ipairs(Bullets.resolve(bullet, { shooter = shooter, target = target })) do
-        ev.source = side
+-- Resolución de una bala: añade a `out` sus eventos con source y bullet puestos.
+-- dead_slots: recámaras vacías y gastadas del tirador en el momento del disparo, sin contar
+-- la que dispara (aún no está gastada). La usa Plata (R1.3).
+-- extra: suma al número de la bala (cadena de El Predicador).
+local function resolve_bullet(out, bullet, shooter, target, dead_slots, extra)
+    local ctx = { shooter = shooter, target = target, dead_slots = dead_slots, extra = extra }
+    for _, ev in ipairs(Bullets.resolve(bullet, ctx)) do
+        ev.source = shooter.side
         ev.bullet = bullet
-        push(self, events, ev)
+        out[#out + 1] = ev
     end
+end
+
+-- Resolución de un disparo, del evento "fire" (no incluido) al gasto (no incluido): cadena de
+-- El Predicador con su "trait", last_fired, Saloon, resolución de la bala y doble de El Chico con
+-- su "trait". Devuelve la lista ordenada de eventos (los de la bala con source y bullet).
+-- Muta solo shooter y target; no usa el duelo, su generador ni su historial, así que vale sobre
+-- copias de los combatientes (Preview). shooter y target son combatientes como los de make_fighter
+-- (side, trait, chain_bonus, last_fired, bonus, next_bonus, shield, hp...). bullet: id o nil (clic).
+-- slot: recámara que dispara (el doble de El Chico solo en la 1). dead_slots: como en resolve_bullet;
+-- lo pasa quien llama porque depende del tambor antes de disparar.
+-- No trata el Lazo ni el gasto de la recámara: eso queda en fire.
+function M.resolve_shot(shooter, target, bullet, slot, dead_slots)
+    local events = {}
+    local side = shooter.side
+    -- Rasgo chain_bonus (El Predicador, R7.2): misma bala que en su disparo anterior = +N, sin
+    -- acumular. Un clic (vacía o gastada) rompe la cadena; la recarga también (ver reloads).
+    local extra
+    if bullet and shooter.trait == "chain_bonus" and bullet == shooter.last_fired then
+        extra = shooter.chain_bonus or CharData.predicador.chain_bonus
+        events[#events + 1] = { type = "trait", who = side, trait = "chain_bonus", slot = slot, bullet = bullet, amount = extra }
+    end
+    shooter.last_fired = bullet
+    -- Saloon (D-050): la bala elegida suma bonus.amount a su número en cada resolución, como la
+    -- cadena (ctx.extra), también en la segunda de El Chico.
+    local saloon = bullet and shooter.bonus and shooter.bonus.bullet_id == bullet and shooter.bonus.amount or nil
+    if saloon then extra = (extra or 0) + saloon end
+    resolve_bullet(events, bullet, shooter, target, dead_slots, extra)
+    if bullet and shooter.trait == "double_first_slot" and slot == 1 and target.hp > 0 then
+        events[#events + 1] = { type = "trait", who = side, trait = "double_first_slot", slot = slot, bullet = bullet }
+        resolve_bullet(events, bullet, shooter, target, dead_slots, saloon)
+    end
+    return events
 end
 
 -- Dispara la recámara actual de `side` contra el otro. Devuelve true si el duelo termina.
 -- Rasgo double_first_slot (El Chico): la recámara 1 se resuelve dos veces en el mismo disparo,
--- salvo que el blanco ya esté a 0 tras la primera (D-011).
+-- salvo que el blanco ya esté a 0 tras la primera (D-011). Con la 1 gastada o vacía, un solo clic (R6.1).
+-- Gasto (R1): una recámara gastada dispara como vacía (clic). Al terminar el disparo completo
+-- (los dos impactos de Doble, las dos resoluciones de El Chico) la recámara queda gastada y se
+-- emite { type = "spent", who, slot, bullet }, después de los efectos y antes de "win".
+-- El evento "fire" lleva was_spent = true si la recámara ya estaba gastada.
 local function fire(self, events, side)
     local shooter = self:fighter(side)
     local target = self:fighter(other(side))
-    local bullet, slot = shooter.cylinder:fire_advance()
-    push(self, events, { type = "fire", who = side, slot = slot, bullet = bullet })
-    resolve_bullet(self, events, side, bullet, shooter, target)
-    if shooter.trait == "double_first_slot" and slot == 1 and target.hp > 0 then
-        push(self, events, { type = "trait", who = side, trait = "double_first_slot", slot = slot, bullet = bullet })
-        resolve_bullet(self, events, side, bullet, shooter, target)
+    local cyl = shooter.cylinder
+    local dead_slots = cyl:empty_count() + cyl:spent_count()
+    local bullet, slot, was_spent = cyl:fire_advance()
+    -- Lazo (D-048): el disparo entero es un clic (sin doble de El Chico ni cadena), la bala viva
+    -- queda gastada y el lazo se consume, aunque la recámara ya fuera vacía o gastada.
+    if shooter.lassoed then
+        shooter.lassoed = false
+        shooter.last_fired = nil
+        push(self, events, { type = "fire", who = side, slot = slot, bullet = bullet, was_spent = was_spent or nil, lassoed = true })
+        push(self, events, { type = "click", source = side, lasso = true })
+        if bullet and cyl:spend(slot) then
+            push(self, events, { type = "spent", who = side, slot = slot, bullet = bullet })
+        end
+        return check_end(self, events)
+    end
+    push(self, events, { type = "fire", who = side, slot = slot, bullet = bullet, was_spent = was_spent or nil })
+    for _, ev in ipairs(M.resolve_shot(shooter, target, bullet, slot, dead_slots)) do
+        push(self, events, ev)
+    end
+    if bullet and cyl:spend(slot) then
+        push(self, events, { type = "spent", who = side, slot = slot, bullet = bullet })
     end
     return check_end(self, events)
 end
 
-function M.new(player_def, rival_def, seed)
+-- Rasgo choose_spin (El Tahúr, R6.2): en lugar de girar, saca dos recámaras distintas al azar y
+-- espera player_choose_spin(i). kind: "start" (giro al empezar el duelo), "reload" (tras recargar)
+-- o "voluntary" (gasta giro). Tras elegir, la fase pasa a then_phase. No toca self.phase.
+local function offer_spin(self, events, kind, then_phase)
+    local size = self.player.cylinder:size()
+    local a = self.rng:random(size)
+    local b = self.rng:random(size - 1)
+    if b >= a then b = b + 1 end
+    self.spin_options = { a, b }
+    self.choose_kind = kind
+    self.choose_then = then_phase
+    push(self, events, {
+        type = "spin_options", who = "player", options = { a, b },
+        spins_left = kind == "voluntary" and self.spins_left or nil,
+        start = kind == "start" or nil,
+        reload = kind == "reload" or nil,
+    })
+end
+
+-- weapon: tabla de src/data/weapons.lua (por defecto el revólver). Ambos lados usan la misma arma.
+-- condition: id de la condición del duelo (Spec 004 R3; src/rules/conditions.lua) o nil.
+-- Con Emboscada, antes del giro inicial (y de sus tiradas) se emiten los "spent" con ambush = true.
+function M.new(player_def, rival_def, seed, weapon, condition)
     local self = setmetatable({}, M)
+    self.weapon = weapon or Weapons[Weapons.default]
+    self.condition = condition
     self.rng = Rng.new(seed)
-    self.player = make_fighter("player", player_def)
-    self.rival = make_fighter("rival", rival_def)
-    self.spins_left = M.SPINS_PER_DUEL
+    self.player = make_fighter("player", player_def, self.weapon)
+    self.rival = make_fighter("rival", rival_def, self.weapon)
+    self.spins_left = self.weapon.voluntary_spins
     self.turn = 0
     self.phase = "start"
     self.winner = nil
     self.history = {}
 
     local events = {}
-    push(self, events, { type = "spin", who = "player", slot = self.player.cylinder:spin(self.rng) })
-    push(self, events, { type = "spin", who = "rival", slot = self.rival.cylinder:spin(self.rng) })
-    start_turn(self, events, "player")
+    for _, ev in ipairs(Conditions.on_start(self)) do push(self, events, ev) end
+    local choosing = false
+    if self.weapon.spin_on_start then
+        if self.player.trait == "choose_spin" then
+            offer_spin(self, events, "start", "player")
+            choosing = true
+        else
+            push(self, events, { type = "spin", who = "player", slot = self.player.cylinder:spin(self.rng) })
+        end
+        push(self, events, { type = "spin", who = "rival", slot = self.rival.cylinder:spin(self.rng) })
+    end
+    -- El Tahúr elige su giro inicial ya en su turno (tras el evento "turn").
+    if not start_turn(self, events, "player") and choosing then
+        self.phase = "choose"
+    end
     return self, events
 end
 
+-- Recarga obligatoria (R2.2): es el turno del jugador y no le queda ninguna bala sin gastar.
+-- Durante el turno el número de balas vivas solo cambia al disparar, que lo termina, así que
+-- equivale a comprobarlo al empezar el turno (tras quemaduras, mechas y escudo).
+function M:must_reload()
+    return self.phase == "player" and self.player.cylinder:live_count() == 0
+end
+
+-- Giro voluntario. Mediodía (Conditions.spins_allowed) los prohíbe; no cambia spins_left.
 function M:can_spin()
-    return self.phase == "player" and self.spins_left > 0
+    return self.phase == "player" and self.spins_left > 0 and not self:must_reload()
+        and Conditions.spins_allowed(self)
+end
+
+-- Tormenta (R3.4): la pantalla y el bot del jugador no deben mostrar ni usar d:visible("rival").
+-- Las reglas no cambian.
+function M:hides_intent()
+    return Conditions.hides_intent(self)
 end
 
 function M:can_fire()
-    return self.phase == "player"
+    return self.phase == "player" and not self:must_reload()
+end
+
+-- Recargar en lugar de disparar (R2.1): en el turno del jugador, con cualquier estado del tambor.
+-- La Viuda (free_forced_reload, R7.1) no tiene recarga voluntaria: solo la obligatoria.
+function M:can_reload()
+    if self.phase ~= "player" then return false end
+    return self.player.trait ~= "free_forced_reload" or self:must_reload()
+end
+
+function M:is_reloading()
+    return self.phase == "reload"
+end
+
+-- Abre la recarga (R2.3): fase "reload". Devuelve una carga editable (src/rules/loadout.lua) con
+-- toda la cartuchera disponible y la última carga cerrada como propuesta. No usa el generador.
+function M:player_reload_start()
+    if not self:can_reload() then error("no se puede recargar ahora (fase " .. self.phase .. ")", 2) end
+    self.reload_forced = self:must_reload()
+    self.phase = "reload"
+    local p = self.player
+    return Loadout.new(p.bandolier, p.last_load, p.cylinder:size())
+end
+
+-- Normaliza y valida una carga de recarga: la misma regla que la carga inicial (cada bala está en
+-- la cartuchera tantas veces como aparece) y al menos una bala (R2.4). Devuelve la lista o nil, motivo.
+local function check_reload(self, load)
+    if type(load) ~= "table" then return nil, "carga no válida" end
+    local list = type(load.bullets) == "function" and load:bullets() or load
+    local p = self.player
+    local out, counts, n = {}, {}, 0
+    for i = 1, p.cylinder:size() do
+        local id = list[i]
+        if id == nil then id = false end
+        if id ~= false then
+            if type(id) ~= "string" then return nil, "carga no válida" end
+            counts[id] = (counts[id] or 0) + 1
+            if counts[id] > p.bandolier:count(id) then return nil, "balas que no están en la cartuchera" end
+            n = n + 1
+        end
+        out[i] = id
+    end
+    if n == 0 then return nil, "hace falta al menos una bala" end
+    return out
+end
+
+-- Cierra la recarga con `load` (la carga de player_reload_start o una lista de recámaras).
+-- Si no es válida devuelve nil y el motivo sin cambiar nada (ni fase ni generador).
+-- Si lo es: recarga el tambor, emite { type = "reload", who, bullets, forced }, gira si el arma
+-- gira tras recargar ({ type = "spin", who, slot, reload = true }, sin gastar giros) y el turno
+-- pasa al rival. Devuelve los eventos.
+function M:player_reload_close(load)
+    if not self:is_reloading() then error("no se está recargando (fase " .. self.phase .. ")", 2) end
+    local list, why = check_reload(self, load)
+    if not list then return nil, why end
+    local p = self.player
+    p.cylinder:reload(list)
+    local copy = {}
+    for i, id in ipairs(list) do copy[i] = id end
+    p.last_load = list
+    p.last_fired = nil -- la recarga rompe la cadena de El Predicador (R7.2)
+    -- La Viuda (R7.1): con recarga obligatoria sigue su turno tras recargar y girar.
+    local keep = self.reload_forced and p.trait == "free_forced_reload"
+    local next_phase = keep and "player" or "rival"
+    local events = {}
+    push(self, events, { type = "reload", who = "player", bullets = copy, forced = self.reload_forced })
+    self.reload_forced = nil
+    self.phase = next_phase
+    if self.weapon.spin_on_reload then
+        if p.trait == "choose_spin" then
+            -- El Tahúr elige el giro tras recargar; después pasa el turno al rival.
+            offer_spin(self, events, "reload", next_phase)
+            self.phase = "choose"
+        else
+            push(self, events, { type = "spin", who = "player", slot = p.cylinder:spin(self.rng), reload = true })
+        end
+    end
+    if keep then
+        push(self, events, { type = "trait", who = "player", trait = "free_forced_reload" })
+    end
+    return events
 end
 
 function M:is_over()
@@ -166,19 +380,14 @@ end
 
 -- Gasta un giro. Con el rasgo choose_spin (El Tahúr) no mueve el puntero: saca dos recámaras
 -- distintas al azar (evento spin_options), pasa a la fase "choose" y espera player_choose_spin(i).
--- El giro automático del inicio del duelo no usa el rasgo (D-011).
+-- El Tahúr elige también en el giro inicial y en el de la recarga, que no gastan giro (R6.2, D-011).
 function M:player_spin()
     if not self:can_spin() then error("no se puede girar ahora (fase " .. self.phase .. ")", 2) end
     self.spins_left = self.spins_left - 1
     local events = {}
     if self.player.trait == "choose_spin" then
-        local size = Cylinder.SIZE
-        local a = self.rng:random(size)
-        local b = self.rng:random(size - 1)
-        if b >= a then b = b + 1 end
-        self.spin_options = { a, b }
+        offer_spin(self, events, "voluntary", "player")
         self.phase = "choose"
-        push(self, events, { type = "spin_options", who = "player", options = { a, b }, spins_left = self.spins_left })
         return events
     end
     local slot = self.player.cylinder:spin(self.rng)
@@ -191,25 +400,81 @@ function M:can_choose_spin()
 end
 
 -- Confirma la opción i (1 o 2) del giro del Tahúr. No gasta otro giro.
+-- Evento { type = "spin", who, slot, chosen = i } con spins_left solo en el voluntario,
+-- start = true en el inicial y reload = true tras recargar (entonces el turno pasa al rival).
 function M:player_choose_spin(i)
     if not self:can_choose_spin() then error("no hay giro que elegir (fase " .. self.phase .. ")", 2) end
     local slot = self.spin_options[i]
     if not slot then error("opción de giro no válida: " .. tostring(i), 2) end
+    local kind = self.choose_kind
     self.player.cylinder.pointer = slot
     self.spin_options = nil
-    self.phase = "player"
+    self.phase = self.choose_then or "player"
+    self.choose_kind, self.choose_then = nil, nil
     local events = {}
-    push(self, events, { type = "spin", who = "player", slot = slot, spins_left = self.spins_left, chosen = i })
+    push(self, events, {
+        type = "spin", who = "player", slot = slot, chosen = i,
+        spins_left = kind == "voluntary" and self.spins_left or nil,
+        start = kind == "start" or nil,
+        reload = kind == "reload" or nil,
+    })
     return events
 end
 
+-- El rival recarga (R4.1) si no le queda ninguna bala sin gastar y su última carga tiene alguna
+-- bala. Un rival sin ninguna bala cargada no tiene nada que recargar y sigue haciendo clic (D-039).
+local function has_load(fighter)
+    for i = 1, fighter.cylinder:size() do
+        if fighter.last_load[i] then return true end
+    end
+    return false
+end
+
+local function rival_must_reload(self)
+    return self.rival.cylinder:live_count() == 0 and has_load(self.rival)
+end
+
 -- Recámaras que se ven de un lado (R5.3): del jugador la actual y las dos siguientes; del rival la
--- actual y la siguiente (su intención). Lista ordenada de { slot = índice, bullet = id o nil }.
+-- actual y la siguiente (su intención). Lista ordenada de { slot = índice, bullet = id o nil, intent }.
+-- intent: "fire" (dispara esa recámara; bullet nil = clic), "reload" (ese turno recarga) o
+-- "unknown" (tras una recarga: el giro aún no se conoce). Con "reload" y "unknown", slot y bullet
+-- son nil. Del jugador siempre "fire". Del rival (R4.2): "reload" si le toca recargar; si la actual
+-- es su última bala viva, la siguiente es "reload"; tras "reload", "unknown".
+-- Si ese lado está enlazado (Lazo), su primera entrada "fire" lleva lassoed = true: será un clic.
 function M:visible(side)
+    local list = self:_visible(side)
+    if self:fighter(side).lassoed then
+        for _, v in ipairs(list) do
+            if v.intent == "fire" then v.lassoed = true break end
+        end
+    end
+    return list
+end
+
+function M:_visible(side)
     local cyl = self:fighter(side).cylinder
     local list = {}
+    if side == "rival" then
+        -- Simula sus turnos siguientes sin tocar el estado: el jugador no cambia el tambor del rival.
+        local live, loaded, reloaded, fired = cyl:live_count(), has_load(self.rival), false, {}
+        for n = 0, M.VISIBLE[side] - 1 do
+            if reloaded then
+                list[#list + 1] = { intent = "unknown" }
+            elseif live == 0 and loaded then
+                list[#list + 1] = { intent = "reload" }
+                reloaded = true
+            else
+                local slot = cyl:index_ahead(n)
+                local b = not fired[slot] and cyl:live(slot) or nil
+                list[#list + 1] = { slot = slot, bullet = b, intent = "fire" }
+                fired[slot] = true
+                if b then live = live - 1 end
+            end
+        end
+        return list
+    end
     for n = 0, M.VISIBLE[side] - 1 do
-        list[#list + 1] = { slot = cyl:index_ahead(n), bullet = cyl:peek(n) }
+        list[#list + 1] = { slot = cyl:index_ahead(n), bullet = cyl:peek(n), intent = "fire" }
     end
     return list
 end
@@ -223,12 +488,35 @@ function M:player_fire()
     return events
 end
 
--- Turno completo del rival (siempre dispara) y comienzo del turno del jugador.
+-- Recarga del rival (R4.1): vuelve a cargar su última carga (sus mismas balas en el mismo orden),
+-- emite { type = "reload", who = "rival", bullets, forced = true } y, si el arma gira tras
+-- recargar, { type = "spin", who = "rival", slot, reload = true }. No dispara.
+local function rival_reload(self, events)
+    local r = self.rival
+    local copy = {}
+    for i = 1, r.cylinder:size() do copy[i] = r.last_load[i] or false end
+    r.cylinder:reload(copy)
+    r.last_fired = nil
+    local ev_bullets = {}
+    for i, id in ipairs(copy) do ev_bullets[i] = id end
+    push(self, events, { type = "reload", who = "rival", bullets = ev_bullets, forced = true })
+    if self.weapon.spin_on_reload then
+        push(self, events, { type = "spin", who = "rival", slot = r.cylinder:spin(self.rng), reload = true })
+    end
+end
+
+-- Turno completo del rival y comienzo del turno del jugador. El rival dispara, salvo que al
+-- empezar su turno (tras quemaduras, mechas y escudo) no le quede ninguna bala sin gastar:
+-- entonces recarga y no dispara (R4.1).
 function M:rival_turn()
     if self.phase ~= "rival" then error("no es el turno del rival (fase " .. self.phase .. ")", 2) end
     local events = {}
     if start_turn(self, events, "rival") then return events end
-    if fire(self, events, "rival") then return events end
+    if rival_must_reload(self) then
+        rival_reload(self, events)
+    elseif fire(self, events, "rival") then
+        return events
+    end
     start_turn(self, events, "player")
     return events
 end

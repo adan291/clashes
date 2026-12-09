@@ -48,28 +48,50 @@ end
 function S.test_personajes_segun_diseno()
     local chico, tahur = Characters.chico, Characters.tahur
     t.eq(chico.name, "El Chico"); t.eq(chico.hp, 10); t.eq(chico.trait, "double_first_slot")
-    t.truthy(same_list(chico.bullets, { "plomo", "plomo", "rebote", "fogueo", "plomo", false }), "tambor del Chico")
-    t.eq(tahur.name, "El Tahúr"); t.eq(tahur.hp, 10); t.eq(tahur.trait, "choose_spin")
-    t.truthy(same_list(tahur.bullets, { "plomo", "fogueo", "doble", "plomo", "rebote", false }), "tambor del Tahúr")
-    t.eq(#Characters.order, 2)
+    t.truthy(same_list(chico.bullets, { "plomo", "fogueo", "plomo", "rebote", "plomo", "plomo" }), "tambor del Chico")
+    t.truthy(same_list(chico.bandolier, { "plomo", "plomo", "plomo", "plomo", "rebote", "fogueo", "fogueo" }), "cartuchera del Chico")
+    t.eq(tahur.name, "El Tahúr"); t.eq(tahur.hp, 11); t.eq(tahur.trait, "choose_spin") -- D-052
+    t.truthy(same_list(tahur.bullets, { "plomo", "fogueo", "doble", "plomo", "rebote", "plomo" }), "tambor del Tahúr")
+    t.truthy(same_list(tahur.bandolier, { "plomo", "plomo", "plomo", "fogueo", "fogueo", "doble", "rebote" }), "cartuchera del Tahúr")
+    t.eq(#Characters.order, 4)
+end
+
+-- R5: 6 balas cargadas, ninguna vacía, y 1 de reserva que sale de la cartuchera.
+function S.test_cargas_iniciales_llenas_con_una_de_reserva()
+    for _, id in ipairs(Characters.order) do
+        local ch = Characters[id]
+        local left = {}
+        for _, b in ipairs(ch.bandolier) do left[b] = (left[b] or 0) + 1 end
+        for slot = 1, 6 do
+            local b = ch.bullets[slot]
+            t.truthy(b, id .. ": recámara " .. slot .. " cargada")
+            left[b] = (left[b] or 0) - 1
+            t.truthy(left[b] >= 0, id .. ": " .. tostring(b) .. " sale de la cartuchera")
+        end
+        local reserve = 0
+        for _, n in pairs(left) do reserve = reserve + n end
+        t.eq(reserve, 1, id .. ": una bala de reserva")
+        t.eq(#ch.bandolier, 7, id .. ": cartuchera de 7")
+    end
 end
 
 function S.test_rivales_segun_diseno()
     local f, c = Rivals.forastero, Rivals.cuatrero
     t.eq(f.name, "El Forastero"); t.eq(f.hp, 12); t.eq(f.trait, nil)
     t.truthy(same_list(f.bullets, { "plomo", false, "plomo", "fogueo", false, "plomo" }), "tambor del Forastero")
-    t.eq(c.name, "El Cuatrero"); t.eq(c.hp, 14); t.eq(c.trait, nil)
+    t.eq(c.name, "El Cuatrero"); t.eq(c.hp, 11); t.eq(c.trait, nil) -- D-052
     t.truthy(same_list(c.bullets, { "fuego", "plomo", "dinamita", false, "doble", "fogueo" }), "tambor del Cuatrero")
     t.eq(Rivals.order[1], "forastero"); t.eq(Rivals.order[2], "cuatrero")
 end
 
+-- Mientras le quedan balas sin gastar; sin ninguna recarga (test_rival_reload.lua).
 function S.test_rivales_siempre_disparan_y_no_giran()
     local d = Duel.new(Characters.chico, Rivals.cuatrero, 5)
     local before = bullets_of(d, "rival")
     for _ = 1, 6 do
         local p = d.rival.cylinder.pointer
         d:player_fire()
-        if d:is_over() then break end
+        if d:is_over() or d.rival.cylinder:live_count() == 0 then break end
         local ev = d:rival_turn()
         t.eq(count(ev, "fire", { who = "rival", slot = p }), 1, "el rival dispara su recámara actual")
         t.eq(count(ev, "spin", { who = "rival" }), 0, "el rival no gira")
@@ -127,10 +149,47 @@ function S.test_chico_fogueo_en_recamara_1_suma_escudo()
     t.eq(d.player.shield, 6)
 end
 
-function S.test_chico_vacia_en_recamara_1_da_dos_clics()
-    local d = chico_duel(EMPTY)
+function S.test_chico_vacia_en_recamara_1_da_un_clic()
+    -- Con el tambor vacío del todo la recarga sería obligatoria (Spec 003 R2.2): una bala en la 2.
+    local d = chico_duel({ false, "plomo" })
     local ev = d:player_fire()
-    t.eq(count(ev, "click"), 2)
+    t.eq(count(ev, "click"), 1)
+    t.eq(count(ev, "trait"), 0)
+end
+
+-- R6.1: la 1 resuelve dos veces y queda gastada; en la vuelta siguiente, gastada, un solo clic.
+function S.test_chico_recamara_1_gastada_da_un_clic()
+    local d = chico_duel({ "plomo", "plomo" })
+    d:player_fire()
+    t.truthy(d.player.cylinder:is_spent(1))
+    d.phase = "player"; d.player.cylinder.pointer = 1
+    local hp = d.rival.hp
+    local ev = d:player_fire()
+    t.eq(count(ev, "fire", { slot = 1, was_spent = true }), 1)
+    t.eq(count(ev, "click"), 1, "un solo clic")
+    t.eq(count(ev, "trait"), 0, "sin rasgo")
+    t.eq(count(ev, "spent"), 0, "no se gasta otra vez")
+    t.eq(d.rival.hp, hp)
+    t.eq(d.player.cylinder.pointer, 2)
+end
+
+function S.test_chico_las_dos_resoluciones_salen_de_una_bala()
+    local d = chico_duel({ "plomo", "plomo" })
+    local ev = d:player_fire()
+    t.eq(count(ev, "damage"), 2, "resuelve dos veces")
+    t.eq(count(ev, "spent", { who = "player", slot = 1 }), 1, "una sola recámara gastada")
+    t.eq(ev[#ev].type, "spent", "se gasta al terminar el disparo completo")
+    t.truthy(d.player.cylinder:is_spent(1))
+    t.truthy(not d.player.cylinder:is_spent(2))
+end
+
+function S.test_chico_plata_en_recamara_1_misma_cuenta_y_tope()
+    -- 1 vacía + 2 gastadas = +3 en las dos resoluciones (la 1 no cuenta: aún no está gastada).
+    local d = chico_duel({ "plata", "plomo", "plomo", "plomo", "plomo" })
+    d.player.cylinder:spend(2); d.player.cylinder:spend(3)
+    d:player_fire()
+    t.eq(d.rival.hp, 20 - 4 - 4)
+    t.truthy(d.player.cylinder:is_spent(1))
 end
 
 function S.test_chico_no_resuelve_la_segunda_si_el_rival_cae()
@@ -142,7 +201,9 @@ function S.test_chico_no_resuelve_la_segunda_si_el_rival_cae()
 end
 
 function S.test_rasgo_del_chico_es_solo_suyo()
-    local d = Duel.new(def(10, EMPTY), def(20, { "plomo" }), 1)
+    -- Una bala en la 6 para que no sea recarga obligatoria (Spec 003 R2.2); se dispara la 1, vacía.
+    local d = Duel.new(def(10, { false, false, false, false, false, "plomo" }), def(20, { "plomo" }), 1)
+    d.player.cylinder.pointer = 1
     d.rival.cylinder.pointer = 1
     d:player_fire()
     d:rival_turn()
@@ -151,9 +212,76 @@ end
 
 -- El Tahúr
 
+-- Duelo del Tahúr ya con su giro inicial elegido (opción 1).
 local function tahur_duel(seed)
     local bullets = { "plomo", "fogueo", "doble", "plomo", "rebote", false }
-    return Duel.new(def(10, bullets, "choose_spin"), def(20, EMPTY), seed or 1)
+    local d = Duel.new(def(10, bullets, "choose_spin"), def(20, { "plomo" }), seed or 1)
+    d:player_choose_spin(1)
+    return d
+end
+
+-- R6.2: giro inicial con elección, sin gastar giro y ya en su turno.
+function S.test_tahur_elige_el_giro_inicial()
+    local bullets = { "plomo", "fogueo", "doble", "plomo", "rebote", false }
+    local d, ev = Duel.new(def(10, bullets, "choose_spin"), def(20, { "plomo" }), 7)
+    t.eq(ev[1].type, "spin_options"); t.eq(ev[1].who, "player"); t.eq(ev[1].start, true)
+    t.eq(ev[1].spins_left, nil)
+    t.truthy(ev[1].options[1] ~= ev[1].options[2], "opciones distintas")
+    t.eq(count(ev, "spin", { who = "player" }), 0, "no gira solo")
+    t.eq(count(ev, "spin", { who = "rival" }), 1, "el rival sí")
+    t.eq(count(ev, "turn", { who = "player" }), 1)
+    t.eq(d.phase, "choose")
+    t.truthy(not d:can_fire() and not d:can_spin() and not d:can_reload())
+    local b = ev[1].options[2]
+    local sev = d:player_choose_spin(2)
+    t.eq(#sev, 1); t.eq(sev[1].type, "spin"); t.eq(sev[1].slot, b); t.eq(sev[1].chosen, 2)
+    t.eq(sev[1].start, true); t.eq(sev[1].spins_left, nil)
+    t.eq(d.player.cylinder.pointer, b)
+    t.eq(d.phase, "player")
+    t.eq(d.spins_left, 2, "el giro inicial no gasta giro")
+end
+
+-- R6.2: tras recargar también elige; no gasta giro y después juega el rival.
+function S.test_tahur_elige_el_giro_tras_recargar()
+    local d = tahur_duel(5)
+    d:player_spin(); d:player_choose_spin(1)
+    local left = d.spins_left
+    local lo = d:player_reload_start()
+    local ev = d:player_reload_close(lo)
+    t.eq(ev[1].type, "reload")
+    t.eq(ev[2].type, "spin_options"); t.eq(ev[2].reload, true); t.eq(ev[2].spins_left, nil)
+    t.eq(count(ev, "spin"), 0)
+    t.eq(d.phase, "choose")
+    t.truthy(raises(function() d:rival_turn() end), "el rival espera a la elección")
+    local a = ev[2].options[1]
+    local sev = d:player_choose_spin(1)
+    t.eq(sev[1].type, "spin"); t.eq(sev[1].slot, a); t.eq(sev[1].reload, true); t.eq(sev[1].spins_left, nil)
+    t.eq(d.player.cylinder.pointer, a)
+    t.eq(d.spins_left, left, "recargar no gasta giro")
+    t.eq(d.phase, "rival")
+    d:rival_turn()
+end
+
+-- Sin rasgo, el giro inicial y el de recarga siguen siendo directos.
+function S.test_sin_rasgo_giro_inicial_y_de_recarga_directos()
+    local d, ev = Duel.new(def(10, { "plomo", "plomo" }), def(20, { "plomo" }), 3)
+    t.eq(ev[1].type, "spin"); t.eq(d.phase, "player")
+    local rev = d:player_reload_close(d:player_reload_start())
+    t.eq(rev[2].type, "spin"); t.eq(d.phase, "rival")
+end
+
+-- Determinismo con los giros elegidos de inicio y recarga.
+function S.test_tahur_giros_de_inicio_y_recarga_deterministas()
+    local function run(seed)
+        local d, ev = Duel.new(Characters.tahur, Rivals.forastero, seed)
+        local out = { ev[1].options[1] .. "-" .. ev[1].options[2] }
+        d:player_choose_spin(2)
+        local rev = d:player_reload_close(d:player_reload_start())
+        out[#out + 1] = rev[2].options[1] .. "-" .. rev[2].options[2]
+        d:player_choose_spin(1)
+        return table.concat(out, ",") .. "|" .. d.player.cylinder.pointer
+    end
+    for seed = 1, 20 do t.eq(run(seed), run(seed)) end
 end
 
 function S.test_tahur_ve_dos_opciones_distintas_y_elige()
@@ -227,7 +355,7 @@ function S.test_tahur_determinista()
 end
 
 function S.test_sin_rasgo_el_giro_es_directo()
-    local d = Duel.new(def(10, EMPTY), def(20, EMPTY), 2)
+    local d = Duel.new(def(10, { "plomo" }), def(20, EMPTY), 2) -- con balas: sin recarga obligatoria
     local ev = d:player_spin()
     t.eq(ev[1].type, "spin")
     t.eq(d.phase, "player")
@@ -256,6 +384,7 @@ end
 
 function S.test_vista_coincide_con_el_disparo_del_rival()
     local d = Duel.new(Characters.tahur, Rivals.forastero, 8)
+    d:player_choose_spin(1)
     d:player_fire()
     if d:is_over() then return end
     local intent = d:visible("rival")[1]

@@ -25,6 +25,7 @@ local M = {}
 M.L = {
     heal = { x = 110, y = 47, w = 180, h = 14 },
     card = { y = 80, w = 188, h = 100, xs = { 20, 226, 432 } },
+    card4 = { y = 80, w = 141, h = 100, x0 = 20, dx = 153 }, -- 4 ofertas, tras un jefe (Spec 004 R2.2)
     belt = { x = 159, y = 208, w = 322, h = 52 },
     loop = { x0 = 166, dx = 31, y = 214, w = 18, h = 40 },
     info = { x = 20, y = 278, w = 600, h = 32 },
@@ -33,9 +34,12 @@ M.L = {
     confirm = { x = 240, y = 318, w = 160, h = 20 },
 }
 
-function M:enter(run, seed)
+-- opts.after_event: se viene de la pantalla del evento, que ya enseñó la curación entre duelos;
+-- la barra sale quieta con la salud actual (el evento puede haberla cambiado).
+function M:enter(run, seed, opts)
     self.run = run
     self.seed = seed
+    self.after_event = (opts and opts.after_event) or false
     self.options = run:reward_options()
     self.step = "pick" -- "pick": elegir bala; "discard": cartuchera llena, elegir cuál sale
     self.chosen = nil   -- bala elegida (paso "discard")
@@ -62,6 +66,25 @@ M.HEAL_TIME = 0.9  -- y sube hasta la salud tras curar
 function M.heal_info(run)
     local gain = run.healed or 0
     return { before = run.hp - gain, after = run.hp, gain = gain, max = run.character.hp }
+end
+
+-- Curación que enseña esta pantalla: la de la regla, o nada si ya la enseñó el evento.
+function M:shown_heal()
+    if self.after_event then
+        local hp = self.run.hp
+        return { before = hp, after = hp, gain = 0, max = self.run.character.hp }
+    end
+    return M.heal_info(self.run)
+end
+
+-- Racha junto al título (R1.3) y siguiente rival, con "jefe" si lo es (R2.5).
+function M.streak_label(run)
+    return Text.streak(run.streak)
+end
+
+function M.next_rival_label(run)
+    local o = run.next_opponent
+    return "Siguiente rival: " .. Rivals[run.next_rival_id].name .. ((o and o.boss) and ", jefe." or ".")
 end
 
 function M.heal_label(h)
@@ -116,12 +139,22 @@ function M.discard_effect(run, new_id, pos)
     return nil
 end
 
+-- Rectángulo de la tarjeta i de n ofertas (3 o 4).
+function M.card_rect(i, n)
+    if n >= 4 then
+        local C = M.L.card4
+        return { x = C.x0 + (i - 1) * C.dx, y = C.y, w = C.w, h = C.h }
+    end
+    local C = M.L.card
+    return { x = C.xs[i], y = C.y, w = C.w, h = C.h }
+end
+
 -- Elementos pulsables del paso actual: { kind, key, x, y, w, h, id | pos, label }.
 function M:targets()
     local L, list = M.L, {}
     for i, id in ipairs(self.options) do
-        list[#list + 1] = { kind = "bullet", id = id, key = tostring(i),
-            x = L.card.xs[i], y = L.card.y, w = L.card.w, h = L.card.h }
+        local r = M.card_rect(i, #self.options)
+        list[#list + 1] = { kind = "bullet", id = id, key = tostring(i), x = r.x, y = r.y, w = r.w, h = r.h }
     end
     if self.step == "discard" then
         for p = 1, self.run.bandolier:size() do
@@ -218,8 +251,7 @@ end
 -- Dibujo -------------------------------------------------------------------------------------
 
 local function draw_card(self, F, i, id)
-    local C = M.L.card
-    local r = { x = C.xs[i], y = C.y, w = C.w, h = C.h }
+    local r = M.card_rect(i, #self.options)
     local picked = self.step == "discard" and self.chosen == id
     local dim = self.step == "discard" and not picked
     local hover = Style.inside(r, self.mx, self.my)
@@ -315,18 +347,23 @@ function M:draw()
     love.graphics.setFont(F.title)
     Style.color("sello")
     love.graphics.printf("HAS GANADO EL DUELO", 0, 18, Canvas.W, "center")
+    -- racha junto al título (R1.3)
+    love.graphics.setFont(F.name)
+    Style.color("tinta")
+    love.graphics.printf(M.streak_label(run), 0, 18 + math.floor((F.title:getHeight() - F.name:getHeight()) / 2),
+        Canvas.W - 20, "right")
     -- salud: la barra sube de la salud con que acabó el duelo a la salud tras curar
-    local h = M.heal_info(run)
+    local h = self:shown_heal()
     local bar = M.L.heal
     Style.health_bar(bar, M.heal_shown(h, self.heal_t), h.max, F.body, h.before)
-    local label = M.heal_label(h)
+    local label = self.after_event and "" or M.heal_label(h)
     local gain_font = h.gain > 0 and F.name or F.body
     love.graphics.setFont(gain_font)
     Style.color(h.gain > 0 and "cura" or "tinta_suave")
     love.graphics.print(label, bar.x + bar.w + 8, bar.y + math.floor((bar.h - gain_font:getHeight()) / 2))
     love.graphics.setFont(F.body)
     Style.color("tinta")
-    love.graphics.print("Siguiente rival: " .. Rivals[Rivals.order[run.duel_index + 1]].name .. ".", 424, 47)
+    love.graphics.print(M.next_rival_label(run), 424, 47)
     Style.color("tinta_suave")
     local hint
     if self.step == "discard" then

@@ -92,7 +92,8 @@ function S.test_real_duel_one_line_per_shot()
     local guard = 0
     while not d:is_over() and guard < 100 do
         guard = guard + 1
-        local events = d:player_fire()
+        -- Sin balas (Spec 003 R2.2) recarga con la última carga cerrada.
+        local events = d:must_reload() and d:player_reload_close(d:player_reload_start()) or d:player_fire()
         if d.phase == "rival" then
             for _, e in ipairs(d:rival_turn()) do events[#events + 1] = e end
         end
@@ -106,6 +107,131 @@ function S.test_real_duel_one_line_per_shot()
         t.eq(shot_lines, fires, "una línea por disparo")
     end
     t.truthy(d:is_over(), "el duelo termina")
+end
+
+-- Textos de la previsión (Spec 005, tarea 3.5). Resúmenes fijos con el formato de Preview.
+local Preview = require("src.rules.preview")
+
+local function hit(base, more)
+    local p = { base = base, rebote = 0, extra = 0 }
+    for k, v in pairs(more or {}) do p[k] = v end
+    local raw = p.base + p.rebote + p.extra + (p.plata or 0)
+    return { raw = raw, absorbed = 0, parts = p }
+end
+
+local function shot(bullet, hits, fields)
+    local s = { bullet = bullet, slot = 2, hits = hits, total = 0 }
+    for _, h in ipairs(hits) do s.total = s.total + h.raw end
+    for k, v in pairs(fields or {}) do s[k] = v end
+    return s
+end
+
+function S.test_shot_desc_examples()
+    t.eq(Text.shot_desc(shot("plomo", { hit(2, { rebote = 2 }) }, { rebote = 2 })), "Plomo: 4 de daño (2 +2 Rebote)")
+    t.eq(Text.shot_desc(shot("plomo", { hit(2), hit(2) }, { twice = true, slot = 1 })),
+        "Plomo: 4 de daño (2 y 2, recámara 1 dos veces)")
+    t.eq(Text.shot_desc(shot("rebote", { hit(1), hit(1, { rebote = 2 }) }, { twice = true, slot = 1, rebote = 2 })),
+        "Rebote: 4 de daño (1 y 1 +2 Rebote, recámara 1 dos veces); tu siguiente disparo +2")
+    t.eq(Text.shot_desc(shot("plata", { hit(1, { plata = 2, dead = 2 }) }, { plata = 2, dead = 2 })),
+        "Plata: 3 de daño (1 +2 por 2 recámaras vacías o gastadas, tope +3)")
+    t.eq(Text.shot_desc(shot("plata", { hit(1, { plata = 1, dead = 1 }) }, { plata = 1, dead = 1 })),
+        "Plata: 2 de daño (1 +1 por 1 recámara vacía o gastada, tope +3)")
+    local ph = hit(1, { shielded = true })
+    ph.absorbed = 1
+    t.eq(Text.shot_desc(shot("punta_hueca", { ph }, { shielded = true })),
+        "Punta hueca: 1 de daño (rival con escudo; su escudo para 1)")
+    t.eq(Text.shot_desc(shot("punta_hueca", { hit(4, { shielded = false }) }, { shielded = false })),
+        "Punta hueca: 4 de daño (rival sin escudo)")
+    t.eq(Text.shot_desc(shot("plomo", { hit(2, { extra = 1 }) }, { chain = 1 })), "Plomo: 3 de daño (2 +1 cadena)")
+    t.eq(Text.shot_desc(shot("plomo", { hit(2, { extra = 1 }) }, { saloon = 1 })), "Plomo: 3 de daño (2 +1 Saloon)")
+    t.eq(Text.shot_desc(shot("fuego", { hit(1, { rebote = 2 }) }, { rebote = 2 })),
+        "Fuego: 3 de daño (1 +2 Rebote) y quema 2 turnos")
+    t.eq(Text.shot_desc(shot("fogueo", {}, { shield = 4, saloon = 1 })), "Fogueo: 4 de escudo (+1 Saloon)")
+end
+
+function S.test_shot_desc_without_modifiers_is_bullet_desc()
+    for _, id in ipairs({ "plomo", "fuego", "doble", "lazo", "rebote" }) do
+        local hits = id == "doble" and { hit(1), hit(1) } or { hit(id == "plomo" and 2 or 1) }
+        t.eq(Text.shot_desc(shot(id, hits)), Text.bullet_name(id) .. ": " .. Text.bullet_desc(id), id)
+    end
+    t.eq(Text.shot_desc(shot("fogueo", {}, { shield = 3 })), "Fogueo: " .. Text.bullet_desc("fogueo"))
+    t.eq(Text.shot_desc(shot("dinamita", {}, { fuse = 5 })), "Dinamita: " .. Text.bullet_desc("dinamita"))
+    t.eq(Text.shot_desc(shot("whisky", {}, { heal = 2 })), "Whisky: " .. Text.bullet_desc("whisky"))
+    t.eq(Text.shot_desc(shot("esquiva", {})), "Esquiva: " .. Text.bullet_desc("esquiva"))
+    t.eq(Text.shot_desc({ click = true, slot = 3 }), nil)
+    t.eq(Text.shot_desc({ lassoed = true, slot = 3 }), nil)
+end
+
+function S.test_shot_desc_numbers_come_from_summary()
+    -- total y desglose inventados: el texto los repite tal cual, no los recalcula
+    local s = shot("plomo", { hit(97, { rebote = 2 }) }, { rebote = 2 })
+    s.total = 99
+    t.eq(Text.shot_desc(s), "Plomo: 99 de daño (97 +2 Rebote)")
+    local p = shot("plata", { hit(7, { plata = 5, dead = 9 }) }, { plata = 5, dead = 9 })
+    t.eq(Text.shot_desc(p), "Plata: 12 de daño (7 +5 por 9 recámaras vacías o gastadas, tope +3)")
+end
+
+function S.test_shot_desc_both_values()
+    local ph = hit(1, { shielded = true })
+    ph.absorbed = 1
+    t.eq(Text.shot_desc(shot("punta_hueca", { ph }, { shielded = true }), { target = "player", both_values = true }),
+        "Punta hueca: 4 sin escudo, 1 con escudo (ahora 1, tienes escudo)")
+    t.eq(Text.shot_desc(shot("punta_hueca", { hit(4, { rebote = 2, shielded = false }) }, { shielded = false, rebote = 2 }),
+        { target = "player", both_values = true }),
+        "Punta hueca: 4 sin escudo, 1 con escudo (ahora 6: 4 +2 Rebote, no tienes escudo)")
+    t.eq(Text.shot_desc(shot("rebote", { hit(1, { rebote = 2 }) }, { rebote = 2 }), { target = "player" }),
+        "Rebote: 3 de daño (1 +2 Rebote); su siguiente disparo +2")
+end
+
+local CHICO = { "plomo", "fogueo", "plomo", "rebote", "plomo", "plomo" }
+
+function S.test_plan_desc_chico_load()
+    local plan = Preview.plan(CHICO, { trait = "double_first_slot" })
+    t.eq(Text.plan_desc(plan[5], plan), "4 de daño tras el Rebote de la recámara 4 (2 +2)")
+    t.eq(Text.plan_desc(plan[4], plan), "1 de daño; da +2 a Plomo (recámara 5)")
+    t.eq(Text.plan_desc(plan[1], plan), "4 de daño (2 y 2, recámara 1 dos veces)")
+    t.eq(Text.plan_desc(plan[3], plan), Text.bullet_desc("plomo"))
+    t.eq(Text.plan_desc(plan[2], plan), Text.bullet_desc("fogueo"))
+    t.eq(Text.plan_tag(plan[5]), "+2")
+    t.eq(Text.plan_tag(plan[1]), "x2")
+    t.eq(Text.plan_tag(plan[3]), nil)
+    t.eq(Text.plan_tag(plan[4]), nil)
+end
+
+function S.test_plan_desc_rebote_cases()
+    local only = Preview.plan({ "rebote", "fogueo", false, "whisky", false, false })
+    t.eq(Text.plan_desc(only[1], only), "1 de daño; da +2 a sí mismo en la vuelta siguiente")
+    -- sin receptora: entrada fija (Preview.plan siempre encuentra al propio Rebote)
+    local e = { slot = 2, bullet = "rebote", nominal = shot("rebote", { hit(1) }) }
+    t.eq(Text.plan_desc(e), "1 de daño; ninguna bala con daño recibe su +2")
+    local first = Preview.plan({ "rebote", "plomo" }, { trait = "double_first_slot" })
+    t.eq(Text.plan_desc(first[1], first), "4 de daño (1 y 1 +2 Rebote, recámara 1 dos veces); da +2 a Plomo (recámara 2)")
+end
+
+function S.test_plan_desc_chain_saloon_plata_punta()
+    local chain = Preview.plan({ "plomo", "plomo", false, false, false, false }, { trait = "chain_bonus", chain_bonus = 1 })
+    t.eq(Text.plan_desc(chain[2], chain), "3 de daño (2 +1 cadena)")
+    t.eq(Text.plan_tag(chain[2]), "+1")
+    local saloon = Preview.plan({ "plomo", "fogueo", false, false, false, false }, { bonus = { bullet_id = "plomo", amount = 1 } })
+    t.eq(Text.plan_desc(saloon[1], saloon), "3 de daño (2 +1 Saloon)")
+    t.eq(Text.plan_tag(saloon[1]), "+1")
+    local plata = Preview.plan({ "plata", "plomo", false, false, "plomo", "plomo" }, { spent = { [6] = true } })
+    t.eq(Text.plan_desc(plata[1], plata),
+        "4 de daño (1 +3 por 3 recámaras vacías o gastadas, tope +3); sube al gastar balas")
+    local ph = Preview.plan({ "punta_hueca", "fogueo", "plomo", "plomo", "plomo", "plomo" })
+    t.eq(Text.plan_desc(ph[1], ph), Text.bullet_desc("punta_hueca"))
+    local ph2 = Preview.plan({ "rebote", "punta_hueca", "fogueo", "plomo", "plomo", "plomo" })
+    t.eq(Text.plan_desc(ph2[2], ph2), "6 de daño tras el Rebote de la recámara 1 (4 +2); con escudo la base es 1 en vez de 4")
+    t.eq(Text.plan_desc(false), nil)
+    t.eq(Text.plan_tag(false), nil)
+end
+
+function S.test_plan_desc_numbers_come_from_entry()
+    local e = { slot = 3, bullet = "plomo", rebote_from = 9, rebote = 7,
+        nominal = shot("plomo", { hit(50, { rebote = 7 }) }, { rebote = 7 }) }
+    e.nominal.total = 123
+    t.eq(Text.plan_desc(e), "123 de daño tras el Rebote de la recámara 9 (50 +7)")
+    t.eq(Text.plan_tag(e), "+7")
 end
 
 return S

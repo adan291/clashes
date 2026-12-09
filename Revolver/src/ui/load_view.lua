@@ -19,11 +19,15 @@ local Sprites = require("src.ui.sprites")
 local Fonts = require("src.ui.fonts")
 local Sfx = require("src.ui.sfx")
 local Text = require("src.ui.text")
+local Preview = require("src.rules.preview")
 local Rivals = require("src.data.rivals")
 local Balance = require("src.data.run")
 local Style = require("src.ui.style")
 
 local M = {}
+
+-- duel_view.lua también pide este módulo: se carga al usarlo para no hacer un require circular.
+local function DuelView() return require("src.ui.duel_view") end
 
 local SLOTS = 6
 
@@ -35,7 +39,8 @@ M.L = {
     loop = { x0 = 307, dx = 31, y = 98, w = 18, h = 40 }, -- hueco de cada cartucho (x2)
     info = { x = 300, y = 196, w = 322, h = 56 },
     button = { x = 432, y = 312, w = 190, h = 26 },
-    health = { y = 45, w = 140, h = 15 },    -- barra de salud tras "Duelo N de M contra ..."
+    health = { y = 45, w = 140, h = 15 },    -- barra de salud tras "Duelo N contra ..."
+    rival = { x = 300, y = 256, w = 322, h = 50 }, -- panel del rival en la recarga (R10.5)
 }
 
 M.FX_TIME = 0.3   -- animación de entrada de una bala
@@ -81,16 +86,27 @@ function M:bullet_at(x, y)
     return nil
 end
 
+-- Ancho en el lienzo de Sprites.draw_number (dígitos de 3 píxeles y 1 de separación).
+function M.number_width(text, scale)
+    return (#text * 4 - 1) * scale
+end
+
 function M.on_button(x, y)
     return inside(M.L.button, x, y)
 end
 
 -- Estado ------------------------------------------------------------------------------------
 
-function M:enter(run, seed)
+-- Modo recarga (Spec 003 R10.5): opts = { load = carga de duel:player_reload_start(),
+-- on_close = function(eventos) }. La pantalla se apila sobre la del duelo (Screens.push), que
+-- conserva su cola de animación y su registro; al cerrar se quita (Screens.pop) y entrega los
+-- eventos de player_reload_close a on_close.
+function M:enter(run, seed, opts)
     self.run = run
     self.seed = seed
-    self.load = run:loadout()
+    self.reload = opts ~= nil
+    self.on_close = opts and opts.on_close
+    self.load = opts and opts.load or run:loadout()
     self.list = run.bandolier:list()
     self.pick = nil  -- hueco de la cartuchera elegido con el teclado
     self.sel = 1     -- recámara seleccionada (teclado)
@@ -100,6 +116,9 @@ function M:enter(run, seed)
     self.msg, self.msg_t = nil, 0
     self.mx, self.my = nil, nil
     self.sounds = {} -- sonidos pedidos (para pruebas)
+    -- Cartel "JEFE" antes de la carga de un jefe (R2.5): tapa la pantalla hasta pulsar una tecla
+    -- o hacer clic; esa pulsación solo lo quita.
+    self.banner = (not self.reload and run.opponent and run.opponent.boss) and true or false
     -- Cada recámara cargada toma el primer hueco libre de la cartuchera con su bala.
     self.from = {}
     local used = {}
@@ -188,6 +207,17 @@ function M:quick_put(p)
 end
 
 function M:close()
+    if self.reload then
+        local events, why = self.run.duel:player_reload_close(self.load)
+        if not events then
+            self:say("No se puede cerrar: " .. tostring(why) .. ".")
+            return
+        end
+        Sfx.play("ui")
+        Screens.pop()
+        if self.on_close then self.on_close(events) end
+        return
+    end
     local events, why = self.run:close_and_spin()
     if not events then
         self:say("No se puede cerrar: " .. tostring(why) .. ".")
@@ -201,6 +231,10 @@ end
 
 function M:pointer_down(x, y)
     self.mx, self.my = x, y
+    if self.banner then
+        self.banner = false
+        return
+    end
     if M.on_button(x, y) then return self:close() end
     local slot = M.slot_at(x, y)
     if slot then
@@ -243,6 +277,11 @@ end
 -- Teclado -----------------------------------------------------------------------------------
 
 function M:keypressed(key)
+    if self.banner then
+        self.banner = false
+        Sfx.play("ui")
+        return
+    end
     if key == "space" or key == "return" or key == "kpenter" then return self:close() end
     if key == "backspace" then
         self.kb = true
@@ -322,17 +361,85 @@ local function color(name, a)
     love.graphics.setColor(c[1], c[2], c[3], a or 1)
 end
 
--- Bala sobre la que está el ratón, la arrastrada o la elegida con teclado: id y de dónde.
+-- Bala sobre la que está el ratón, la arrastrada o la elegida con teclado: id, de dónde y, si está
+-- en el tambor, su recámara.
 function M:focus()
     if self.drag then return self.list[self.drag.pos], "drag" end
     if self.pick then return self.list[self.pick], "pick" end
+    local bullets = self.load:bullets()
     if self.mx then
         local slot = M.slot_at(self.mx, self.my)
-        if slot and self.load:bullets()[slot] then return self.load:bullets()[slot], "slot" end
+        if slot and bullets[slot] then return bullets[slot], "slot", slot end
         local p = self:bullet_at(self.mx, self.my)
-        if p then return self.list[p], self:in_drum()[p] and "loaded" or "belt" end
+        if p then
+            local s = self:in_drum()[p]
+            return self.list[p], s and "loaded" or "belt", s
+        end
     end
+    if self.kb and bullets[self.sel] then return bullets[self.sel], "sel", self.sel end
     return nil
+end
+
+local HINTS = {
+    pick = "Pulsa 1-6 para elegir recámara (Retroceso cancela).",
+    slot = "Clic: vuelve a la cartuchera.",
+    sel = "Retroceso: vuelve a la cartuchera.",
+    belt = "Arrástrala a una recámara o haz clic.",
+    loaded = "Ya está en el tambor.",
+    drag = "Suéltala sobre una recámara.",
+}
+
+-- Modificadores por orden de la carga en edición (Preview.plan, D-056). En la recarga no hay
+-- gastadas (todas las recámaras se cargan de nuevo) y valen el rasgo y el Saloon del duelo.
+function M:plan()
+    local opts
+    if self.reload then
+        local f = self.run.duel.player
+        opts = { trait = f.trait, chain_bonus = f.chain_bonus, bonus = f.bonus, spent = {} }
+    else
+        local ch = self.run.character
+        opts = { trait = ch.trait, chain_bonus = ch.chain_bonus, bonus = self.run.bonus_next_duel }
+    end
+    return Preview.plan(self.load:bullets(), opts)
+end
+
+-- Aviso del bonus de Rebote pendiente del jugador en la recarga, o nil.
+function M:rebote_note()
+    if not self.reload then return nil end
+    local n = self.run.duel.player.next_bonus or 0
+    if n <= 0 then return nil end
+    return "Rebote pendiente: tu siguiente disparo con daño +" .. n .. "."
+end
+
+-- Textos del panel de la bala (sin el aviso self.msg, que lo tapa): { id, name, desc, hint, note }
+-- de la bala en foco, o { empty = ayuda, note } si no hay ninguna. Una bala en una recámara se
+-- describe con su lugar en la carga (Text.plan_desc). Sin love.*: se prueba sin ventana.
+function M:info_texts()
+    local note = self:rebote_note()
+    local id, where, slot = self:focus()
+    if not id then return { empty = "Pasa el ratón por una bala para ver qué hace.", note = note } end
+    local desc
+    if slot then
+        local plan = self:plan()
+        desc = plan[slot] and Text.plan_desc(plan[slot], plan)
+    end
+    return { id = id, name = Text.bullet_name(id), desc = desc or Text.bullet_desc(id), hint = HINTS[where] or "",
+        note = note }
+end
+
+-- Marcas por recámara para el dibujo del tambor: tags[i] = "+2", "x2"... (Text.plan_tag). La "x2"
+-- de El Chico ya se dibuja aparte en la recámara 1: aquí solo queda la parte "+N".
+function M:drum_tags()
+    local tags = {}
+    for i, e in ipairs(self:plan()) do
+        local tag = e and Text.plan_tag(e)
+        if tag and e.twice then
+            tag = tag:gsub("^x2%s*", "")
+            if tag == "" then tag = nil end
+        end
+        tags[i] = tag
+    end
+    return tags
 end
 
 local function draw_drum(self, F)
@@ -390,9 +497,24 @@ local function draw_drum(self, F)
         end
     end
     -- rasgo de El Chico: la recámara 1 dispara dos veces
-    if self.run.character.trait == "double_first_slot" then
+    local chico = self.run.character.trait == "double_first_slot"
+    if chico then
         local ox, oy = Sprites.chamber_offset(1)
         Sprites.draw_number("x2", D.x + (c + ox * 1.75) * s + 12, D.y + (c + oy * 1.75) * s - 4, 2, Palette.sello)
+    end
+    -- bonus fijo por orden (Rebote, cadena, Saloon): marca junto al número, hacia fuera del tambor
+    for i, tag in pairs(self:drum_tags()) do
+        local ox, oy = Sprites.chamber_offset(i)
+        local nx = D.x + (c + ox * 1.75) * s - 2
+        local ny = D.y + (c + oy * 1.75) * s - 4
+        local w = M.number_width(tag, 2)
+        local x
+        if ox < 0 then
+            x = nx - 6 - w
+        else
+            x = nx + 12 + ((chico and i == 1) and (M.number_width("x2", 2) + 6) or 0)
+        end
+        Sprites.draw_number(tag, x, ny, 2, Palette.sello)
     end
 end
 
@@ -461,28 +583,193 @@ local function draw_info(self, F)
         love.graphics.printf(self.msg, I.x + 8, I.y + 12, I.w - 16, "left")
         return
     end
-    local id, where = self:focus()
-    if not id then
+    local info = self:info_texts()
+    if not info.id then
         love.graphics.setFont(F.body)
         color("tinta_suave")
-        love.graphics.printf("Pasa el ratón por una bala para ver qué hace.", I.x + 8, I.y + 20, I.w - 16, "left")
+        love.graphics.printf(info.empty, I.x + 8, info.note and I.y + 12 or I.y + 20, I.w - 16, "left")
+        if info.note then
+            color("sello")
+            love.graphics.printf(info.note, I.x + 8, I.y + 30, I.w - 16, "left")
+        end
         return
     end
-    Sprites.draw("icon_" .. Sprites.ICON_OF[id], I.x + 8, I.y + 8, 2)
+    Sprites.draw("icon_" .. Sprites.ICON_OF[info.id], I.x + 8, I.y + 8, 2)
     love.graphics.setFont(F.name)
     color("tinta")
-    love.graphics.print(Text.bullet_name(id), I.x + 32, I.y + 8)
+    love.graphics.print(info.name, I.x + 32, I.y + 8)
     love.graphics.setFont(F.body)
-    love.graphics.print(Text.bullet_desc(id), I.x + 8, I.y + 26)
-    local hint = ({
-        pick = "Pulsa 1-6 para elegir recámara (Retroceso cancela).",
-        slot = "Clic: vuelve a la cartuchera.",
-        belt = "Arrástrala a una recámara o haz clic.",
-        loaded = "Ya está en el tambor.",
-        drag = "Suéltala sobre una recámara.",
-    })[where]
-    color("tinta_suave")
-    love.graphics.print(hint or "", I.x + 8, I.y + 40)
+    -- La descripción puede ocupar dos líneas: entonces la ayuda (o el aviso de Rebote) sube a la
+    -- línea del nombre, alineada a la derecha.
+    local _, lines = F.body:getWrap(info.desc, I.w - 16)
+    local side = info.note or info.hint
+    local side_color = info.note and "sello" or "tinta_suave"
+    if #lines > 1 then
+        love.graphics.printf(info.desc, I.x + 8, I.y + 24, I.w - 16, "left")
+        color(side_color)
+        love.graphics.printf(side, I.x + 32 + F.name:getWidth(info.name) + 8, I.y + 9,
+            I.w - 40 - F.name:getWidth(info.name) - 8, "right")
+    else
+        love.graphics.print(info.desc, I.x + 8, I.y + 26)
+        color(side_color)
+        love.graphics.print(side, I.x + 8, I.y + 40)
+    end
+end
+
+local function plural(n, one, many)
+    return n .. " " .. (n == 1 and one or many)
+end
+
+-- Estado del rival en la recarga (R10.5): salud, escudo, quemadura, mechas e intención.
+-- Textos sin love.*: se prueban sin ventana. Devuelve { escudo/estados, intención }.
+function M:rival_lines()
+    local d = self.run.duel
+    local r, p = d.rival, d.player
+    local st = { r.shield > 0 and ("Escudo " .. r.shield) or "Sin escudo" }
+    if r.burn_turns > 0 then
+        st[#st + 1] = "quemado " .. plural(r.burn_turns, "turno", "turnos")
+    end
+    for _, f in ipairs(r.fuses) do
+        st[#st + 1] = "su Dinamita: " .. f.damage .. " a ti en " .. plural(f.turns, "turno", "turnos")
+    end
+    for _, f in ipairs(p.fuses) do
+        st[#st + 1] = "tu Dinamita: " .. f.damage .. " a él en " .. plural(f.turns, "turno", "turnos")
+    end
+    if r.lassoed then st[#st + 1] = "enlazado: su siguiente disparo será clic" end
+    if p.dodge then st[#st + 1] = "tienes una Esquiva lista" end
+    local v = DuelView().shown_rival(d, d:visible("rival"))[1]
+    local intent
+    if v.intent == "hidden" then
+        intent = "? (" .. Text.condition_name(d.condition) .. ": " .. Text.condition_desc(d.condition) .. ")"
+    elseif v.lassoed then
+        intent = "clic por el lazo"
+    elseif v.intent == "reload" then
+        intent = "Recarga: no dispara este turno"
+    elseif v.intent == "unknown" then
+        intent = "Desconocida"
+    elseif v.bullet then
+        intent = Text.bullet_name(v.bullet) .. ": " .. Text.bullet_desc(v.bullet)
+    else
+        intent = "clic, no pasa nada"
+    end
+    return { table.concat(st, ", ") .. ".", "Intención: " .. intent .. "." }
+end
+
+-- Condición del duelo que se carga o se juega (R3.3): { id, icon, name, desc } o nil.
+function M:condition_info()
+    local run = self.run
+    local id
+    if self.reload then
+        id = run.duel and run.duel.condition
+    else
+        id = run.opponent and run.opponent.condition
+    end
+    if not id then return nil end
+    return { id = id, icon = Sprites.CONDITION_ICON[id], name = Text.condition_name(id), desc = Text.condition_desc(id) }
+end
+
+-- Textos del cartel de jefe (R2.5): { título, rival, duelo y salud, condición o nil, ayuda }.
+function M:banner_lines()
+    local run, o = self.run, self.run.opponent
+    local c = self:condition_info()
+    return {
+        title = "JEFE",
+        rival = Rivals[o.id].name,
+        info = "Duelo " .. run:duel_number() .. ". " .. Text.streak(run.streak) .. ". Salud del jefe: " .. o.hp .. ".",
+        condition = c and (c.name .. ": " .. c.desc .. ".") or nil,
+        icon = c and c.icon,
+        hint = "[Espacio] Seguir a la carga",
+    }
+end
+
+-- Qué pasa al cerrar la recarga: gira y pierde el turno, salvo La Viuda en recarga obligatoria.
+function M:reload_note()
+    local p = self.run.duel.player
+    local keeps = self.run.duel.reload_forced and p.trait == "free_forced_reload"
+    return keeps and "Al cerrar gira al azar y sigue tu turno."
+        or "Al cerrar gira al azar y pierdes el turno."
+end
+
+local function draw_rival(self, F)
+    local R = M.L.rival
+    local d = self.run.duel
+    color("papel_osc")
+    love.graphics.rectangle("fill", R.x + 2, R.y + 2, R.w, R.h)
+    color("papel_claro")
+    love.graphics.rectangle("fill", R.x, R.y, R.w, R.h)
+    color("tinta")
+    love.graphics.setLineStyle("rough")
+    love.graphics.rectangle("line", R.x + 0.5, R.y + 0.5, R.w - 1, R.h - 1)
+    love.graphics.setFont(F.name)
+    color("sello")
+    love.graphics.print(d.rival.name, R.x + 8, R.y + 6)
+    Style.health_bar({ x = R.x + R.w - 8 - M.L.health.w, y = R.y + 5, w = M.L.health.w, h = M.L.health.h },
+        d.rival.hp, d.rival.max_hp, F.body)
+    local lines = self:rival_lines()
+    love.graphics.setFont(F.body)
+    color("tinta")
+    love.graphics.printf(lines[1], R.x + 8, R.y + 24, R.w - 16, "left")
+    love.graphics.printf(lines[2], R.x + 8, R.y + 36, R.w - 16, "left")
+end
+
+-- Recuadro de la condición en la carga (R3.3): icono, nombre y frase. Ocupa el sitio de la ayuda.
+local function draw_condition(self, F, c)
+    local R = M.L.rival
+    color("papel_osc")
+    love.graphics.rectangle("fill", R.x + 2, R.y + 2, R.w, R.h)
+    color("papel_claro")
+    love.graphics.rectangle("fill", R.x, R.y, R.w, R.h)
+    color("sello")
+    love.graphics.setLineStyle("rough")
+    love.graphics.setLineWidth(2)
+    love.graphics.rectangle("line", R.x + 1, R.y + 1, R.w - 2, R.h - 2)
+    love.graphics.setLineWidth(1)
+    Sprites.draw("icon_" .. c.icon, R.x + 8, R.y + 7, 2)
+    love.graphics.setFont(F.name)
+    color("sello")
+    local name = c.name:upper()
+    if F.name:getWidth(name) > R.w - 40 then love.graphics.setFont(F.body) end
+    love.graphics.print(name, R.x + 32, R.y + 7)
+    love.graphics.setFont(F.body)
+    color("tinta")
+    love.graphics.printf("Condición del duelo: " .. c.desc .. ".", R.x + 8, R.y + 28, R.w - 16, "left")
+end
+
+-- Cartel de jefe (R2.5) sobre la pantalla de carga.
+local function draw_banner(self, F)
+    local b = self:banner_lines()
+    color("sombra", 0.7)
+    love.graphics.rectangle("fill", 0, 0, 640, 360)
+    local x, y, w, h = 120, 70, 400, 220
+    color("sombra")
+    love.graphics.rectangle("fill", x + 4, y + 4, w, h)
+    color("papel_claro")
+    love.graphics.rectangle("fill", x, y, w, h)
+    color("sello")
+    love.graphics.setLineStyle("rough")
+    love.graphics.setLineWidth(3)
+    love.graphics.rectangle("line", x + 4, y + 4, w - 8, h - 8)
+    love.graphics.setLineWidth(1)
+    love.graphics.setFont(F.banner)
+    love.graphics.printf(b.title, x, y + 18, w, "center")
+    love.graphics.setFont(F.title)
+    color("tinta")
+    love.graphics.printf(b.rival:upper(), x, y + 18 + F.banner:getHeight() + 6, w, "center")
+    love.graphics.setFont(F.body)
+    local ly = y + 18 + F.banner:getHeight() + 6 + F.title:getHeight() + 10
+    love.graphics.printf(b.info, x + 16, ly, w - 32, "center")
+    if b.condition then
+        Sprites.draw("icon_" .. b.icon, math.floor(x + w / 2 - 9), ly + 16, 2)
+        color("sello")
+        love.graphics.printf(b.condition, x + 16, ly + 38, w - 32, "center")
+    end
+    local Bt = { x = x + (w - 220) / 2, y = y + h - 38, w = 220, h = 22 }
+    color("sombra")
+    love.graphics.rectangle("fill", Bt.x + 2, Bt.y + 2, Bt.w, Bt.h)
+    color("sello")
+    love.graphics.rectangle("fill", Bt.x, Bt.y, Bt.w, Bt.h)
+    color("papel_claro")
+    love.graphics.printf(b.hint, Bt.x, Bt.y + 3, Bt.w, "center")
 end
 
 function M:draw()
@@ -504,15 +791,24 @@ function M:draw()
 
     love.graphics.setFont(F.title)
     color("sello")
-    love.graphics.print("CARGA EL TAMBOR", 20, 18)
+    local title = self.reload and "RECARGA EL TAMBOR" or "CARGA EL TAMBOR"
+    love.graphics.print(title, 20, 18)
+    -- racha junto al título (R1.3)
+    love.graphics.setFont(F.name)
+    color("tinta")
+    love.graphics.print(Text.streak(run.streak), 20 + F.title:getWidth(title) + 12,
+        18 + math.floor((F.title:getHeight() - F.name:getHeight()) / 2))
     love.graphics.setFont(F.body)
     color("tinta")
     local rival = Rivals[run.rival_id]
-    local duel_text = "Duelo " .. run.duel_index .. " de " .. #Rivals.order .. " contra " .. rival.name .. "."
+    local duel_text = "Duelo " .. run:duel_number() .. " contra " .. rival.name .. "."
+    if self.reload then duel_text = "Tu salud en el duelo " .. run:duel_number() .. ":" end
     love.graphics.print(duel_text, 20, 46)
     local HB = M.L.health
+    local hp, max_hp = run.hp, run.character.hp
+    if self.reload then hp, max_hp = run.duel.player.hp, run.duel.player.max_hp end
     Style.health_bar({ x = 20 + F.body:getWidth(duel_text) + 12, y = HB.y, w = HB.w, h = HB.h },
-        run.hp, run.character.hp, F.body)
+        hp, max_hp, F.body)
     love.graphics.setFont(F.name)
     love.graphics.printf(run.character.name, 300, 18, 320, "right")
     love.graphics.setFont(F.body)
@@ -526,11 +822,27 @@ function M:draw()
     -- ayuda
     love.graphics.setFont(F.body)
     color("tinta_suave")
-    love.graphics.printf("Arrastra una bala a una recámara o haz clic en ella. Clic en una recámara cargada: vuelve a la cartuchera.",
-        304, 256, 318, "left")
-    love.graphics.printf("Teclado: 1-9/0 bala, 1-6 recámara, Retroceso vacía.", 304, 290, 318, "left")
-    love.graphics.print("Al empezar gira al azar; el orden se conserva.", 20, 322)
-    love.graphics.print("Las balas no se gastan: tras la 6 vuelve a disparar la 1.", 20, 332)
+    if self.reload then
+        -- En la recarga, el panel del rival ocupa el sitio de la ayuda larga.
+        draw_rival(self, F)
+        love.graphics.print("Teclado: 1-9/0 bala, 1-6 recámara, Retroceso vacía.", 20, 320)
+        color("tinta")
+        love.graphics.print(self:reload_note() .. " El orden se conserva.", 20, 332)
+    else
+        local c = self:condition_info()
+        if c then
+            -- La condición ocupa el sitio de la ayuda larga; la del teclado baja como en la recarga.
+            draw_condition(self, F, c)
+            color("tinta_suave")
+            love.graphics.print("Teclado: 1-9/0 bala, 1-6 recámara, Retroceso vacía.", 20, 320)
+        else
+            love.graphics.printf("Arrastra una bala a una recámara o haz clic en ella. Clic en una recámara cargada: vuelve a la cartuchera.",
+                304, 256, 318, "left")
+            love.graphics.printf("Teclado: 1-9/0 bala, 1-6 recámara, Retroceso vacía.", 304, 290, 318, "left")
+        end
+        color("tinta_suave")
+        love.graphics.print("Al empezar gira al azar; el orden se conserva.", 20, 332)
+    end
 
     -- botón
     local Bt = M.L.button
@@ -547,6 +859,8 @@ function M:draw()
     if self.drag and self.drag.moved then
         Sprites.draw("cart_" .. self.list[self.drag.pos], self.drag.x - 9, self.drag.y - 20, 2)
     end
+
+    if self.banner then draw_banner(self, F) end
 
     color("blanco")
     Canvas.finish()

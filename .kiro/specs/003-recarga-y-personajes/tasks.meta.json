@@ -1,0 +1,147 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1. Diseño al día": [
+      {
+        "executionId": "b4e6c0b3-4c34-4984-8fda-99ad4812d204",
+        "chatSessionId": "sess_cfb89388-7e7b-454b-a002-bfff25be2022",
+        "timestamp": 1796803434305
+      },
+      {
+        "executionId": "b4e6c0b3-4c34-4984-8fda-99ad4812d204",
+        "chatSessionId": "sess_cfb89388-7e7b-454b-a002-bfff25be2022",
+        "timestamp": 1796803471117
+      },
+      {
+        "executionId": "a1f8ef78-abdf-4714-9b4d-ec36965ff878",
+        "chatSessionId": "sess_cfb89388-7e7b-454b-a002-bfff25be2022",
+        "timestamp": 1796803536288
+      },
+      {
+        "executionId": "a1f8ef78-abdf-4714-9b4d-ec36965ff878",
+        "chatSessionId": "sess_cfb89388-7e7b-454b-a002-bfff25be2022",
+        "timestamp": 1796803717213
+      }
+    ],
+    "2. Arma como datos": [
+      {
+        "executionId": "df9e089e-f88c-4fe0-aba2-42b1284b4299",
+        "chatSessionId": "sess_a4283858-bcd9-4751-8937-0b4a97cad660",
+        "timestamp": 1796803936943
+      },
+      {
+        "executionId": "df9e089e-f88c-4fe0-aba2-42b1284b4299",
+        "chatSessionId": "sess_a4283858-bcd9-4751-8937-0b4a97cad660",
+        "timestamp": 1796804311876
+      }
+    ],
+    "3. Gasto de balas": [
+      {
+        "executionId": "8d686572-7a19-4952-b8d7-9e30b001f601",
+        "chatSessionId": "sess_b13ab02b-cf27-4258-aa81-3eb73434ae39",
+        "timestamp": 1796804324698
+      },
+      {
+        "executionId": "0eb1b1c3-d6cb-42e3-8c65-e355df84753a",
+        "chatSessionId": "sess_80a2b86c-f0d7-459d-b494-953d62142c01",
+        "timestamp": 1796805453589
+      }
+    ],
+    "4. Recarga del jugador": [
+      {
+        "executionId": "6e5f3fb5-28b0-47ce-bc50-9f0639a049e8",
+        "chatSessionId": "sess_7e2dd119-3f6f-4743-b634-d44046319778",
+        "timestamp": 1796805472014
+      },
+      {
+        "executionId": "29d9f990-d81a-4f09-8e03-dbe4411f9d74",
+        "chatSessionId": "sess_7e2dd119-3f6f-4743-b634-d44046319778",
+        "timestamp": 1796806220828
+      }
+    ],
+    "5. Recarga del rival": [
+      {
+        "executionId": "1b8ea01d-62ce-435b-a2cd-155f598d5ec6",
+        "chatSessionId": "sess_fae63139-4193-46e7-8657-670d8c087fd9",
+        "timestamp": 1796806244737
+      },
+      {
+        "executionId": "1b8ea01d-62ce-435b-a2cd-155f598d5ec6",
+        "chatSessionId": "sess_fae63139-4193-46e7-8657-670d8c087fd9",
+        "timestamp": 1796806620628
+      }
+    ],
+    "6. Cargas llenas y rasgos existentes": [
+      {
+        "executionId": "26f5429a-4a66-4b6f-bc7c-3511ce3c3000",
+        "chatSessionId": "sess_5646b4a7-50a0-4ea7-9aa2-03695dce9e12",
+        "timestamp": 1796806767921
+      },
+      {
+        "executionId": "26f5429a-4a66-4b6f-bc7c-3511ce3c3000",
+        "chatSessionId": "sess_5646b4a7-50a0-4ea7-9aa2-03695dce9e12",
+        "timestamp": 1796808627950
+      }
+    ],
+    "7. La Viuda y El Predicador": [
+      {
+        "executionId": "fc43c344-c94f-4ce7-8e35-e77e778e6dfb",
+        "chatSessionId": "sess_61754ff9-4a24-4643-8547-53ade7cc40d9",
+        "timestamp": 1796809023435
+      },
+      {
+        "executionId": "fc43c344-c94f-4ce7-8e35-e77e778e6dfb",
+        "chatSessionId": "sess_61754ff9-4a24-4643-8547-53ade7cc40d9",
+        "timestamp": 1796809331451
+      }
+    ],
+    "8. Bot y equilibrio": [
+      {
+        "executionId": "a8c213ac-d445-4f5d-af2c-8a63b6d9feab",
+        "chatSessionId": "sess_f46f9604-1923-4cf6-a5f9-6a220241e64b",
+        "timestamp": 1796809371835
+      },
+      {
+        "executionId": "a8c213ac-d445-4f5d-af2c-8a63b6d9feab",
+        "chatSessionId": "sess_f46f9604-1923-4cf6-a5f9-6a220241e64b",
+        "timestamp": 1796809644270
+      }
+    ],
+    "9. Duelo: gastadas, contador y botones": [
+      {
+        "executionId": "45d1fa35-a1c6-48ce-9bd1-badf97e7c9a2",
+        "chatSessionId": "sess_9d9c1d1e-30f8-4fa9-bbb8-7ed2c9a53333",
+        "timestamp": 1796809827727
+      },
+      {
+        "executionId": "45d1fa35-a1c6-48ce-9bd1-badf97e7c9a2",
+        "chatSessionId": "sess_9d9c1d1e-30f8-4fa9-bbb8-7ed2c9a53333",
+        "timestamp": 1796810595707
+      }
+    ],
+    "10. Pantalla de recarga": [
+      {
+        "executionId": "f2ff1f0f-eff0-48f9-bb6a-9d085ad05dfb",
+        "chatSessionId": "sess_262d7550-be48-4d4f-a200-4bfe0e1da408",
+        "timestamp": 1796810616544
+      },
+      {
+        "executionId": "f2ff1f0f-eff0-48f9-bb6a-9d085ad05dfb",
+        "chatSessionId": "sess_262d7550-be48-4d4f-a200-4bfe0e1da408",
+        "timestamp": 1796810989111
+      }
+    ],
+    "11. Selección con 4 personajes": [
+      {
+        "executionId": "598a0485-92d1-4f5c-95bd-c4b8dd2a740b",
+        "chatSessionId": "sess_7a1f8464-8170-4a63-8e72-78eaeab756fa",
+        "timestamp": 1796811184418
+      },
+      {
+        "executionId": "598a0485-92d1-4f5c-95bd-c4b8dd2a740b",
+        "chatSessionId": "sess_7a1f8464-8170-4a63-8e72-78eaeab756fa",
+        "timestamp": 1796811401100
+      }
+    ]
+  }
+}

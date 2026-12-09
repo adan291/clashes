@@ -8,5 +8,10 @@ return {
     fuego = { name = "Fuego", letter = "U", color = { 0.95, 0.45, 0.2 }, damage = 1, burn_turns = 2, burn_damage = 1 },
     dinamita = { name = "Dinamita", letter = "N", color = { 0.85, 0.2, 0.25 }, fuse_turns = 2, fuse_damage = 5 },
     punta_hueca = { name = "Punta hueca", letter = "H", color = { 0.7, 0.45, 0.85 }, damage = 1, damage_no_shield = 4 },
-    plata = { name = "Plata", letter = "A", color = { 0.9, 0.92, 1.0 }, damage = 1, per_empty = 1 },
+    plata = { name = "Plata", letter = "A", color = { 0.9, 0.92, 1.0 }, damage = 1, per_empty = 1, max_bonus = 3 }, -- tope D-030
+    -- Spec 004 (R5, D-048): sin daño; anula el siguiente daño que recibas en el duelo (uno, no se acumula).
+    esquiva = { name = "Esquiva", letter = "E", color = { 0.85, 0.85, 0.6 } },
+    whisky = { name = "Whisky", letter = "W", color = { 0.75, 0.5, 0.2 }, heal = 2 },
+    -- La siguiente bala del rival se gasta sin efecto (clic).
+    lazo = { name = "Lazo", letter = "L", color = { 0.6, 0.45, 0.3 }, damage = 1 },
 }

@@ -62,7 +62,13 @@ function S.test_animacion_emite_un_sonido_por_evento()
     local n = 0
     while not d:is_over() and n < 40 do
         n = n + 1
-        local ev = d.phase == "player" and d:player_fire() or d:rival_turn()
+        local ev
+        if d.phase == "player" then
+            -- Sin balas (Spec 003 R2.2) recarga con la última carga cerrada.
+            ev = d:must_reload() and d:player_reload_close(d:player_reload_start()) or d:player_fire()
+        else
+            ev = d:rival_turn()
+        end
         for _, e in ipairs(ev) do all[#all + 1] = e end
         a:push(ev, {}, {})
     end

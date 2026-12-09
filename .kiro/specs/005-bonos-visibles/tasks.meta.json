@@ -1,0 +1,166 @@
+{
+  "pbtResults": {
+    "1. Write bug condition exploration test": {
+      "status": "passed",
+      "failingExample": "12 de 13 casos fallan en el código sin arreglar: Ahora \"Plomo: 2 de daño\" con Rebote pendiente (real 4) y en la recámara 1 de El Chico (real 4); Plata \"1 de daño +1 por recámara vacía\" con 2 gastadas (real 3); Punta hueca \"4 de daño, 1 si hay escudo\" con escudo (real 1); cadena y Saloon \"Plomo: 2 de daño\" (real 3); Luego \"Plomo\" sin +2; Intención \"Plomo: 2 de daño\" con Rebote (real 4); opción del Tahúr \"Rebote: 1 de daño...\" (real 3); semilla 1 recámara 1 con +2 (real 6); carga recámara 5 \"2 de daño\" sin +2 ni recámara 4; Rebote en la carga sin nombrar receptora. El caso límite (rival a 1, real 2) pasa ya, como prevé el diseño.",
+      "lastRunTimestamp": 1796829079787
+    },
+    "2. Write preservation property tests (BEFORE implementing fix)": {
+      "status": "passed",
+      "lastRunTimestamp": 1796829285386
+    }
+  },
+  "executionHistory": {
+    "1. Write bug condition exploration test": [
+      {
+        "executionId": "1a0bfdc2-eab3-424b-b195-dc6797efbb5f",
+        "chatSessionId": "sess_c7d7f709-6810-4fc4-9039-0109820cdc73",
+        "timestamp": 1796828663399
+      },
+      {
+        "executionId": "1a0bfdc2-eab3-424b-b195-dc6797efbb5f",
+        "chatSessionId": "sess_c7d7f709-6810-4fc4-9039-0109820cdc73",
+        "timestamp": 1796829095843
+      }
+    ],
+    "2. Write preservation property tests (BEFORE implementing fix)": [
+      {
+        "executionId": "751a941a-88e6-40e3-ad64-7d4482a36254",
+        "chatSessionId": "sess_d09a3a48-4f5e-4fb0-a64e-1965a7f05698",
+        "timestamp": 1796829128252
+      },
+      {
+        "executionId": "751a941a-88e6-40e3-ad64-7d4482a36254",
+        "chatSessionId": "sess_d09a3a48-4f5e-4fb0-a64e-1965a7f05698",
+        "timestamp": 1796829299077
+      }
+    ],
+    "3.1 Desglose en los eventos y `Bullets.consumes_bonus`": [
+      {
+        "executionId": "c564d607-7605-426e-be5b-9a17cf8f1520",
+        "chatSessionId": "sess_8b6719a4-3bbc-4035-8672-d559c43651d4",
+        "timestamp": 1796829315996
+      },
+      {
+        "executionId": "c564d607-7605-426e-be5b-9a17cf8f1520",
+        "chatSessionId": "sess_8b6719a4-3bbc-4035-8672-d559c43651d4",
+        "timestamp": 1796829439989
+      }
+    ],
+    "3.2 `Duel.resolve_shot` (refactor sin cambio de comportamiento)": [
+      {
+        "executionId": "c564d607-7605-426e-be5b-9a17cf8f1520",
+        "chatSessionId": "sess_8b6719a4-3bbc-4035-8672-d559c43651d4",
+        "timestamp": 1796829445367
+      },
+      {
+        "executionId": "c564d607-7605-426e-be5b-9a17cf8f1520",
+        "chatSessionId": "sess_8b6719a4-3bbc-4035-8672-d559c43651d4",
+        "timestamp": 1796829562737
+      }
+    ],
+    "3.3 `Preview.current`": [
+      {
+        "executionId": "c564d607-7605-426e-be5b-9a17cf8f1520",
+        "chatSessionId": "sess_8b6719a4-3bbc-4035-8672-d559c43651d4",
+        "timestamp": 1796829563014
+      },
+      {
+        "executionId": "c564d607-7605-426e-be5b-9a17cf8f1520",
+        "chatSessionId": "sess_8b6719a4-3bbc-4035-8672-d559c43651d4",
+        "timestamp": 1796829721147
+      }
+    ],
+    "3.4 `Preview.plan`": [
+      {
+        "executionId": "c564d607-7605-426e-be5b-9a17cf8f1520",
+        "chatSessionId": "sess_8b6719a4-3bbc-4035-8672-d559c43651d4",
+        "timestamp": 1796829721394
+      },
+      {
+        "executionId": "c564d607-7605-426e-be5b-9a17cf8f1520",
+        "chatSessionId": "sess_8b6719a4-3bbc-4035-8672-d559c43651d4",
+        "timestamp": 1796829893647
+      }
+    ],
+    "3.5 Textos de la previsión": [
+      {
+        "executionId": "c564d607-7605-426e-be5b-9a17cf8f1520",
+        "chatSessionId": "sess_8b6719a4-3bbc-4035-8672-d559c43651d4",
+        "timestamp": 1796829893851
+      },
+      {
+        "executionId": "c564d607-7605-426e-be5b-9a17cf8f1520",
+        "chatSessionId": "sess_8b6719a4-3bbc-4035-8672-d559c43651d4",
+        "timestamp": 1796830247411
+      }
+    ],
+    "3.6 Pantalla del duelo": [
+      {
+        "executionId": "c564d607-7605-426e-be5b-9a17cf8f1520",
+        "chatSessionId": "sess_8b6719a4-3bbc-4035-8672-d559c43651d4",
+        "timestamp": 1796830247600
+      },
+      {
+        "executionId": "c564d607-7605-426e-be5b-9a17cf8f1520",
+        "chatSessionId": "sess_8b6719a4-3bbc-4035-8672-d559c43651d4",
+        "timestamp": 1796830600202
+      }
+    ],
+    "3.7 Pantalla de carga y recarga": [
+      {
+        "executionId": "c564d607-7605-426e-be5b-9a17cf8f1520",
+        "chatSessionId": "sess_8b6719a4-3bbc-4035-8672-d559c43651d4",
+        "timestamp": 1796830599952
+      },
+      {
+        "executionId": "c564d607-7605-426e-be5b-9a17cf8f1520",
+        "chatSessionId": "sess_8b6719a4-3bbc-4035-8672-d559c43651d4",
+        "timestamp": 1796830832080
+      }
+    ],
+    "3.8 Verify bug condition exploration test now passes": [
+      {
+        "executionId": "c564d607-7605-426e-be5b-9a17cf8f1520",
+        "chatSessionId": "sess_8b6719a4-3bbc-4035-8672-d559c43651d4",
+        "timestamp": 1796830832316
+      },
+      {
+        "executionId": "c564d607-7605-426e-be5b-9a17cf8f1520",
+        "chatSessionId": "sess_8b6719a4-3bbc-4035-8672-d559c43651d4",
+        "timestamp": 1796830904077
+      }
+    ],
+    "3.9 Verify preservation tests still pass": [
+      {
+        "executionId": "c564d607-7605-426e-be5b-9a17cf8f1520",
+        "chatSessionId": "sess_8b6719a4-3bbc-4035-8672-d559c43651d4",
+        "timestamp": 1796830904408
+      },
+      {
+        "executionId": "c564d607-7605-426e-be5b-9a17cf8f1520",
+        "chatSessionId": "sess_8b6719a4-3bbc-4035-8672-d559c43651d4",
+        "timestamp": 1796830969572
+      }
+    ],
+    "3. Arreglo: bonos visibles en la carga y en el duelo": [
+      {
+        "executionId": "c564d607-7605-426e-be5b-9a17cf8f1520",
+        "chatSessionId": "sess_8b6719a4-3bbc-4035-8672-d559c43651d4",
+        "timestamp": 1796830969606
+      }
+    ],
+    "4. Checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "719771ce-1549-49a4-8029-ff7bed264458",
+        "chatSessionId": "sess_4b3e134d-888e-4331-9291-e1757cfd3fbb",
+        "timestamp": 1796831268064
+      },
+      {
+        "executionId": "719771ce-1549-49a4-8029-ff7bed264458",
+        "chatSessionId": "sess_4b3e134d-888e-4331-9291-e1757cfd3fbb",
+        "timestamp": 1796831310387
+      }
+    ]
+  }
+}

@@ -4,6 +4,7 @@ local Bandolier = require("src.rules.bandolier")
 local Loadout = require("src.rules.loadout")
 local Characters = require("src.data.characters")
 local Balance = require("src.data.run")
+local Bot = require("src.rules.bot")
 local S = {}
 
 -- Juega el duelo actual con el jugador disparando siempre. Devuelve cuando termina.
@@ -13,10 +14,15 @@ local function play_out(run)
     while not d:is_over() do
         guard = guard + 1
         if guard > 500 then error("el duelo no termina") end
-        if d.phase == "player" then
+        if d.phase == "player" and d:must_reload() then
+            -- Sin balas (Spec 003 R2.2): recarga con la última carga cerrada.
+            assert(d:player_reload_close(d:player_reload_start()))
+        elseif d.phase == "player" then
             d:player_fire()
         elseif d.phase == "rival" then
             d:rival_turn()
+        elseif d:can_choose_spin() then
+            d:player_choose_spin(1) -- El Tahúr elige el giro (R6.2)
         else
             error("fase inesperada " .. d.phase)
         end
@@ -37,6 +43,7 @@ local function run_won_first(char, from)
         play_out(run)
         if run.duel.winner == "player" then
             run:finish_duel()
+            Bot.pass_event(run) -- evento del camino: se pasa (Spec 004 R4)
             return run, seed
         end
     end
@@ -69,7 +76,8 @@ function S.test_empieza_en_carga_con_la_carga_inicial()
     t.eq(run.bandolier:size(), #Characters.chico.bandolier)
     local ev = run:close_and_spin()
     t.eq(run.phase, "duel")
-    t.eq(run.rival_id, "forastero")
+    local tier1 = require("src.data.rivals").tiers[1].rivals
+    t.truthy(run.rival_id == tier1[1] or run.rival_id == tier1[2], "rival del tramo 1")
     t.eq(run.duel.player.hp, Characters.chico.hp)
     t.eq(run.duel.player.name, "El Chico")
     t.truthy(#ev > 0, "eventos de inicio (giro inicial)")
@@ -124,15 +132,16 @@ function S.test_salud_se_cura_entre_duelos_sin_pasar_del_maximo()
     local run = run_won_first("tahur")
     local before = run.duel.player.hp
     local hp = run.hp
-    t.eq(hp, math.min(10, before + Balance.heal_between_duels), "cura al ganar el duelo 1, con tope en el máximo")
+    t.eq(hp, math.min(Characters.tahur.hp, before + Balance.heal_between_duels), "cura al ganar el duelo 1, con tope en el máximo")
     t.eq(run.healed, hp - before)
+    local first = run.rival_id
     run:skip_reward()
     t.eq(run.phase, "load")
     run:close_and_spin()
     t.eq(run.phase, "duel")
-    t.eq(run.rival_id, "cuatrero")
+    t.truthy(run.rival_id ~= first, "el duelo 2 no repite rival")
     t.eq(run.duel.player.hp, hp, "el duelo 2 empieza con la salud conservada")
-    t.eq(run.duel.player.max_hp, 10)
+    t.eq(run.duel.player.max_hp, Characters.tahur.hp)
 end
 
 function S.test_la_carga_del_duelo_2_parte_de_la_del_1()
@@ -146,6 +155,7 @@ function S.test_la_carga_del_duelo_2_parte_de_la_del_1()
         play_out(run)
         if run.duel.winner == "player" then
             run:finish_duel()
+            Bot.pass_event(run) -- evento del camino: se pasa (Spec 004 R4)
             run:skip_reward()
             t.eq(joined(run:loadout():bullets()), joined(load))
             return
@@ -191,8 +201,8 @@ function S.test_cartuchera_llena_pide_descarte()
     t.eq(pcall(run.choose_reward, run, pick, 11), false, "descarte fuera")
     t.eq(run.phase, "reward")
     t.eq(joined(run.bandolier:list()), before, "sin cambios tras los errores")
-    -- Sale el único Rebote, que estaba cargado en la recámara 3: queda vacía (R2.3).
-    t.eq(run.bullets[3], "rebote")
+    -- Sale el único Rebote, que estaba cargado en la recámara 4: queda vacía (R2.3).
+    t.eq(run.bullets[4], "rebote")
     local idx
     for i, id in ipairs(run.bandolier:list()) do
         if id == "rebote" then idx = i end
@@ -201,7 +211,7 @@ function S.test_cartuchera_llena_pide_descarte()
     t.eq(run.bandolier:size(), Balance.bandolier_max)
     t.eq(run.bandolier:count("rebote"), 0)
     t.eq(run.bandolier:count(pick), 1)
-    t.eq(run:loadout():bullets()[3], false, "la recámara del Rebote queda vacía")
+    t.eq(run:loadout():bullets()[4], false, "la recámara del Rebote queda vacía")
 
     local run2 = run_won_first("chico")
     while not run2.bandolier:is_full() do run2.bandolier:add("plomo") end
@@ -238,24 +248,82 @@ function S.test_to_data_reune_personaje_cartuchera_y_carga()
     t.eq(joined(run:to_data().load), joined(run.bullets), "en duelo, la última carga cerrada")
 end
 
-function S.test_ganar_duelo_2_termina_ganado()
-    for seed = 1, 400 do
-        local run = started("chico", seed)
-        play_out(run)
-        if run.duel.winner == "player" then
-            run:finish_duel()
-            run:skip_reward()
-            run:close_and_spin()
-            play_out(run)
-            if run.duel.winner == "player" then
-                run:finish_duel()
-                t.eq(run.phase, "over")
-                t.eq(run.result, "won")
-                return
-            end
+-- Partida con un personaje de mucha salud (copia de los datos, que no se modifican) para que la
+-- racha llegue lejos sin depender de la suerte: prueba la estructura de la partida, no el equilibrio.
+local function sturdy(char, seed, hp)
+    local run = Run.new(char, seed)
+    local c = {}
+    for k, v in pairs(run.character) do c[k] = v end
+    c.hp = hp
+    run.character, run.hp = c, hp
+    return run
+end
+
+-- Juega con el bot hasta perder o hasta ganar `duels` duelos. Devuelve la traza y la partida.
+local function streak_trace(seed, duels)
+    local run = sturdy("chico", seed, 300)
+    local out = {}
+    local guard = 0
+    while run.phase ~= "over" and run.streak < duels do
+        guard = guard + 1
+        if guard > duels + 1 then error("la racha no avanza") end
+        out[#out + 1] = run:duel_number() .. ":" .. run.rival_id .. ":" .. tostring(run.opponent.condition)
+        Bot.load_and_spin(run)
+        out[#out + 1] = joined(run.bullets)
+        Bot.play_duel(run.duel)
+        out[#out + 1] = run.duel.winner .. "/" .. run.duel.turn .. "/" .. run.duel.player.hp
+        run:finish_duel()
+        Bot.pass_event(run) -- evento del camino: se pasa (Spec 004 R4)
+        if run.phase == "reward" then
+            out[#out + 1] = run.healed .. "/" .. run.hp .. "/" .. run.next_rival_id
+            out[#out + 1] = table.concat(run:reward_options(), ",")
+            Bot.choose_reward(run)
+            out[#out + 1] = table.concat(run.bandolier:list(), ",")
         end
     end
-    error("ninguna semilla ganó la partida")
+    return table.concat(out, "|"), run
+end
+
+-- R1.1: sin fin fijo. Cada victoria suma 1 a la racha y sigue (los rivales, en test_opponents.lua).
+function S.test_la_racha_no_tiene_fin_fijo()
+    local Rivals = require("src.data.rivals")
+    local run = sturdy("chico", 4, 300)
+    t.eq(run.streak, 0)
+    t.eq(run:duel_number(), 1)
+    local seen = {}
+    for n = 1, 12 do
+        t.eq(run.phase, "load", "duelo " .. n)
+        t.eq(run:duel_number(), n)
+        seen[run.rival_id] = true
+        Bot.load_and_spin(run)
+        Bot.play_duel(run.duel)
+        t.eq(run.duel.winner, "player", "con 300 de salud se gana el duelo " .. n)
+        run:finish_duel()
+        Bot.pass_event(run) -- evento del camino: se pasa (Spec 004 R4)
+        t.eq(run.streak, n, "cada victoria suma 1")
+        t.eq(run.phase, "reward", "tras la victoria " .. n .. " sigue la partida (evento vacío y recompensa)")
+        t.eq(run.result, nil)
+        t.truthy(Rivals[run.next_rival_id] ~= nil, "rival siguiente, duelo " .. (n + 1))
+        t.eq(#run:reward_options(), n % 5 == 0 and Balance.boss_reward_count or Balance.reward_count)
+        run:skip_reward()
+    end
+    local kinds = 0
+    for _ in pairs(seen) do kinds = kinds + 1 end
+    t.truthy(run.streak > kinds, "más duelos que rivales distintos")
+end
+
+-- R1.1: la primera derrota termina la partida, en el duelo que sea; después no se puede seguir.
+local function check_over(run, streak)
+    t.eq(run.phase, "over")
+    t.eq(run.result, "lost")
+    t.eq(run.hp, 0)
+    t.eq(run.streak, streak, "la derrota no suma racha")
+    t.eq(run:duel_number(), streak + 1, "duelo en que se pierde")
+    t.eq(pcall(run.finish_duel, run), false, "no se cierra otra vez")
+    t.eq(pcall(run.reward_options, run), false, "sin recompensa")
+    t.eq(pcall(run.skip_reward, run), false, "sin recompensa que pasar")
+    t.eq(pcall(run.loadout, run), false, "sin carga del duelo siguiente")
+    t.eq(pcall(run.close_and_spin, run), false, "sin duelo siguiente")
 end
 
 function S.test_perder_termina_la_partida()
@@ -264,33 +332,44 @@ function S.test_perder_termina_la_partida()
         play_out(run)
         if run.duel.winner == "rival" then
             run:finish_duel()
-            t.eq(run.phase, "over")
-            t.eq(run.result, "lost")
-            t.eq(run.hp, 0)
+            Bot.pass_event(run) -- evento del camino: se pasa (Spec 004 R4)
+            check_over(run, 0)
             return
         end
     end
     error("ninguna semilla perdió")
 end
 
-function S.test_perder_en_duelo_2()
-    for seed = 1, 600 do
-        local run = started("tahur", seed)
-        play_out(run)
-        if run.duel.winner == "player" then
+function S.test_perder_tras_una_racha_termina_la_partida()
+    local found = {}
+    for seed = 1, 300 do
+        local run = Run.new("tahur", seed)
+        while run.phase ~= "over" do
+            Bot.load_and_spin(run)
+            Bot.play_duel(run.duel)
             run:finish_duel()
-            run:skip_reward()
-            run:close_and_spin()
-            play_out(run)
-            if run.duel.winner == "rival" then
-                run:finish_duel()
-                t.eq(run.result, "lost")
-                t.eq(run.phase, "over")
-                return
-            end
+            Bot.pass_event(run) -- evento del camino: se pasa (Spec 004 R4)
+            if run.phase == "reward" then Bot.choose_reward(run) end
         end
+        check_over(run, run.streak)
+        found[math.min(run.streak, 3)] = true
     end
-    error("ninguna semilla perdió el duelo 2")
+    t.truthy(found[1] and found[2] and found[3], "derrotas en el duelo 2, en el 3 y más allá")
+end
+
+-- R1.4: una racha de 10 duelos con la misma semilla y las mismas decisiones es idéntica.
+function S.test_determinismo_de_una_racha_de_10_duelos()
+    local differ = false
+    local first
+    for seed = 1, 5 do
+        local a, run = streak_trace(seed, 10)
+        local b = streak_trace(seed, 10)
+        t.eq(run.streak, 10, "llega a 10 victorias, semilla " .. seed)
+        t.eq(a, b, "semilla " .. seed)
+        if first and first ~= a then differ = true end
+        first = first or a
+    end
+    t.truthy(differ, "semillas distintas dan rachas distintas")
 end
 
 function S.test_finish_duel_antes_de_tiempo_falla()
@@ -315,6 +394,7 @@ local function trace(seed, edit)
     out[#out + 1] = run.duel.turn
     out[#out + 1] = run.duel.player.hp
     run:finish_duel()
+    Bot.pass_event(run) -- evento del camino: se pasa (Spec 004 R4)
     if run.phase == "reward" then
         local o = run:reward_options()
         out[#out + 1] = table.concat(o, ",")

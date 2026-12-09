@@ -5,13 +5,13 @@ local Characters = require("src.data.characters")
 local S = {}
 
 function S.test_bot_termina_partidas_de_cada_personaje()
-    for _, id in ipairs(Characters.order) do
+    for _, id in ipairs(Characters.sim_order) do
         for seed = 1, 30 do
             local s = Bot.play_run(id, seed)
-            t.truthy(s.result == "won" or s.result == "lost", "resultado " .. id)
+            t.eq(s.result, "lost", "la racha acaba en derrota: " .. id)
             t.truthy(s.player_turns > 0, "turnos")
-            t.truthy(s.duels_won >= 0 and s.duels_won <= 2, "duelos ganados")
-            if s.result == "won" then t.eq(s.duels_won, 2, "ganar = 2 duelos") end
+            t.truthy(s.duels_won >= 0, "duelos ganados")
+            t.eq(s.duels, s.duels_won + 1, "duelos jugados = racha + el perdido")
         end
     end
 end
@@ -32,11 +32,11 @@ function S.test_bot_gira_con_recamara_vacia_y_no_con_buena()
     local d = Duel.new(def, rival, 3)
     d.player.cylinder.pointer = 1 -- vacía
     Bot.player_step(d)
-    t.eq(d.spins_left, Duel.SPINS_PER_DUEL - 1, "gira con vacía")
+    t.eq(d.spins_left, d.weapon.voluntary_spins - 1, "gira con vacía")
     local d2 = Duel.new(def, rival, 3)
     d2.player.cylinder.pointer = 2 -- plomo
     Bot.player_step(d2)
-    t.eq(d2.spins_left, Duel.SPINS_PER_DUEL, "no gira con plomo")
+    t.eq(d2.spins_left, d2.weapon.voluntary_spins, "no gira con plomo")
 end
 
 local Bandolier = require("src.rules.bandolier")
@@ -44,7 +44,7 @@ local Loadout = require("src.rules.loadout")
 local Run = require("src.rules.run")
 
 function S.test_bot_carga_valida_de_cada_personaje()
-    for _, id in ipairs(Characters.order) do
+    for _, id in ipairs(Characters.sim_order) do
         local c = Characters[id]
         local b = Bandolier.new(c.bandolier)
         local load = Bot.load(b, c)
@@ -99,6 +99,7 @@ function S.test_bot_recompensa_con_cartuchera_llena()
         Bot.load_and_spin(run)
         Bot.play_duel(run.duel)
         run:finish_duel()
+        Bot.pass_event(run) -- evento del camino: se pasa (Spec 004 R4)
         if run.phase == "reward" then
             while not run.bandolier:is_full() do run.bandolier:add("plomo") end
             local opts = run:reward_options()
@@ -119,7 +120,7 @@ function S.test_bot_recompensa_con_cartuchera_llena()
 end
 
 function S.test_bot_carga_es_determinista()
-    for _, id in ipairs(Characters.order) do
+    for _, id in ipairs(Characters.sim_order) do
         for seed = 1, 20 do
             local a = Bot.play_run(id, seed)
             local b = Bot.play_run(id, seed)
@@ -133,16 +134,285 @@ end
 
 function S.test_sim_informe()
     local report = Sim.run(20)
-    t.eq(#report, #Characters.order)
-    for _, r in ipairs(report) do
+    t.eq(#report, 4, "los 4 personajes (R9.2)")
+    for i, r in ipairs(report) do
+        t.eq(r.id, Characters.sim_order[i])
         t.eq(r.games, 20)
-        t.truthy(r.win_rate >= 0 and r.win_rate <= 1, "tasa")
+        t.truthy(r.avg_streak >= 0 and r.avg_streak <= r.max_streak, "racha media y máxima")
         t.truthy(r.avg_turns > 0, "turnos medios")
         t.truthy(r.avg_damage_per_turn >= 0, "daño por turno")
+        t.eq(r.duels, 20 + math.floor(r.avg_streak * 20 + 0.5), "duelos jugados = rachas + una derrota por partida")
+        t.truthy(r.avg_duel_turns > 0, "turnos por duelo")
+        t.truthy(r.reloads_per_duel > 0, "recargas por duelo " .. r.id)
+        t.truthy(r.max_shot > 0 and r.max_shot_bullet and r.max_shot_seed, "mayor daño en un disparo")
     end
     t.truthy(#Sim.format(report) > 0, "formato")
     local again = Sim.run(20)
-    t.eq(again[1].wins, report[1].wins, "reproducible")
+    for i = 1, #report do
+        t.eq(again[i].avg_streak, report[i].avg_streak, "reproducible")
+        t.eq(again[i].max_shot, report[i].max_shot, "mayor daño reproducible")
+    end
+end
+
+-- R9.1: recarga voluntaria del bot cuando el escudo del rival absorbería la bala actual.
+local Duel = require("src.rules.duel")
+local Rivals = require("src.data.rivals")
+
+local function plain_duel(trait, bandolier)
+    local def = { name = "x", hp = 10, trait = trait,
+        bullets = { "plomo", "plomo", "plomo", "plomo", "plomo", "plomo" },
+        bandolier = bandolier or { "plomo", "plomo", "plomo", "plomo", "plomo", "plomo", "fogueo" } }
+    local d = Duel.new(def, Rivals.forastero, 4)
+    if d:can_choose_spin() then d:player_choose_spin(1) end
+    return d
+end
+
+function S.test_bot_quiere_recargar_si_el_escudo_absorbe_la_bala()
+    local d = plain_duel()
+    t.eq(Bot.want_reload(d), false, "sin escudo dispara")
+    d.rival.shield = 1
+    t.eq(Bot.want_reload(d), false, "Plomo (2) supera escudo 1")
+    d.rival.shield = 2
+    t.eq(Bot.want_reload(d), true, "Plomo (2) contra escudo 2")
+    d.player.next_bonus = 2
+    t.eq(Bot.want_reload(d), false, "con bonus de Rebote sí hace daño")
+    d.player.next_bonus = 0
+    -- Solo una bala útil en la cartuchera: no recarga.
+    local d2 = plain_duel(nil, { "plomo", "plomo", "plomo", "plomo", "plomo", "plomo" })
+    d2.rival.shield = 3
+    t.eq(Bot.want_reload(d2), true, "seis Plomos")
+    local d3 = Duel.new({ name = "x", hp = 10, bullets = { "plomo", false, false, false, false, false },
+        bandolier = { "plomo", "fogueo", "fogueo" } }, Rivals.forastero, 4)
+    d3.player.cylinder.pointer = 1
+    d3.rival.shield = 3
+    t.eq(Bot.want_reload(d3), false, "una sola bala útil")
+    -- Fuego y Rebote siempre hacen algo.
+    local d4 = Duel.new({ name = "x", hp = 10, bullets = { "fuego", "rebote", "plomo", "plomo", "plomo", "plomo" } },
+        Rivals.forastero, 4)
+    d4.rival.shield = 5
+    d4.player.cylinder.pointer = 1
+    t.eq(Bot.want_reload(d4), false, "Fuego")
+    d4.player.cylinder.pointer = 2
+    t.eq(Bot.want_reload(d4), false, "Rebote")
+end
+
+function S.test_bot_recarga_con_la_regla_de_carga_y_pierde_el_turno()
+    local d = plain_duel()
+    d.rival.shield = 3
+    local ev = Bot.player_step(d)
+    local reload
+    for _, e in ipairs(ev) do if e.type == "reload" then reload = e end end
+    t.truthy(reload, "recarga")
+    t.eq(reload.forced, false, "voluntaria")
+    local want = Bot.load(d.player.bandolier, nil, 6)
+    for slot = 1, 6 do t.eq(reload.bullets[slot], want[slot], "carga del bot " .. slot) end
+    t.eq(d.phase, "rival", "pierde el turno")
+    t.eq(d.player.cylinder:live_count(), 6, "tambor lleno")
+end
+
+function S.test_bot_tahur_elige_tras_recargar()
+    local d = plain_duel("choose_spin")
+    d.rival.shield = 3
+    local ev = Bot.player_step(d)
+    local kinds = {}
+    for _, e in ipairs(ev) do kinds[#kinds + 1] = e.type end
+    local s = table.concat(kinds, ",")
+    t.truthy(s:find("reload,spin_options,spin", 1, true), "recarga, opciones y elección: " .. s)
+    t.eq(d.phase, "rival")
+end
+
+function S.test_bot_viuda_solo_recarga_obligatoria_y_sigue_jugando()
+    local forced = 0
+    for seed = 1, 30 do
+        local run = Run.new("viuda", seed)
+        Bot.load_and_spin(run)
+        local ev = Bot.play_duel(run.duel)
+        for i, e in ipairs(ev) do
+            if e.type == "reload" and e.who == "player" then
+                t.eq(e.forced, true, "La Viuda no recarga por voluntad")
+                forced = forced + 1
+            end
+        end
+        local d = plain_duel("free_forced_reload")
+        d.rival.shield = 3
+        t.eq(Bot.want_reload(d), false, "con escudo tampoco")
+    end
+    t.truthy(forced > 0, "alguna recarga obligatoria")
+end
+
+function S.test_bot_recarga_tambien_por_voluntad_en_partidas()
+    local voluntary = 0
+    for seed = 1, 40 do
+        local run = Run.new("chico", seed)
+        Bot.load_and_spin(run)
+        for _, e in ipairs(Bot.play_duel(run.duel)) do
+            if e.type == "reload" and e.who == "player" and not e.forced then voluntary = voluntary + 1 end
+        end
+    end
+    t.truthy(voluntary > 0, "alguna recarga voluntaria")
+end
+
+-- Spec 004, tarea 8: decisiones del bot en cada evento. La partida se pone en fase "event" a mano
+-- con el evento que se quiere probar (las elecciones pasan por run:choose_event de verdad).
+local function event_run(id, offer, bandolier, hp)
+    local run = Run.new("chico", 1)
+    run.bandolier = Bandolier.new(bandolier)
+    run.hp = hp or run.hp
+    run.phase = "event"
+    run.event = { id = id, offer = offer }
+    return run
+end
+
+function S.test_bot_vendedor_cambia_si_mejora()
+    local run = event_run("vendedor", { "dinamita", "fuego", "esquiva", "plata" },
+        { "plomo", "plomo", "plomo", "plomo", "fogueo", "fogueo", "rebote" })
+    local c = Bot.event_choice(run)
+    t.eq(#c.swaps, 2, "hasta 2 cambios")
+    t.eq(c.swaps[1].give, 6); t.eq(c.swaps[1].take, 1, "la mejor oferta por el último Fogueo")
+    t.eq(c.swaps[2].give, 5); t.eq(c.swaps[2].take, 2)
+    Bot.choose_event(run)
+    t.eq(run.phase, "reward")
+    t.eq(run.bandolier:count("fogueo"), 0, "salen los Fogueos")
+    t.eq(run.bandolier:list()[6], "dinamita", "en su sitio")
+    -- Nada mejora: pasa sin tocar la cartuchera.
+    local strong = { "dinamita", "dinamita", "dinamita", "dinamita", "dinamita", "dinamita" }
+    local run2 = event_run("vendedor", { "plomo", "esquiva", "whisky", "rebote" }, strong)
+    t.eq(Bot.event_choice(run2), nil, "pasa")
+    Bot.choose_event(run2)
+    t.eq(run2.phase, "reward"); t.eq(run2.bandolier:count("dinamita"), 6)
+end
+
+function S.test_bot_diligencia_asalta_con_salud_y_si_no_coge_una()
+    local list = { "plomo", "plomo", "plomo", "plomo", "fogueo", "fogueo", "rebote", "plomo", "plomo" }
+    local run = event_run("diligencia", { "dinamita", "fuego", "plata" }, list, Bot.ROB_ABOVE + 1)
+    local c = Bot.event_choice(run)
+    t.eq(c.rob, true, "asalta con salud > 6")
+    t.eq(#c.discards, 2, "9 + 3 - 10 = 2 salen")
+    Bot.choose_event(run)
+    t.eq(run.hp, Bot.ROB_ABOVE + 1 - 3, "paga 3")
+    t.eq(run.bandolier:size(), 10); t.eq(run.bandolier:count("fogueo"), 0, "salen los Fogueos")
+    local run2 = event_run("diligencia", { "rebote", "dinamita", "plata" }, list, Bot.ROB_ABOVE)
+    local c2 = Bot.event_choice(run2)
+    t.eq(c2.rob, nil, "con 6 no asalta")
+    t.eq(c2.take, 2, "coge la mejor"); t.eq(c2.discard, nil, "no está llena")
+    Bot.choose_event(run2)
+    t.eq(run2.hp, Bot.ROB_ABOVE); t.eq(run2.bandolier:count("dinamita"), 1)
+end
+
+function S.test_bot_saloon_cura_con_poca_salud_y_si_no_bonus()
+    local list = { "esquiva", "plomo", "dinamita", "plomo", "fogueo", "plomo" }
+    local run = event_run("saloon", nil, list, Bot.HEAL_BELOW - 1)
+    t.eq(Bot.event_choice(run).heal, true, "cura con salud < 6")
+    Bot.choose_event(run)
+    t.eq(run.hp, Bot.HEAL_BELOW - 1 + 3, "cura 3")
+    local run2 = event_run("saloon", nil, list, Bot.HEAL_BELOW)
+    t.eq(Bot.event_choice(run2).bonus, "dinamita", "+1 a su mejor bala")
+    Bot.choose_event(run2)
+    t.eq(run2.hp, Bot.HEAL_BELOW - 2, "paga 2")
+    t.eq(run2.bonus_next_duel.bullet_id, "dinamita")
+    -- Esquiva no admite +1: con solo Esquiva y Plomo elige Plomo.
+    local run3 = event_run("saloon", nil, { "esquiva", "plomo", "plomo", "plomo", "plomo", "plomo" }, 8)
+    t.eq(Bot.event_choice(run3).bonus, "plomo")
+end
+
+function S.test_bot_enterrador_quita_la_peor_con_mas_de_7()
+    local run = event_run("enterrador", nil, { "plomo", "fogueo", "plomo", "rebote", "fogueo", "plomo", "plomo", "plomo" })
+    t.eq(Bot.event_choice(run).remove, 5, "la peor (último Fogueo)")
+    Bot.choose_event(run)
+    t.eq(run.bandolier:size(), 7); t.eq(run.bandolier:count("fogueo"), 1)
+    local run2 = event_run("enterrador", nil, { "plomo", "fogueo", "plomo", "rebote", "fogueo", "plomo", "plomo" })
+    t.eq(Bot.event_choice(run2), nil, "con 7 no quita")
+    Bot.choose_event(run2)
+    t.eq(run2.phase, "reward"); t.eq(run2.bandolier:size(), 7)
+end
+
+-- En partidas reales el bot elige en eventos de los 4 tipos y nunca hace una elección no válida
+-- (Bot.choose_event usa assert).
+function S.test_bot_elige_en_eventos_de_partidas()
+    local seen, chosen = {}, 0
+    for seed = 1, 40 do
+        local run = Run.new("chico", seed)
+        local guard = 0
+        while run.phase ~= "over" and guard < 30 do
+            guard = guard + 1
+            Bot.load_and_spin(run)
+            Bot.play_duel(run.duel)
+            run:finish_duel()
+            if run.phase == "event" then
+                seen[run:event_info().id] = true
+                if Bot.event_choice(run) then chosen = chosen + 1 end
+                Bot.choose_event(run)
+                t.eq(run.phase, "reward")
+            end
+            if run.phase == "reward" then Bot.choose_reward(run) end
+        end
+    end
+    for _, id in ipairs({ "vendedor", "diligencia", "saloon", "enterrador" }) do t.truthy(seen[id], "evento " .. id) end
+    t.truthy(chosen > 0, "alguna elección real")
+end
+
+-- R7.1: estadísticas de rachas con pocas partidas, comprobadas contra las partidas sueltas.
+function S.test_sim_estadisticas_de_rachas()
+    local n = 9
+    local report = Sim.run(n)
+    for _, r in ipairs(report) do
+        local list, boss, over, lost = {}, 0, 0, {}
+        for seed = 1, n do
+            local s = Bot.play_run(r.id, seed).duels_won
+            list[#list + 1] = s
+            if s >= 5 then boss = boss + 1 end
+            if s > 20 then over = over + 1 end
+            lost[s + 1] = (lost[s + 1] or 0) + 1
+        end
+        table.sort(list)
+        t.eq(r.median_streak, list[5], "mediana de 9 = la 5ª " .. r.id)
+        t.eq(r.max_streak, list[n], "máxima")
+        t.eq(r.past_boss1, boss, "pasan del duelo 5")
+        t.eq(r.over20, over, "más de 20")
+        t.eq(r.deadliest_count, lost[r.deadliest_duel], "duelo con más derrotas")
+        for duel, c in pairs(lost) do
+            t.truthy(c < r.deadliest_count or (c == r.deadliest_count and duel >= r.deadliest_duel), "es el máximo")
+        end
+    end
+    -- Número par: media de las dos centrales.
+    local even = Sim.run(2)
+    for _, r in ipairs(even) do
+        local a, b = Bot.play_run(r.id, 1).duels_won, Bot.play_run(r.id, 2).duels_won
+        t.eq(r.median_streak, (a + b) / 2, "mediana de 2")
+    end
+    local text = Sim.format(report, Sim.run(n, true))
+    t.truthy(text:find("racha mediana", 1, true), "informa la mediana")
+    t.truthy(text:find("bot aleatorio", 1, true), "y la comparación")
+end
+
+-- Bot aleatorio: termina, es determinista y juega distinto que el bot.
+function S.test_bot_aleatorio()
+    local differs = false
+    for _, id in ipairs(Characters.sim_order) do
+        for seed = 1, 15 do
+            local a = Bot.play_run(id, seed, true)
+            local b = Bot.play_run(id, seed, true)
+            t.eq(a.result, "lost"); t.eq(a.duels, a.duels_won + 1)
+            t.eq(a.duels_won, b.duels_won, "determinista"); t.eq(a.damage_dealt, b.damage_dealt)
+            t.eq(a.player_turns, b.player_turns)
+            local c = Bot.play_run(id, seed)
+            if c.damage_dealt ~= a.damage_dealt or c.player_turns ~= a.player_turns then differs = true end
+        end
+    end
+    t.truthy(differs, "el aleatorio juega distinto")
+    local r1, r2 = Sim.run(10, true), Sim.run(10, true)
+    for i = 1, #r1 do t.eq(r1[i].avg_streak, r2[i].avg_streak, "sim aleatoria reproducible") end
+end
+
+-- R9.4: el mayor daño en un disparo nunca supera el daño total y viene de una bala.
+function S.test_mayor_dano_en_un_disparo()
+    for _, id in ipairs(Characters.sim_order) do
+        for seed = 1, 20 do
+            local s = Bot.play_run(id, seed)
+            t.truthy(s.max_shot <= s.damage_dealt, "no supera el total")
+            if s.max_shot > 0 then t.truthy(Bot.VALUE[s.max_shot_bullet], "bala conocida") end
+        end
+    end
 end
 
 return S

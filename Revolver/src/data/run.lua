@@ -1,10 +1,31 @@
 -- Balance de la partida. Provisional.
 return {
     -- Balas que pueden salir de recompensa (DISENO.md).
-    reward_pool = { "rebote", "doble", "fuego", "dinamita", "punta_hueca", "plata" },
+    -- El vendedor y la diligencia (Spec 004 R4) sacan sus balas de este mismo grupo.
+    reward_pool = { "rebote", "doble", "fuego", "dinamita", "punta_hueca", "plata", "esquiva", "whisky", "lazo" },
     reward_count = 3,
-    -- Salud que se recupera al ganar un duelo, sin pasar del máximo (D-014).
-    heal_between_duels = 4,
+    -- Balas que ofrece la recompensa tras ganar a un jefe (Spec 004 R2.2).
+    boss_reward_count = 4,
+    -- Salud que se recupera al ganar un duelo, sin pasar del máximo (D-014; D-052: 4 -> 6 por R7).
+    heal_between_duels = 6,
     -- Balas que caben en la cartuchera (DISENO.md, hito 2).
     bandolier_max = 10,
+    -- Condiciones del duelo (Spec 004 R3). Desde el duelo condition_from, un duelo que no es de
+    -- jefe trae condición con probabilidad condition_chance[1] de condition_chance[2]; entonces
+    -- sale una de conditions al azar. Los jefes traen siempre la suya (src/data/rivals.lua).
+    conditions = { "emboscada", "mediodia", "tormenta" },
+    condition_from = 2,
+    condition_chance = { 1, 3 },
+    -- Eventos del camino (Spec 004 R4, D-050). Tras ganar un duelo que no es de jefe, evento con
+    -- probabilidad chance[1] de chance[2] (40 %); sale uno de list al azar sin repetir el anterior.
+    events = {
+        chance = { 2, 5 },
+        list = { "vendedor", "diligencia", "saloon", "enterrador" },
+        vendedor = { offer = 4, swaps = 2 },        -- ofrece 4; cambias hasta 2
+        diligencia = { offer = 3, rob_cost = 3 },   -- trae 3; asaltarla cuesta 3 (sin bajar de 1)
+        -- Curar 3, o pagar 2 para que una bala haga +1 el duelo siguiente. no_bonus: balas sin
+        -- número al que sumar (no se pueden elegir).
+        saloon = { heal = 3, cost = 2, bonus = 1, no_bonus = { "esquiva" } },
+        enterrador = { min = 6 },                   -- la cartuchera nunca baja de 6
+    },
 }

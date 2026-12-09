@@ -2,11 +2,21 @@
 --
 -- Heurística (provisional, no es balance del juego):
 --   * Gira si queda algún giro y la recámara actual vale poco (vacía o Fogueo).
---   * Con el rasgo choose_spin elige la opción cuya bala vale más.
---   * Carga: las 6 mejores balas de la cartuchera, de más a menos valor (M.load).
+--   * Con el rasgo choose_spin elige la opción cuya bala viva vale más (también al empezar y tras recargar).
+--   * Recarga si es obligatorio o si el escudo del rival absorbería la bala actual (M.want_reload),
+--     con la misma regla que la carga (M.load). La Viuda solo recarga cuando es obligatorio.
+--   * Carga: tantas mejores balas como recámaras tenga el arma de la cartuchera, de más a menos valor (M.load).
 --   * Recompensa: coge la mejor bala ofrecida; con la cartuchera llena descarta la peor si la
 --     nueva vale más, si no pasa (M.pick_reward).
+--   * Eventos (Spec 004 R4, M.choose_event): vendedor cambia si mejora; diligencia asalta con
+--     salud > 6; saloon cura con salud < 6 (si no, +1 a su mejor bala); enterrador quita la peor
+--     con más de 7. Con Mediodía y Emboscada carga igual.
+--   * M.random: bot aleatorio para comparar (play_run(id, seed, true)).
 local Run = require("src.rules.run")
+local Weapons = require("src.data.weapons")
+local BulletData = require("src.data.bullets")
+local EventData = require("src.data.run").events
+local Rng = require("src.rules.rng")
 
 local M = {}
 
@@ -20,6 +30,9 @@ M.VALUE = {
     dinamita = 4,
     punta_hueca = 3,
     plata = 3,
+    esquiva = 2,
+    whisky = 2,
+    lazo = 2.5,
 }
 M.SPIN_BELOW = 2 -- gira si la bala actual vale menos que esto
 
@@ -32,20 +45,80 @@ local function current_value(duel)
     return M.value(duel.player.cylinder:peek(0))
 end
 
+-- El Tahúr en fase "choose": la opción cuya bala vale más (gastada vale como vacía).
+function M.choose_spin(duel)
+    local a, b = duel.spin_options[1], duel.spin_options[2]
+    local cyl = duel.player.cylinder
+    local va, vb = M.value(cyl:live(a)), M.value(cyl:live(b))
+    return duel:player_choose_spin(vb > va and 2 or 1)
+end
+
+-- Balas cuyo único efecto es el daño directo: si el escudo lo absorbe todo, el disparo no sirve.
+-- Fuego (quemadura), Rebote (bonus), Dinamita (mecha) y Fogueo (escudo propio) siempre hacen algo.
+local function direct_damage(duel, bullet)
+    local d = BulletData[bullet]
+    local p = duel.player
+    local bonus = p.next_bonus or 0
+    if bullet == "plomo" then return d.damage + bonus end
+    if bullet == "doble" then return d.damage * d.hits + bonus end
+    if bullet == "punta_hueca" then
+        return (duel.rival.shield > 0 and d.damage or d.damage_no_shield) + bonus
+    end
+    if bullet == "plata" then
+        local cyl = p.cylinder
+        local dead = cyl:empty_count() + cyl:spent_count()
+        return d.damage + math.min(d.per_empty * dead, d.max_bonus) + bonus
+    end
+    return nil
+end
+
+-- Recarga voluntaria del bot (R9.1): la bala actual está viva, solo hace daño directo y el escudo
+-- del rival lo absorbe entero, y en la cartuchera hay más de una bala útil (que no sea Fogueo).
+-- La recarga obligatoria la decide el duelo (must_reload). La Viuda no puede (can_reload).
+function M.want_reload(duel)
+    if not duel:can_reload() then return false end
+    if duel:must_reload() then return true end
+    local bullet = duel.player.cylinder:peek(0)
+    if not bullet then return false end
+    local dmg = direct_damage(duel, bullet)
+    if not dmg or dmg > duel.rival.shield then return false end
+    local useful = 0
+    for _, id in ipairs(duel.player.bandolier:list()) do
+        if id ~= "fogueo" then useful = useful + 1 end
+    end
+    return useful > 1
+end
+
+-- Recarga con la regla de carga del bot (R3.1 de la Spec 002, M.load).
+function M.reload(duel)
+    local lo = duel:player_reload_start()
+    local n = lo:size()
+    local want = M.load(duel.player.bandolier, nil, n)
+    for slot = 1, n do lo:clear(slot) end
+    for slot = 1, n do
+        if want[slot] then assert(lo:place(slot, want[slot]), "recarga del bot no válida") end
+    end
+    return assert(duel:player_reload_close(lo))
+end
+
 -- Juega una acción del jugador en el duelo. Devuelve la lista de eventos.
 function M.player_step(duel)
     local events = {}
     local function add(list)
         for _, e in ipairs(list) do events[#events + 1] = e end
     end
+    if duel:can_choose_spin() then -- giro inicial de El Tahúr
+        add(M.choose_spin(duel))
+        if duel.phase ~= "player" then return events end
+    end
+    if M.want_reload(duel) then
+        add(M.reload(duel))
+        if duel:can_choose_spin() then add(M.choose_spin(duel)) end
+        return events -- La Viuda sigue en su turno: play_duel vuelve a llamar
+    end
     if duel:can_spin() and current_value(duel) < M.SPIN_BELOW then
         add(duel:player_spin())
-        if duel:can_choose_spin() then
-            local a, b = duel.spin_options[1], duel.spin_options[2]
-            local cyl = duel.player.cylinder
-            local va, vb = M.value(cyl:get(a)), M.value(cyl:get(b))
-            add(duel:player_choose_spin(vb > va and 2 or 1))
-        end
+        if duel:can_choose_spin() then add(M.choose_spin(duel)) end
         if duel:is_over() then return events end
     end
     add(duel:player_fire())
@@ -53,15 +126,16 @@ function M.player_step(duel)
 end
 
 -- Juega el duelo actual de la partida hasta el final. Devuelve los eventos.
-function M.play_duel(duel)
+-- rng: si se pasa, juega el bot aleatorio (M.random) con ese generador.
+function M.play_duel(duel, rng)
     local all = {}
     local guard = 0
     while not duel:is_over() do
         guard = guard + 1
         if guard > 1000 then error("el duelo del bot no termina") end
         local ev
-        if duel.phase == "player" then
-            ev = M.player_step(duel)
+        if duel.phase == "player" or duel.phase == "choose" then
+            ev = rng and M.random.player_step(duel, rng) or M.player_step(duel)
         elseif duel.phase == "rival" then
             ev = duel:rival_turn()
         else
@@ -93,6 +167,199 @@ function M.pick_reward(options, bandolier)
     return nil
 end
 
+-- Pasa el evento sin elegir (lo usan las pruebas que no miran eventos). Sin evento no hace nada.
+function M.pass_event(run)
+    if run.phase == "event" then run:skip_event() end
+end
+
+-- Umbrales del bot en los eventos (heurística del bot, no balance del juego).
+M.ROB_ABOVE = 6   -- diligencia: asalta si la salud es mayor que esto
+M.HEAL_BELOW = 6  -- saloon: cura si la salud es menor que esto; si no, +1 a su mejor bala
+M.BURY_ABOVE = 7  -- enterrador: quita la peor bala si la cartuchera tiene más que esto
+
+-- Posiciones de las `n` peores balas de la lista (la última en los empates), sin repetir.
+local function worst_positions(list, n, skip)
+    local out, used = {}, {}
+    for p in pairs(skip or {}) do used[p] = true end
+    for _ = 1, n do
+        local wi, wv = nil, math.huge
+        for i, id in ipairs(list) do
+            local v = M.value(id)
+            if not used[i] and v <= wv then wi, wv = i, v end
+        end
+        if not wi then break end
+        used[wi] = true
+        out[#out + 1] = wi
+    end
+    return out
+end
+
+local decide = {}
+
+-- Vendedor: de mejor a peor oferta, la cambia por la peor bala aún no cambiada si vale más.
+function decide.vendedor(run, ev, cfg)
+    local list = run.bandolier:list()
+    local order = {}
+    for k = 1, #ev.offer do order[k] = k end
+    table.sort(order, function(a, b)
+        local va, vb = M.value(ev.offer[a]), M.value(ev.offer[b])
+        if va ~= vb then return va > vb end
+        return a < b
+    end)
+    local swaps, given = {}, {}
+    for _, k in ipairs(order) do
+        if #swaps >= cfg.swaps then break end
+        local pos = worst_positions(list, 1, given)[1]
+        if not pos or M.value(ev.offer[k]) <= M.value(list[pos]) then break end
+        given[pos] = true
+        swaps[#swaps + 1] = { give = pos, take = k }
+    end
+    if #swaps == 0 then return nil end
+    return { swaps = swaps }
+end
+
+-- Diligencia: con salud > ROB_ABOVE asalta y salen las peores que no caben; si no, coge la mejor
+-- con la misma regla que la recompensa (o pasa).
+function decide.diligencia(run, ev)
+    local b = run.bandolier
+    if run.hp > M.ROB_ABOVE then
+        local over = math.max(0, b:size() + #ev.offer - b.max)
+        return { rob = true, discards = worst_positions(b:list(), over) }
+    end
+    local id, discard = M.pick_reward(ev.offer, b)
+    if not id then return nil end
+    for k, o in ipairs(ev.offer) do
+        if o == id then return { take = k, discard = discard } end
+    end
+end
+
+-- Saloon: cura con salud < HEAL_BELOW; si no, +1 a su bala más valiosa que lo admita (si puede pagar).
+function decide.saloon(run, ev, cfg)
+    if run.hp < M.HEAL_BELOW then return { heal = true } end
+    if run.hp - cfg.cost < 1 then return nil end
+    local banned = {}
+    for _, id in ipairs(cfg.no_bonus) do banned[id] = true end
+    local best, bv = nil, -1
+    for _, id in ipairs(run.bandolier:list()) do
+        if not banned[id] and M.value(id) > bv then best, bv = id, M.value(id) end
+    end
+    if not best then return nil end
+    return { bonus = best }
+end
+
+-- Enterrador: con más de BURY_ABOVE balas quita la peor.
+function decide.enterrador(run, ev, cfg)
+    local b = run.bandolier
+    if b:size() <= M.BURY_ABOVE or b:size() <= cfg.min then return nil end
+    return { remove = worst_positions(b:list(), 1)[1] }
+end
+
+-- Decide en el evento sin tocar la partida (fase "event"). Devuelve la elección o nil para pasar.
+function M.event_choice(run)
+    local ev = run:event_info()
+    return decide[ev.id](run, ev, EventData[ev.id])
+end
+
+-- Elige en el evento (si lo hay); la partida queda en fase "reward".
+function M.choose_event(run)
+    if run.phase ~= "event" then return end
+    local choice = M.event_choice(run)
+    if choice then
+        assert(run:choose_event(choice))
+    else
+        run:skip_event()
+    end
+end
+
+-- Bot aleatorio (comparación del riesgo de la tarea 8): mismas reglas, decisiones al azar con su
+-- propio generador `rng` (no toca el de la partida ni el del duelo).
+local R = {}
+M.random = R
+
+-- Carga al azar: baraja la cartuchera y mete las primeras `capacity`.
+function R.load(bandolier, capacity, rng)
+    local list = bandolier:list()
+    for i = #list, 2, -1 do
+        local j = rng:random(i)
+        list[i], list[j] = list[j], list[i]
+    end
+    local out = {}
+    for slot = 1, capacity do out[slot] = list[slot] or false end
+    return out
+end
+
+local function place_all(lo, want)
+    for slot = 1, lo:size() do lo:clear(slot) end
+    for slot = 1, lo:size() do
+        if want[slot] then assert(lo:place(slot, want[slot]), "carga aleatoria no válida") end
+    end
+end
+
+-- Un paso del jugador al azar: Tahúr elige al azar; recarga solo si es obligatorio; gira la mitad
+-- de las veces que puede; dispara.
+function R.player_step(duel, rng)
+    local events = {}
+    local function add(list) for _, e in ipairs(list) do events[#events + 1] = e end end
+    local function choose()
+        if duel:can_choose_spin() then add(duel:player_choose_spin(rng:random(2))) end
+    end
+    choose()
+    if duel.phase ~= "player" then return events end
+    if duel:must_reload() then
+        local lo = duel:player_reload_start()
+        place_all(lo, R.load(duel.player.bandolier, lo:size(), rng))
+        add(assert(duel:player_reload_close(lo)))
+        choose()
+        return events
+    end
+    if duel:can_spin() and rng:random(2) == 1 then
+        add(duel:player_spin())
+        choose()
+        if duel:is_over() then return events end
+    end
+    add(duel:player_fire())
+    return events
+end
+
+-- Recompensa al azar: una de las ofertas o pasar (misma probabilidad); llena, sale una al azar.
+function R.choose_reward(run, rng)
+    local opts = run:reward_options()
+    local k = rng:random(#opts + 1)
+    if k > #opts then return run:skip_reward() end
+    local discard = run.bandolier:is_full() and rng:random(run.bandolier:size()) or nil
+    run:choose_reward(opts[k], discard)
+end
+
+-- Evento al azar: la mitad de las veces pasa; si no, una opción válida al azar.
+function R.choose_event(run, rng)
+    if run.phase ~= "event" then return end
+    if rng:random(2) == 1 then return run:skip_event() end
+    local ev, b = run:event_info(), run.bandolier
+    local choice
+    if ev.id == "vendedor" then
+        choice = { swaps = { { give = rng:random(b:size()), take = rng:random(#ev.offer) } } }
+    elseif ev.id == "diligencia" then
+        if rng:random(2) == 1 then
+            local over = math.max(0, b:size() + #ev.offer - b.max)
+            local pos = {}
+            for i = 1, b:size() do pos[i] = i end
+            for i = 1, over do
+                local j = i + rng:random(#pos - i + 1) - 1
+                pos[i], pos[j] = pos[j], pos[i]
+            end
+            choice = { rob = true, discards = { unpack(pos, 1, over) } }
+        else
+            choice = { take = rng:random(#ev.offer), discard = b:is_full() and rng:random(b:size()) or nil }
+        end
+    elseif ev.id == "saloon" then
+        local list = b:list()
+        choice = rng:random(2) == 1 and { heal = true } or { bonus = list[rng:random(#list)] }
+    else
+        choice = { remove = rng:random(b:size()) }
+    end
+    if not run:choose_event(choice) then run:skip_event() end -- no válida (p. ej. sin salud): pasa
+end
+
 -- Elige la recompensa para la cartuchera; la partida queda en fase "load".
 function M.choose_reward(run)
     local id, discard = M.pick_reward(run:reward_options(), run.bandolier)
@@ -104,11 +371,13 @@ function M.choose_reward(run)
 end
 
 -- Carga del bot (R3.1): las mejores balas de la cartuchera, de más a menos valor en las
--- recámaras 1 a 6 (empates en el orden de la cartuchera). Así la mejor queda en la recámara 1,
--- la que El Chico dispara dos veces. Si hay menos de 6 balas, el resto queda vacío.
--- Devuelve una lista de 6 (false = vacía). No modifica la cartuchera.
-function M.load(bandolier, character)
+-- recámaras (empates en el orden de la cartuchera). Así la mejor queda en la recámara 1,
+-- la que El Chico dispara dos veces. Si hay menos balas que recámaras, el resto queda vacío.
+-- capacity: recámaras del arma (por defecto, las del arma por defecto).
+-- Devuelve una lista de `capacity` (false = vacía). No modifica la cartuchera.
+function M.load(bandolier, character, capacity)
     local _ = character -- la regla vale igual para todos; con El Chico importa la recámara 1
+    capacity = capacity or Weapons[Weapons.default].capacity
     local list = bandolier:list()
     local idx = {}
     for i = 1, #list do idx[i] = i end
@@ -118,7 +387,7 @@ function M.load(bandolier, character)
         return a < b
     end)
     local out = {}
-    for slot = 1, 6 do
+    for slot = 1, capacity do
         local i = idx[slot]
         out[slot] = i and list[i] or false
     end
@@ -126,11 +395,13 @@ function M.load(bandolier, character)
 end
 
 -- Pone la carga del bot en la partida (fase "load") y cierra. Devuelve los eventos del duelo.
-function M.load_and_spin(run)
+-- La carga no cambia con la condición (Mediodía y Emboscada tampoco). rng: carga al azar.
+function M.load_and_spin(run, rng)
     local lo = run:loadout()
-    local want = M.load(run.bandolier, run.character)
-    for slot = 1, 6 do lo:clear(slot) end
-    for slot = 1, 6 do
+    local n = lo:size()
+    local want = rng and M.random.load(run.bandolier, n, rng) or M.load(run.bandolier, run.character, n)
+    for slot = 1, n do lo:clear(slot) end
+    for slot = 1, n do
         if want[slot] then
             assert(lo:place(slot, want[slot]), "carga del bot no válida")
         end
@@ -141,17 +412,33 @@ function M.load_and_spin(run)
 end
 
 -- Juega una partida entera. Devuelve estadísticas:
--- { result, duels_won, player_turns, damage_dealt, damage_taken }
-function M.play_run(character_id, seed)
+-- { result, duels_won, duels, player_turns, damage_dealt, damage_taken, reloads, max_shot, max_shot_bullet }
+-- result: siempre "lost" (la racha acaba en la primera derrota). duels_won: la racha. duels: duelos jugados. reloads: recargas del jugador. max_shot: mayor daño al rival en un solo
+-- disparo del jugador (todos los impactos desde su evento "fire" hasta el siguiente "fire" o "turn",
+-- sin quemaduras ni mechas), y la bala que lo hizo.
+-- random: true = bot aleatorio (M.random), con su propio generador de semilla `seed`.
+function M.play_run(character_id, seed, random)
     local run = Run.new(character_id, seed)
-    local events = M.load_and_spin(run)
-    local stats = { result = nil, duels_won = 0, player_turns = 0, damage_dealt = 0, damage_taken = 0 }
+    local rng = random and Rng.new(seed) or nil
+    local events = M.load_and_spin(run, rng)
+    local stats = { result = nil, duels_won = 0, duels = 1, player_turns = 0, damage_dealt = 0, damage_taken = 0,
+        reloads = 0, max_shot = 0, max_shot_bullet = nil }
+    local shot, shot_bullet = nil, nil
     local function count(list)
         for _, e in ipairs(list) do
             if e.type == "turn" and e.who == "player" then stats.player_turns = stats.player_turns + 1 end
+            if e.type == "reload" and e.who == "player" then stats.reloads = stats.reloads + 1 end
+            if e.type == "fire" or e.type == "turn" then
+                shot = (e.type == "fire" and e.who == "player") and 0 or nil
+                shot_bullet = e.bullet
+            end
             if e.type == "damage" then
                 if e.target == "rival" then
                     stats.damage_dealt = stats.damage_dealt + e.amount
+                    if shot and not e.cause then
+                        shot = shot + e.amount
+                        if shot > stats.max_shot then stats.max_shot, stats.max_shot_bullet = shot, shot_bullet end
+                    end
                 else
                     stats.damage_taken = stats.damage_taken + e.amount
                 end
@@ -162,18 +449,19 @@ function M.play_run(character_id, seed)
     local guard = 0
     while run.phase ~= "over" do
         guard = guard + 1
-        if guard > 20 then error("la partida del bot no termina") end
-        count(M.play_duel(run.duel))
+        if guard > 1000 then error("la partida del bot no termina") end
+        count(M.play_duel(run.duel, rng))
         -- play_duel devuelve eventos de las acciones; los de Duel.new ya se contaron.
         run:finish_duel()
+        if rng then M.random.choose_event(run, rng) else M.choose_event(run) end
         if run.phase == "reward" then
-            stats.duels_won = stats.duels_won + 1
-            M.choose_reward(run)
-            count(M.load_and_spin(run))
-        elseif run.result == "won" then
-            stats.duels_won = stats.duels_won + 1
+            if rng then M.random.choose_reward(run, rng) else M.choose_reward(run) end
+            stats.duels = stats.duels + 1
+            count(M.load_and_spin(run, rng))
         end
     end
+    -- La racha no tiene fin fijo (Spec 004 R1.1): la partida siempre acaba en derrota.
+    stats.duels_won = run.streak
     stats.result = run.result
     return stats
 end

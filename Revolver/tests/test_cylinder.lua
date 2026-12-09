@@ -83,6 +83,26 @@ function S.test_spin_distribution_is_roughly_uniform()
     for i = 1, 6 do t.near(counts[i], n / 6, 150, "recámara " .. i) end
 end
 
+function S.test_gastada_dispara_como_vacia_y_conserva_la_bala()
+    local c = sample() -- plomo, plomo, rebote, fogueo, plomo, vacía
+    t.eq(c:live_count(), 5)
+    t.truthy(c:spend(1), "gasta la 1")
+    t.truthy(not c:spend(1), "ya estaba gastada")
+    t.truthy(not c:spend(6), "una vacía no se gasta")
+    t.truthy(c:is_spent(1)); t.truthy(not c:is_spent(2))
+    t.eq(c:get(1), "plomo", "la bala sigue en la recámara")
+    t.eq(c:live(1), nil); t.eq(c:current(), nil)
+    t.eq(c:spent_count(), 1); t.eq(c:empty_count(), 1); t.eq(c:live_count(), 4)
+    local bullet, idx, was_spent = c:fire_advance()
+    t.eq(bullet, nil); t.eq(idx, 1); t.truthy(was_spent)
+    t.eq(c.pointer, 2, "el puntero avanza")
+    local b2, _, w2 = c:fire_advance()
+    t.eq(b2, "plomo"); t.truthy(not w2)
+    t.truthy(not c:is_spent(2), "fire_advance no gasta: lo decide el duelo")
+    c:set(1, "doble")
+    t.truthy(not c:is_spent(1), "poner una bala limpia la recámara")
+end
+
 function S.test_rng_state_roundtrip()
     local rng = Rng.new(5)
     rng:random(6)

@@ -1,0 +1,152 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1. Diseño al día": [
+      {
+        "executionId": "008e5468-2170-4c14-8b2f-af70ef3a6cfc",
+        "chatSessionId": "sess_e8e03bec-118d-4913-9e3e-5d3837424013",
+        "timestamp": 1796803321435
+      }
+    ],
+    "2. Racha": [
+      {
+        "executionId": "3423da2e-1ceb-4135-b29e-0a30a157d0a2",
+        "chatSessionId": "sess_5aab83e9-5ee4-4668-9a58-d7490d81d8b8",
+        "timestamp": 1796812433834
+      },
+      {
+        "executionId": "3423da2e-1ceb-4135-b29e-0a30a157d0a2",
+        "chatSessionId": "sess_5aab83e9-5ee4-4668-9a58-d7490d81d8b8",
+        "timestamp": 1796812980444
+      }
+    ],
+    "3. Rivales por tramos y jefes": [
+      {
+        "executionId": "85ac479e-ec34-49e2-9ed5-505db70a17ad",
+        "chatSessionId": "sess_f00b21bd-8a7d-4409-88b9-f5305bb11c15",
+        "timestamp": 1796813052011
+      },
+      {
+        "executionId": "85ac479e-ec34-49e2-9ed5-505db70a17ad",
+        "chatSessionId": "sess_f00b21bd-8a7d-4409-88b9-f5305bb11c15",
+        "timestamp": 1796814802255
+      }
+    ],
+    "4. Balas Esquiva, Whisky y Lazo": [
+      {
+        "executionId": "fcb4ac47-8479-4192-8e6b-72e81b60bd7d",
+        "chatSessionId": "sess_2bda7d91-cd0f-40e6-b6e1-cd567dd01758",
+        "timestamp": 1796814817963
+      },
+      {
+        "executionId": "fcb4ac47-8479-4192-8e6b-72e81b60bd7d",
+        "chatSessionId": "sess_2bda7d91-cd0f-40e6-b6e1-cd567dd01758",
+        "timestamp": 1796815352088
+      }
+    ],
+    "5. Condiciones del duelo": [
+      {
+        "executionId": "d216e013-d93b-4360-9ae0-9dec31080b2e",
+        "chatSessionId": "sess_e7d47338-4d8c-4c9d-b4e1-43319c03a172",
+        "timestamp": 1796815386428
+      },
+      {
+        "executionId": "d216e013-d93b-4360-9ae0-9dec31080b2e",
+        "chatSessionId": "sess_e7d47338-4d8c-4c9d-b4e1-43319c03a172",
+        "timestamp": 1796815646710
+      },
+      {
+        "executionId": "e1e68bc0-f0a2-4237-9fe1-c3c3e23d28ad",
+        "chatSessionId": "sess_6c2a5bb1-27c5-4713-9b0e-34841453b230",
+        "timestamp": 1796816626040
+      },
+      {
+        "executionId": "e1e68bc0-f0a2-4237-9fe1-c3c3e23d28ad",
+        "chatSessionId": "sess_6c2a5bb1-27c5-4713-9b0e-34841453b230",
+        "timestamp": 1796816671696
+      }
+    ],
+    "6. Eventos del camino (reglas)": [
+      {
+        "executionId": "617ac3ac-9c7d-4f17-a0f9-bd02be6b69dc",
+        "chatSessionId": "sess_7f5d9e78-0672-4fbe-bde6-a74eeb463e83",
+        "timestamp": 1796816568225
+      },
+      {
+        "executionId": "5bf5a7e1-4c2c-41a1-a6a1-d3cff81f0a89",
+        "chatSessionId": "sess_cf06b614-b4d8-49d3-8b4b-2ae1e3e4447d",
+        "timestamp": 1796816811347
+      },
+      {
+        "executionId": "5bf5a7e1-4c2c-41a1-a6a1-d3cff81f0a89",
+        "chatSessionId": "sess_cf06b614-b4d8-49d3-8b4b-2ae1e3e4447d",
+        "timestamp": 1796824064086
+      }
+    ],
+    "7. Mejor racha guardada": [
+      {
+        "executionId": "2ec39508-8db1-476d-b353-7eeaa9551460",
+        "chatSessionId": "sess_dea57ee1-1695-4faa-9828-bff688187e25",
+        "timestamp": 1796824088264
+      },
+      {
+        "executionId": "2ec39508-8db1-476d-b353-7eeaa9551460",
+        "chatSessionId": "sess_dea57ee1-1695-4faa-9828-bff688187e25",
+        "timestamp": 1796824196809
+      }
+    ],
+    "8. Bot y simulación de rachas": [
+      {
+        "executionId": "c56f2a56-3e6f-45b2-b304-023d4d863a3a",
+        "chatSessionId": "sess_8702a098-5e9e-4dfd-9154-47ddc71ee0f9",
+        "timestamp": 1796824219084
+      },
+      {
+        "executionId": "c56f2a56-3e6f-45b2-b304-023d4d863a3a",
+        "chatSessionId": "sess_8702a098-5e9e-4dfd-9154-47ddc71ee0f9",
+        "timestamp": 1796824559202
+      }
+    ],
+    "9. Pantalla de eventos": [
+      {
+        "executionId": "1fb964a4-c782-46ab-aa04-4d32feeec727",
+        "chatSessionId": "sess_4297c183-8811-4820-83c4-90060e18197e",
+        "timestamp": 1796825133647
+      },
+      {
+        "executionId": "1fb964a4-c782-46ab-aa04-4d32feeec727",
+        "chatSessionId": "sess_4297c183-8811-4820-83c4-90060e18197e",
+        "timestamp": 1796825727787
+      },
+      {
+        "executionId": "746b807a-0cc0-4520-b313-b3ae040b56a9",
+        "chatSessionId": "sess_debe49a6-ce68-4a7c-b37a-9b48ed0ac6db",
+        "timestamp": 1796827445472
+      }
+    ],
+    "10. Racha, jefe y condición en pantalla": [
+      {
+        "executionId": "efabf879-241c-49ba-839f-002a6ae0ebc7",
+        "chatSessionId": "sess_88169330-65a2-4cd0-bf30-e0c6493a3cb4",
+        "timestamp": 1796825747059
+      },
+      {
+        "executionId": "efabf879-241c-49ba-839f-002a6ae0ebc7",
+        "chatSessionId": "sess_88169330-65a2-4cd0-bf30-e0c6493a3cb4",
+        "timestamp": 1796826630917
+      }
+    ],
+    "11. Final de racha y selección": [
+      {
+        "executionId": "41d10c7c-5a6d-4753-a26b-16127665d1e4",
+        "chatSessionId": "sess_f17dcade-3786-423d-8ffc-7269f4e25265",
+        "timestamp": 1796826732569
+      },
+      {
+        "executionId": "41d10c7c-5a6d-4753-a26b-16127665d1e4",
+        "chatSessionId": "sess_f17dcade-3786-423d-8ffc-7269f4e25265",
+        "timestamp": 1796827166891
+      }
+    ]
+  }
+}

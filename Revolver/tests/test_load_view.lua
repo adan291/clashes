@@ -30,6 +30,16 @@ end
 
 local function center(r) return r.x + math.floor(r.w / 2), r.y + math.floor(r.h / 2) end
 
+-- La carga inicial llena el tambor (Spec 003 R5): vacía la recámara 6 con un clic y olvida su sonido.
+local function free6(v)
+    local x, y = LoadView.chamber_center(6)
+    v:pointer_down(x, y)
+    v:pointer_up(x, y)
+    assert(v.load:bullets()[6] == false, "recámara 6 vacía")
+    v.sounds = {}
+    return v
+end
+
 local function drag(v, p, slot)
     local x, y = center(LoadView.loop_rect(p))
     local tx, ty = LoadView.chamber_center(slot)
@@ -68,8 +78,8 @@ end
 
 function S.test_empieza_con_la_carga_previa_y_una_bala_fuera()
     local v = open("chico")
-    t.eq(table.concat(v.load:bullets(), ",", 1, 5), table.concat(Characters.chico.bullets, ",", 1, 5))
-    t.eq(#v:out_positions(), 2, "7 balas, 5 cargadas")
+    t.eq(table.concat(v.load:bullets(), ","), table.concat(Characters.chico.bullets, ","))
+    t.eq(#v:out_positions(), 1, "7 balas, 6 cargadas")
     t.truthy(consistent(v))
 end
 
@@ -88,7 +98,7 @@ function S.test_geometria_recamaras_y_cartuchera_dentro_del_lienzo_y_sin_solapar
 end
 
 function S.test_arrastrar_a_recamara_vacia_la_carga()
-    local v = open("chico")
+    local v = free6(open("chico"))
     local p = v:out_positions()[1]
     local id = v.list[p]
     drag(v, p, 6)
@@ -113,7 +123,7 @@ function S.test_arrastrar_a_recamara_cargada_sustituye_y_la_anterior_vuelve()
 end
 
 function S.test_soltar_fuera_no_cambia_nada()
-    local v = open("chico")
+    local v = free6(open("chico"))
     local before = table.concat({ unpack(v.load:bullets()) }, ",", 1, 5)
     local x, y = center(LoadView.loop_rect(v:out_positions()[1]))
     v:pointer_down(x, y)
@@ -125,7 +135,7 @@ function S.test_soltar_fuera_no_cambia_nada()
 end
 
 function S.test_clic_en_bala_va_a_la_primera_libre_y_con_tambor_lleno_avisa()
-    local v = open("chico")
+    local v = free6(open("chico"))
     local outs = v:out_positions()
     local x, y = center(LoadView.loop_rect(outs[1]))
     v:pointer_down(x, y)
@@ -145,7 +155,7 @@ function S.test_clic_en_recamara_cargada_la_devuelve()
     v:pointer_down(x, y)
     v:pointer_up(x, y)
     t.eq(v.load:bullets()[2], false)
-    t.eq(#v:out_positions(), 3)
+    t.eq(#v:out_positions(), 2)
     t.truthy(consistent(v))
     -- clic en un cartucho que está en el tambor: no hace nada
     local inside = nil
@@ -153,7 +163,7 @@ function S.test_clic_en_recamara_cargada_la_devuelve()
     local cx, cy = center(LoadView.loop_rect(inside))
     v:pointer_down(cx, cy)
     v:pointer_up(cx, cy)
-    t.eq(#v:out_positions(), 3)
+    t.eq(#v:out_positions(), 2, "no cambia")
 end
 
 function S.test_con_coordenadas_de_ventana_a_escala_2()
@@ -249,6 +259,185 @@ function S.test_propiedad_entrada_al_azar_mantiene_la_carga_coherente()
             if not ok then t.truthy(false, "semilla " .. seed .. ": " .. why) end
         end
     end
+end
+
+-- Recarga (Spec 003 R10.5, R10.6) ---------------------------------------------------------------
+
+-- Duelo en el turno del jugador; prep(run) prepara el estado; pulsa R y abre la pantalla que la
+-- vista del duelo apila. Devuelve la vista del duelo, la de recarga, la partida y la pantalla.
+local function open_reload(char, seed, prep)
+    local run = Run.new(char, seed)
+    local dv = setmetatable({}, { __index = DuelView })
+    dv:enter(run, run:close_and_spin(), seed)
+    dv:skip()
+    if run.duel:can_choose_spin() then dv:choose(1); dv:skip() end -- giro inicial de El Tahúr
+    if prep then prep(run) end
+    local original, pushed = Screens.push, nil
+    Screens.push = function(screen, ...) pushed = { screen = screen, args = { ... } } end
+    local ok, err = pcall(dv.keypressed, dv, "r")
+    Screens.push = original
+    if not ok then error(err, 0) end
+    assert(pushed, "R abre una pantalla")
+    local lv = setmetatable({}, { __index = pushed.screen })
+    lv:enter(unpack(pushed.args))
+    return dv, lv, run, pushed.screen
+end
+
+-- Pulsa una tecla en la recarga; devuelve si la pantalla se quitó de la pila.
+local function press(lv, key)
+    local original, popped = Screens.pop, false
+    Screens.pop = function() popped = true end
+    local ok, err = pcall(lv.keypressed, lv, key)
+    Screens.pop = original
+    if not ok then error(err, 0) end
+    return popped
+end
+
+local function spend_all(run)
+    local cyl = run.duel.player.cylinder
+    for i = 1, cyl:size() do cyl:spend(i) end
+end
+
+function S.test_recarga_abre_la_carga_con_la_ultima_cerrada()
+    local before
+    local _, lv, run, screen = open_reload("chico", 3, function(r)
+        spend_all(r)
+        before = { unpack(r.duel.player.last_load) }
+    end)
+    t.eq(screen, LoadView, "la R abre la pantalla de carga")
+    t.truthy(lv.reload, "modo recarga")
+    t.eq(run.duel.phase, "reload")
+    t.eq(table.concat(lv.load:bullets(), ","), table.concat(before, ","), "propuesta = última carga cerrada")
+    t.eq(#lv.list, run.bandolier:size(), "toda la cartuchera disponible, también las gastadas")
+    t.eq(#lv:out_positions(), run.bandolier:size() - 6, "fuera del tambor solo la reserva")
+end
+
+function S.test_espacio_cierra_y_gira_sin_cambiar_nada()
+    local dv, lv, run = open_reload("chico", 3)
+    local load = table.concat(run.duel.player.last_load, ",")
+    local log = #dv.log
+    t.truthy(press(lv, "space"), "Espacio cierra la recarga")
+    t.eq(table.concat(run.duel.player.last_load, ","), load, "misma carga")
+    t.truthy(dv:busy(), "la vista del duelo anima la recarga y el giro")
+    t.eq(dv.anim.queue[1].ev.type, "reload", "primero la recarga")
+    t.eq(dv.anim.queue[2].ev.type, "spin", "después el giro")
+    t.truthy(dv.anim.queue[2].ev.reload, "giro tras recargar")
+    dv:skip()
+    t.truthy(#dv.log > log, "el registro sigue y añade la recarga")
+    t.truthy(run.duel.phase == "player" or run.duel.phase == "over", "jugó el rival")
+end
+
+function S.test_recarga_sin_balas_rechazada()
+    local _, lv, run = open_reload("chico", 3)
+    for slot = 1, 6 do lv:take(slot) end
+    t.eq(press(lv, "space"), false, "no se cierra")
+    t.eq(run.duel.phase, "reload", "sin cambios")
+    t.truthy(lv.msg and lv.msg:find("al menos una bala", 1, true), tostring(lv.msg))
+end
+
+function S.test_cada_bala_entra_con_sonido_de_carga()
+    local _, lv = open_reload("chico", 3)
+    lv:take(2)
+    lv.sounds = {}
+    t.truthy(lv:quick_put(lv:out_positions()[1]), "la bala entra")
+    t.eq(table.concat(lv.sounds, ","), "load")
+end
+
+function S.test_viuda_obligatoria_sigue_su_turno()
+    local dv, lv, run = open_reload("viuda", 3, spend_all)
+    t.truthy(lv:reload_note():find("sigue tu turno", 1, true), lv:reload_note())
+    t.truthy(press(lv, "space"))
+    t.eq(run.duel.phase, "player", "La Viuda sigue su turno")
+    dv:skip()
+    t.truthy(run.duel:can_fire(), "puede disparar")
+end
+
+function S.test_tahur_elige_el_giro_tras_recargar()
+    local dv, lv, run = open_reload("tahur", 3)
+    t.truthy(press(lv, "space"))
+    t.eq(run.duel.phase, "choose")
+    dv:skip()
+    t.eq(#dv:buttons(), 2, "dos opciones de giro")
+end
+
+function S.test_panel_del_rival()
+    local _, lv = open_reload("chico", 3, function(r)
+        r.duel.rival.shield = 2
+        r.duel.rival.fuses = { { damage = 3, turns = 1 } }
+    end)
+    t.truthy(lv:reload_note():find("pierdes el turno", 1, true), lv:reload_note())
+    local lines = lv:rival_lines()
+    t.truthy(lines[1]:find("Escudo 2", 1, true), lines[1])
+    t.truthy(lines[1]:find("su Dinamita: 3 a ti en 1 turno", 1, true), lines[1])
+    t.truthy(lines[2]:find("^Intención: "), lines[2])
+    local R = LoadView.L.rival
+    t.truthy(R.x >= 0 and R.y >= 0 and R.x + R.w <= Canvas.W and R.y + R.h <= LoadView.L.button.y,
+        "panel dentro del lienzo y sobre el botón")
+end
+
+-- Spec 005 (bonos visibles): el panel y las marcas del tambor salen de Preview.plan.
+
+local function hover(v, slot)
+    local x, y = LoadView.chamber_center(slot)
+    v:pointer_move(x, y)
+    return v:info_texts()
+end
+
+local function has(s, sub) return s ~= nil and s:find(sub, 1, true) ~= nil end
+
+-- Carga inicial de El Chico: Plomo, Fogueo, Plomo, Rebote, Plomo, Plomo.
+function S.test_bonos_recamara_tras_rebote_da_mas_2_y_nombra_el_rebote()
+    local v = open("chico")
+    local info = hover(v, 5)
+    t.eq(info.id, "plomo")
+    t.truthy(has(info.desc, "+2") and has(info.desc, "recámara 4"), info.desc)
+    local tags = v:drum_tags()
+    t.eq(tags[5], "+2")
+    -- la x2 de la recámara 1 ya se dibuja aparte: no se repite
+    t.eq(tags[1], nil)
+    for _, i in ipairs({ 2, 3, 4, 6 }) do t.eq(tags[i], nil, "recámara " .. i) end
+end
+
+function S.test_bonos_rebote_nombra_su_receptora()
+    local v = open("chico")
+    local info = hover(v, 4)
+    t.eq(info.id, "rebote")
+    t.truthy(has(info.desc, "da +2 a Plomo (recámara 5)"), info.desc)
+    -- con el teclado (sin ratón), la recámara seleccionada da el mismo texto
+    local k = open("chico")
+    k:keypressed("right"); k:keypressed("right"); k:keypressed("right")
+    t.eq(k.sel, 4)
+    t.eq(k:info_texts().desc, info.desc)
+    -- la bala de la cartuchera que ya está cargada también
+    local p
+    for q, id in ipairs(k.list) do if id == "rebote" then p = q end end
+    local r = open("chico")
+    local x, y = center(LoadView.loop_rect(p))
+    r:pointer_move(x, y)
+    t.eq(r:info_texts().desc, info.desc)
+end
+
+function S.test_bonos_cambiar_el_orden_mueve_la_marca()
+    local v = open("chico")
+    v:take(4)
+    t.eq(v:drum_tags()[5], nil, "sin Rebote no hay marca")
+    local p
+    for _, q in ipairs(v:out_positions()) do if v.list[q] == "rebote" then p = q end end
+    t.truthy(p, "el Rebote está fuera")
+    t.truthy(v:put(2, p), "Rebote en la 2 (sustituye al Fogueo)")
+    local tags = v:drum_tags()
+    t.eq(tags[3], "+2")
+    t.eq(tags[5], nil)
+    t.truthy(has(hover(v, 2).desc, "Plomo (recámara 3)"), hover(v, 2).desc)
+end
+
+function S.test_bonos_recarga_avisa_del_rebote_pendiente()
+    local _, lv = open_reload("chico", 3, function(r) r.duel.player.next_bonus = 2 end)
+    local info = lv:info_texts()
+    t.truthy(has(info.note, "+2"), tostring(info.note))
+    local _, quiet = open_reload("chico", 3)
+    t.eq(quiet:info_texts().note, nil)
+    t.eq(quiet:rebote_note(), nil)
 end
 
 return S
