@@ -4,8 +4,11 @@
 -- 1 bala de reserva (R5, DISENO.md). trait: gancho explícito en src/rules/duel.lua.
 -- trait_text es para la presentación.
 return {
-    order = { "chico", "tahur", "viuda", "predicador" }, -- selección (Spec 003, tarea 11)
-    sim_order = { "chico", "tahur", "viuda", "predicador" }, -- simulación (R9.2)
+    -- Selección: dos chicos y dos chicas (D-074). El Predicador queda bloqueado (locked) hasta que
+    -- se decida cómo se desbloquea; sigue en la simulación.
+    order = { "chico", "tahur", "viuda", "juana" },
+    locked = { "predicador" },
+    sim_order = { "chico", "tahur", "viuda", "juana", "predicador" }, -- simulación (R9.2)
     chico = {
         id = "chico",
         name = "El Chico",
@@ -43,5 +46,17 @@ return {
         trait = "chain_bonus",
         chain_bonus = 1, -- +N al repetir la bala del disparo anterior (provisional)
         trait_text = "Repetir la bala del disparo anterior le suma +1",
+    },
+    -- Juana Desastre (D-074): Plomo y Fogueo hacen las dos cosas. Números provisionales.
+    juana = {
+        id = "juana",
+        name = "Juana Desastre",
+        hp = 9,
+        bandolier = { "plomo", "plomo", "plomo", "fogueo", "fogueo", "fogueo", "rebote" },
+        bullets = { "plomo", "fogueo", "plomo", "rebote", "fogueo", "plomo" },
+        trait = "cross_rounds",
+        cross_shield = 1, -- su Plomo también le da este escudo
+        cross_damage = 1, -- su Fogueo también hace este daño al rival
+        trait_text = "Su Plomo también da 1 de escudo y su Fogueo también hace 1 de daño",
     },
 }

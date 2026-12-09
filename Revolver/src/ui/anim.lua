@@ -14,9 +14,21 @@
 -- recámara que pasa bajo el puntero y "stop" cuando para en la recámara de las reglas.
 local Text = require("src.ui.text")
 local SpinData = require("src.data.spin")
+local Figures = require("src.data.figures")
 
 local M = {}
 M.__index = M
+
+-- Pose del pistolero de cada lado (Spec 006, R1.3 y R1.4): sale solo de los eventos. fire al
+-- disparar una bala, hit al recibir daño, reload al recargar; win y dead al terminar el duelo.
+-- Las poses sin bucle vuelven a idle al acabar, salvo dead y win, que se quedan.
+M.POSE_STAYS = { dead = true, win = true }
+
+local function pose_duration(name)
+    local d = 0
+    for _, fr in ipairs(Figures.poses[name].frames) do d = d + fr.dur end
+    return d
+end
 
 -- Duración de cada paso de la cola, en segundos. Presentación, no balance.
 -- Los giros salen de src/data/spin.lua (duración y vueltas).
@@ -108,7 +120,9 @@ function M:reset(duel)
     self.rot, self.tween, self.spinning, self.flash, self.muzzle = {}, {}, {}, {}, {}
     self.bar, self.ghost, self.ghost_hold, self.fuse_cursor = {}, {}, {}, {}
     self.kick, self.ticks = {}, {}
+    self.pose = {}
     for _, side in ipairs({ "player", "rival" }) do
+        self.pose[side] = { name = "idle", t = 0 }
         self.shown[side].pointer = 1
         self.rot[side] = 1
         self.kick[side], self.ticks[side] = 0, 0
@@ -252,6 +266,13 @@ local function other(side)
     return side == "player" and "rival" or "player"
 end
 
+-- Pone la pose de un lado desde el principio. Un pistolero muerto no cambia de pose.
+function M:set_pose(side, name)
+    local p = self.pose[side]
+    if p.name == "dead" and name ~= "dead" then return end
+    p.name, p.t = name, 0
+end
+
 function M:apply(ev)
     local t = ev.type
     local sh = self.shown
@@ -274,6 +295,7 @@ function M:apply(ev)
             f.spent[i] = false
         end
         self:float(ev.who, "status", "recarga")
+        self:set_pose(ev.who, "reload")
     elseif t == "fire" then
         sh[ev.who].pointer = wrap(self, ev.slot + 1)
         self:float(ev.who, "name", Text.bullet_name(ev.bullet), ev.bullet)
@@ -281,6 +303,7 @@ function M:apply(ev)
         if ev.bullet and not ev.lassoed then -- vacía o enlazada: sin fogonazo ni sacudida, solo el clic
             self.muzzle[ev.who] = 1
             self:add_trauma(0.12)
+            self:set_pose(ev.who, "fire")
         end
         self:rotate(ev.who, wrap(self, ev.slot + 1), M.ADVANCE.dur, 0, M.ADVANCE.delay)
     elseif t == "trait" then
@@ -289,6 +312,9 @@ function M:apply(ev)
             label = "Cadena +" .. tostring(ev.amount)
         elseif ev.trait == "free_forced_reload" then
             label = "Sigue tu turno"
+        elseif ev.trait == "cross_rounds" then
+            label = ev.bullet == "plomo" and ("Desastre: +" .. tostring(ev.amount) .. " escudo")
+                or ("Desastre: +" .. tostring(ev.amount) .. " daño")
         end
         self:float(ev.who, "trait", label)
     elseif t == "damage" then
@@ -304,6 +330,7 @@ function M:apply(ev)
             self:float(ev.target, "damage", "-" .. ev.amount)
         end
         if ev.amount > 0 then
+            self:set_pose(ev.target, "hit")
             self.flash[ev.target] = 1
             self.ghost_hold[ev.target] = 0.35
             local base = ev.target == "player" and 0.30 or 0.20
@@ -348,6 +375,8 @@ function M:apply(ev)
         self.fuse_cursor[ev.source] = i + 1
     elseif t == "win" then
         self.winner = ev.who
+        self:set_pose(ev.who, "win")
+        self:set_pose(other(ev.who), "dead")
     end
 end
 
@@ -395,6 +424,11 @@ function M:update(dt)
     end
 
     for _, side in ipairs({ "player", "rival" }) do
+        local p = self.pose[side]
+        p.t = p.t + dt
+        if not M.POSE_STAYS[p.name] and not Figures.poses[p.name].loop and p.t >= pose_duration(p.name) then
+            p.name, p.t = "idle", 0
+        end
         self.kick[side] = math.max(0, self.kick[side] - dt * SpinData.kick_decay)
         self.flash[side] = math.max(0, self.flash[side] - dt * 4)
         self.muzzle[side] = math.max(0, self.muzzle[side] - dt * 5)
@@ -445,6 +479,9 @@ function M:finish()
         self.bar[side] = self.shown[side].hp
         self.ghost[side] = self.shown[side].hp
         self.flash[side], self.muzzle[side], self.kick[side] = 0, 0, 0
+        -- Poses: las pasajeras vuelven a idle; dead y win quedan en su último fotograma.
+        local p = self.pose[side]
+        if M.POSE_STAYS[p.name] then p.t = pose_duration(p.name) else p.name, p.t = "idle", 0 end
     end
     self.floaters = {}
     self.trauma = 0
@@ -456,6 +493,12 @@ function M:sync(duel)
         local s = snapshot(duel[side])
         self.shown[side] = s
         if not self.tween[side] then self.rot[side] = s.pointer end
+    end
+    -- Duelo terminado sin haber visto su evento win (no debería pasar): poses finales.
+    if duel.winner and self.pose.player.name ~= "dead" and self.pose.rival.name ~= "dead" then
+        local w = duel.winner
+        self.pose[w] = { name = "win", t = pose_duration("win") }
+        self.pose[other(w)] = { name = "dead", t = pose_duration("dead") }
     end
 end
 

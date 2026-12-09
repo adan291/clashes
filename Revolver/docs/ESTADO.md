@@ -4,7 +4,7 @@
 
 ## Fase
 
-Hito 1, Spec `001-primer-duelo` aprobada. Tareas 1 a 11 hechas y revisadas, con una corrección de equilibrio y pantalla (ver "Revisión y corrección"). El usuario jugó (ver "Primera prueba"). Spec `002-carga-y-sensacion`: tareas 1 (reglas de cartuchera y carga), 2 (partida con fase de carga), 3 (bot de carga y equilibrio), 4 (lienzo, paleta, fuentes y sprites), 5 (pantalla de carga) y 6 (duelo con el estilo nuevo) y 7 (selección, recompensa y final con el estilo), 8 (giro de ruleta) y 9 (sonidos CC0) hechas. Tareas 10 a 13 hechas (12 y 13 en el commit `1d8b508`). **Spec 002 cerrada** (ver "Cierre de la Spec 002"). Spec `003-recarga-y-personajes` aprobada: tareas 1 (diseño al día) y 2 (arma como datos) hechas, sin commit. Tareas 3 (gasto de balas), 4 (recarga del jugador), 5 (recarga del rival) y 6 (cargas llenas y rasgos existentes) hechas, sin commit; `check.ps1` en verde (ver "Spec 003, tarea 6"). Tarea 7 (La Viuda y El Predicador) hecha, sin commit (ver "Spec 003, tarea 7"). Tarea 8 (bot y equilibrio) hecha, sin commit (ver "Spec 003, tarea 8"). Tarea 9 (duelo: gastadas, contador y botones) hecha, sin commit (ver "Spec 003, tarea 9"). Tarea 10 (pantalla de recarga) hecha, sin commit (ver "Spec 003, tarea 10"). Tarea 11 (selección con 4 personajes) hecha, sin commit (ver "Spec 003, tarea 11"). Siguiente: tarea 12 (prueba del usuario). Spec `004-racha-y-eventos`: tarea 1 (diseño al día) hecha, sin commit (ver "Spec 004, tarea 1"). Tarea 2 (racha) hecha, sin commit (ver "Spec 004, tarea 2"). Tarea 3 (rivales por tramos y jefes) hecha, sin commit (ver "Spec 004, tarea 3"). Tarea 4 (Esquiva, Whisky y Lazo) hecha, sin commit (ver "Spec 004, tarea 4"). Tarea 5 (condiciones del duelo, reglas) hecha, sin commit (ver "Spec 004, tarea 5"). Tarea 6 (eventos del camino, reglas) hecha, sin commit (ver "Spec 004, tarea 6"). Tarea 7 (mejor racha guardada, módulo y pruebas) hecha, sin commit (ver "Spec 004, tarea 7"). Tarea 8 (bot y simulación de rachas) hecha, sin commit. Tarea 9 (pantalla de eventos) hecha, sin commit (ver "Spec 004, tarea 9"). Tarea 10 (racha, jefe y condición en pantalla) hecha, sin commit. Tarea 11 (final de racha y selección) hecha, sin commit (ver "Spec 004, tarea 11"). Siguiente: tarea 12 (prueba del usuario). Spec `005-bonos-visibles`: tareas 1 a 3.9 hechas, sin commit; tarea 4 (checkpoint) en verde (ver "Spec 005, tarea 4"). Siguiente: tarea 5 (prueba del usuario). Spec `006-pistoleros-armas-musica` aprobada (D-057 a D-060): tarea 1 (diseño al día) hecha, sin commit (ver "Spec 006, tarea 1"). Tarea 2 (primer pistolero): estilo propio aprobado con ajuste; El Chico rehecho, sin commit, esperando que el usuario vea la captura (ver "Spec 006, tarea 2, ajuste").
+Hito 1, Spec `001-primer-duelo` aprobada. Tareas 1 a 11 hechas y revisadas, con una corrección de equilibrio y pantalla (ver "Revisión y corrección"). El usuario jugó (ver "Primera prueba"). Spec `002-carga-y-sensacion`: tareas 1 (reglas de cartuchera y carga), 2 (partida con fase de carga), 3 (bot de carga y equilibrio), 4 (lienzo, paleta, fuentes y sprites), 5 (pantalla de carga) y 6 (duelo con el estilo nuevo) y 7 (selección, recompensa y final con el estilo), 8 (giro de ruleta) y 9 (sonidos CC0) hechas. Tareas 10 a 13 hechas (12 y 13 en el commit `1d8b508`). **Spec 002 cerrada** (ver "Cierre de la Spec 002"). Spec `003-recarga-y-personajes` aprobada: tareas 1 (diseño al día) y 2 (arma como datos) hechas, sin commit. Tareas 3 (gasto de balas), 4 (recarga del jugador), 5 (recarga del rival) y 6 (cargas llenas y rasgos existentes) hechas, sin commit; `check.ps1` en verde (ver "Spec 003, tarea 6"). Tarea 7 (La Viuda y El Predicador) hecha, sin commit (ver "Spec 003, tarea 7"). Tarea 8 (bot y equilibrio) hecha, sin commit (ver "Spec 003, tarea 8"). Tarea 9 (duelo: gastadas, contador y botones) hecha, sin commit (ver "Spec 003, tarea 9"). Tarea 10 (pantalla de recarga) hecha, sin commit (ver "Spec 003, tarea 10"). Tarea 11 (selección con 4 personajes) hecha, sin commit (ver "Spec 003, tarea 11"). Siguiente: tarea 12 (prueba del usuario). Spec `004-racha-y-eventos`: tarea 1 (diseño al día) hecha, sin commit (ver "Spec 004, tarea 1"). Tarea 2 (racha) hecha, sin commit (ver "Spec 004, tarea 2"). Tarea 3 (rivales por tramos y jefes) hecha, sin commit (ver "Spec 004, tarea 3"). Tarea 4 (Esquiva, Whisky y Lazo) hecha, sin commit (ver "Spec 004, tarea 4"). Tarea 5 (condiciones del duelo, reglas) hecha, sin commit (ver "Spec 004, tarea 5"). Tarea 6 (eventos del camino, reglas) hecha, sin commit (ver "Spec 004, tarea 6"). Tarea 7 (mejor racha guardada, módulo y pruebas) hecha, sin commit (ver "Spec 004, tarea 7"). Tarea 8 (bot y simulación de rachas) hecha, sin commit. Tarea 9 (pantalla de eventos) hecha, sin commit (ver "Spec 004, tarea 9"). Tarea 10 (racha, jefe y condición en pantalla) hecha, sin commit. Tarea 11 (final de racha y selección) hecha, sin commit (ver "Spec 004, tarea 11"). Siguiente: tarea 12 (prueba del usuario). Spec `005-bonos-visibles`: tareas 1 a 3.9 hechas, sin commit; tarea 4 (checkpoint) en verde (ver "Spec 005, tarea 4"). Siguiente: tarea 5 (prueba del usuario). Spec `006-pistoleros-armas-musica` aprobada (D-057 a D-060): tarea 1 (diseño al día) hecha, sin commit (ver "Spec 006, tarea 1"). Tarea 2 (primer pistolero): estilo propio aprobado con ajuste; El Chico rehecho, sin commit, esperando que el usuario vea la captura (ver "Spec 006, tarea 2, ajuste"). Tarea 2 cerrada. Tarea 3 (todos los pistoleros y poses) hecha, sin commit (ver "Spec 006, tarea 3"). Tarea 4 (pistoleros animados en el duelo) hecha, sin commit, pendiente de que el usuario juegue (ver "Spec 006, tarea 4"). Tarea 5 (música): 8 pistas copiadas a `assets/music/` y anotadas en `assets/LICENSES.md`, sin retoque (no hay ffmpeg) y sin escuchar; sin commit, pendiente de que el usuario escuche (ver "Spec 006, tarea 5"). Tarea 6 (música en el juego) hecha, sin commit, pendiente de que el usuario escuche (ver "Spec 006, tarea 6"). Tarea 7 (armas en reglas) hecha, sin commit (ver "Spec 006, tarea 7"). Tarea 8 (armas en pantalla y selección) hecha, sin commit, pendiente de que el usuario juegue (ver "Spec 006, tarea 8"). Tarea 9 (bot, simulación y equilibrio de armas) hecha, sin commit; R3.5 se cumple justo en el límite con 2000 partidas (ver "Spec 006, tarea 9"). Tarea 10 (aspectos y desbloqueos, reglas y guardado v2) hecha, sin commit (ver "Spec 006, tarea 10"). Tarea 11 (pantalla de aspectos y aviso de desbloqueo) hecha, sin commit, pendiente de que el usuario la pruebe (ver "Spec 006, tarea 11").
 
 ## Tarea 1: esqueleto y comprobaciones
 
@@ -1136,3 +1136,282 @@ Pendiente: que el usuario vea la captura. Después, tarea 3.
 ## Spec 006, tarea 2: cerrada (2026-12-09)
 
 El usuario aprobó el estilo de El Chico (40x56, cabezón, gestos de ceño, disparo y daño). Oreja simplificada tras revisar la captura. Pendiente para la tarea 4: tambor a x3 (D-062). Siguiente: tarea 3.
+
+## Spec 006, tarea 3: todos los pistoleros y capas
+
+Hecha, sin commit. Las dos ejecuciones anteriores no dejaron cambios (en `git diff` solo estaba la marca de `tasks.md`). Archivos: `src/data/figures.lua` (11 pistoleros, poses nuevas, gestos comunes, `grip`, `FALL`), `src/data/palette.lua` (7 colores: `tela_negra`, `tela_negra_claro`, `tela_verde`, `tela_verde_osc`, `tela_vino`, `tela_vino_osc`, `canas`), `src/ui/figure.lua` (fotograma girado con `rot`), `src/ui/figure_sheet.lua` (4 páginas), `main.lua` (la hoja recibe teclas y `--keys`), `tests/test_figures.lua`. Sin cambios en reglas ni en el duelo. Decisión: D-063.
+
+- Pistoleros: El Chico, El Tahúr (chaleco negro, lazo rojo, bigote fino, copa plana), La Viuda (vestido negro largo, melena, pluma), El Predicador (levita, alzacuellos, barba gris), El Forastero (poncho a rayas, cigarrillo, espuelas), El Cuatrero (cuadros verdes, canana, pañuelo de bandido), El Buscador (camiseta roja, tirantes, barbaza, sombrero caído), El Matón (bombín, granate, bigote de herradura, cicatriz), La Cazadora (ante con flecos, gorro de mapache con cola, trenza), El Coronel (guerrera gris, charreteras, sombrero de caballería) y El Juez (chistera, levita granate, patillas).
+- Poses: `idle`, `fire`, `hit`, `reload` (revólver ante el pecho, mira abajo), `dead` (golpe, se dobla, cae tumbado con ojos en X) y `win` (revólver al cielo y sonrisa, en bucle).
+- Hoja `--figures`: página 1 todos a x2 (rivales volteados) y fila x1 celebrando; 2 las seis poses de los once a x1; 3 El Chico y El Coronel en las seis poses a x2; 4 la de la tarea 2. Espacio o flechas cambian de página.
+
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` (1.º a 3.º) | 427 correctas, 1 fallida cada vez: filas de distinto ancho en los sombreros de El Forastero, El Buscador y El Coronel (la prueba nueva lo detectó). Corregidas; la prueba ahora lista todas de una vez |
+| `lovec Revolver --test` | 428 correctas, 0 fallidas, 32 archivos (nuevas: cada personaje y rival tiene pistolero, cada pieza en todas las poses y todas las combinaciones de ropa, cara y sombrero al tamaño base, filas del mismo ancho, pistoleros distintos entre sí, seis poses de 2 a 4 fotogramas, recargar y celebrar, morir, enganche del arma) |
+| `lovec Revolver --figures --frames 10 --shot fig1.png` (y `--keys space`, `--keys space,space`) | RUN OK; capturas de las páginas 1 a 3 revisadas |
+| `powershell -File Revolver\tools\check.ps1` | TODO CORRECTO, exit 0 (`--sim 200` igual que antes) |
+
+Lectura de las capturas: a x2 los once se distinguen por sombrero y ropa; a x1 también, sobre todo por color. El daño con tinte rojo y el fogonazo se leen a x1. Recargar a x1 se confunde algo con un saludo (el revólver es pequeño); a x2 se lee. Tumbado, la cabeza queda a la izquierda (o a la derecha si va volteado), y el pistolero ocupa 56 de ancho, 8 más por cada lado que su caja. La Viuda tenía el pelo gris claro y parecía mayor: pasado a negro. Las patillas de El Juez y las canas van en la nuca, como el pelo de los demás.
+
+No comprobado: las poses en movimiento (solo fotogramas fijos en captura; en la ventana se ven animadas). Pendiente para la tarea 4: dejar sitio a la caída fuera de la caja y usar `reload`, `dead` y `win` según los eventos.
+Para el usuario: abrir `lovec Revolver --figures` y pasar las páginas con Espacio; decir si algún pistolero no convence o se parece demasiado a otro.
+
+## Spec 006, tarea 4: pistoleros animados en el duelo
+
+Hecha, sin commit. La sesión anterior no dejó cambios de esta tarea (en `git diff` solo estaban los de la tarea 3, también sin commit). Sin cambios en reglas ni en `src/data/` de balance. Decisión: D-064.
+
+Archivos: `src/ui/sprites.lua` (tambor pequeño `drum_s` 45x45, recámaras `schamber_*` 13x13 y `pointer_s`; el tambor grande de la carga sale igual), `src/ui/anim.lua` (pose por lado a partir de los eventos), `src/ui/duel_view.lua` (disposición nueva), `src/ui/select.lua` y `src/ui/load_view.lua` (pistolero x1), `tests/test_anim.lua`, `tests/test_figures.lua`, `tests/test_duel_view.lua`.
+
+- Tambor del duelo a x3 (135 px) como el pistolero (D-062). Las recámaras miden 39 px, casi como antes (38).
+- Duelo: tambor por fuera y pistolero por dentro, mirándose; la columna central (144 px) queda entre los dos. Botones en una fila bajo los pistoleros (y = 250), con el ancho de su texto. "No quedan giros" pasa al texto bajo el titular. El sello de victoria o "SIN BALAS: RECARGA" se parte en dos líneas si no cabe. Titular "RECARGAS" mientras se anima la recarga.
+- Poses (R1.3, R1.4): `fire` al disparar una bala (no con vacía ni enlazada), `hit` al recibir daño mayor que 0, `reload` al recargar, `win` y `dead` con el evento `win`; las pasajeras vuelven a `idle`. Solo las pone `anim.lua` desde los eventos; no leen ni tocan el duelo. Tumbado, el pistolero se dibuja 48 px hacia el centro y 21 abajo para no tapar su tambor.
+- Selección: pistolero x1 abajo a la derecha de cada tarjeta; celebra con el ratón encima. Carga y recarga: pistolero x1 arriba a la derecha del tambor.
+
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` (1.º) | 418 correctas, 1 fallida: `test_anim.lua` no cargaba (añadí las pruebas detrás de su `return S`). Corregido |
+| `lovec Revolver --test` | 432 correctas, 0 fallidas, 32 archivos (nuevas: pose por evento, vuelta a quieto y poses finales que se quedan, poses finales del ganador real en 20 duelos sin cambiar el resultado, tambor pequeño a la misma escala que el pistolero, recámaras del tambor pequeño dentro y sin pisarse; cambiada: los botones van en fila bajo los pistoleros, sin solaparse y dentro del cartel) |
+| `powershell -File Revolver\tools\check.ps1` | TODO CORRECTO, exit 0 (`--sim 200` sin cambios) |
+| Capturas (`--char`, `--seed`, `--keys`, `--frames`, `--shot`) | `t4_inicio`, `t4_disparo`, `t4_dano`, `t4_recarga`, `t4_recarga_carga`, `t4_fin`, `t4_fin_b`, `t4_derrota`, `t4_tahur`, `t4_seleccion` en `%APPDATA%\LOVE\revolver\`, todas revisadas |
+
+Corregido tras mirar capturas: el rival tumbado tapaba su tambor y el texto central (ahora cae hacia el centro y en el suelo), el titular decía "DISPARAS" durante la recarga, el sombrero en la tarjeta de selección pisaba "Cartuchera: 7 de 10" (bajado 2 px; la pluma de La Viuda aún roza el "10").
+
+Lectura: todo se lee a 640x360; los números de recámara dentro del tambor van más juntos que antes pero se distinguen. Si "Ahora" ocupa dos líneas, "Luego" queda pegado al registro (ya pasaba antes). En la recarga, "RACHA 0" se monta con la regla del personaje arriba a la derecha (ya pasaba antes; no es de esta tarea).
+
+No comprobado: las poses en movimiento a velocidad real (solo fotogramas fijos), y estados largos (quemadura y dos mechas a la vez) que ocupen dos líneas bajo la salud y lleguen al sombrero.
+Para el usuario: jugar un par de minutos y decir si el duelo se lee bien con los pistoleros, si los botones en fila se encuentran a la primera y si el tambor más pequeño se sigue entendiendo.
+
+
+## Spec 006, tarea 5: música (hecha, sin retoque ni escucha)
+
+El usuario delegó la aprobación en el agente: opción A de la propuesta para cada pantalla. No se ha tocado código; los archivos aún no suenan (el cableado es otra tarea).
+
+Qué se hizo:
+- Licencias leídas en la ficha de cada pista (OpenGameArt: campo de licencia y autor; itch.io: ficha y `Read me` del zip, CC BY 4.0; incompetech: FAQ, CC BY 4.0). Todas coinciden con lo anotado, con una salvedad: la ficha "Game Over Theme" de OpenGameArt es de CleytonKauffman, no de Umplix. La pista de Umplix está en el paquete "Wild West Music" (CC0); se usó esa ("The Failure of a Cowboy"). No hizo falta ninguna opción B.
+- Descarga en `D:\tmp_music` (fuera del repositorio). Copiadas 8 pistas a `Revolver/assets/music/`.
+- Cowboy Sting es un mp3 de 58,6 s con el sting en tres tempos y el corte corto al final. Con un script de LÖVE se localizaron los silencios y se recortó el corte corto (49,9 s a 55,0 s) a `victoria.wav`, con fundido de entrada de 10 ms y de salida de 0,5 s. Es la única pista modificada.
+- No hay `ffmpeg` (`Get-Command ffmpeg` sin resultado): no se instaló nada. Sin retoque de tono, tempo, paso bajo ni volumen. Queda pendiente de que el usuario autorice ffmpeg. Efecto: las pistas suenan como el original y con niveles distintos entre sí.
+- `assets/LICENSES.md` ampliado con la sección Música (título, autor, licencia, URLs, cambios y atribución). No existe pantalla de créditos; no se creó. Decisión D-065.
+
+Comprobaciones:
+- Cabeceras: `seleccion`, `carga`, `eventos` OggS; `duelo`, `jefe`, `derrota` ID3 (mp3); `recompensa`, `victoria` RIFF (wav).
+- Carga con `lovec.exe` (`love.sound.newSoundData`) sin errores en las 8:
+
+| Archivo | Duración | Pico |
+| --- | --- | --- |
+| seleccion.ogg | 137,1 s | 0,91 |
+| carga.ogg | 123,4 s | 1,00 |
+| duelo.mp3 | 60,1 s | 1,00 |
+| jefe.mp3 | 70,8 s | 1,00 |
+| recompensa.wav | 33,3 s | 0,87 |
+| eventos.ogg | 149,1 s | 0,89 |
+| victoria.wav | 5,1 s | 0,86 |
+| derrota.mp3 | 34,3 s | 0,69 |
+
+- `powershell -File Revolver\tools\check.ps1`: TODO CORRECTO.
+
+Qué falta o no se pudo comprobar:
+- Nadie ha escuchado las pistas: ni el estilo, ni si los agudos son estridentes, ni si tapan los clics y disparos, ni los empalmes de bucle (mp3 de Showdown, "Spaghetti Western", "Miniature Saloon" y "The Failure of a Cowboy" no declaran bucle; pueden dejar un hueco al repetir).
+- Picos de 1,00 en carga, duelo y jefe: pueden estar saturadas. Al cablear, bajar el volumen por pista en datos.
+- `recompensa.wav` pesa 11,2 MB por no haber codificador. Total de `assets/music/`: unos 30 MB.
+- Sin pantalla de créditos: la atribución CC BY (Harvey Carman, Eliot Corley, Kevin MacLeod) solo está en `LICENSES.md`.
+
+Para el usuario: escuchar las 8 pistas en `Revolver/assets/music/` y decir cuáles cambiar (hay opciones B en la propuesta anterior: Kevin MacLeod "Anamalie", Harvey Carman "Slinger Swagger", etc.), y si autoriza instalar ffmpeg para el retoque.
+
+Commit propuesto: `Spec 006 tarea 5: música western con licencias anotadas`.
+
+## Spec 006, tarea 6: música en el juego (hecha, sin escuchar)
+
+Archivos: nuevos src/data/music.lua, src/ui/music.lua, 	ests/test_music.lua; editados main.lua, src/save.lua (load_prefs/save_prefs), src/ui/screens.lua (on_change), src/ui/sfx.lua (Sfx.muted), y music_key en select, load_view, duel_view, event_view, reward y final. Decisión D-066.
+
+- Pista por pantalla: selección, carga, duelo (jefe si el rival lo es), eventos, recompensa y final (remate de derrota, sin bucle). ictoria.wav queda en datos sin uso: la racha siempre acaba en derrota. Recargar en pleno duelo no cambia la pista.
+- love.audio.newSource(ruta, "stream") con bucle, fundido de 1 s entre pistas (0,2 a 0,3 s en los remates). Volúmenes 0,22 a 0,40 (efectos a 1).
+- M silencia la música, N los efectos. Se guarda en prefs.txt y se lee al arrancar.
+- Sin audio en --test, --sim ni --frames (Music.start() solo al jugar sin --frames).
+
+| Comando | Resultado |
+| --- | --- |
+| 	ools/check.ps1 | TODO CORRECTO, exit 0 |
+| Pruebas | 441 correctas, 0 fallidas, 33 archivos (9 nuevas en 	est_music.lua: cada pantalla tiene pista válida con archivo y volumen por debajo de los efectos, claves de las pantallas, sin audio sin start, fundido y bucle con fuentes falsas, remates sin bucle, aviso de Screens, tecla M, tecla N y preferencia leída al arrancar, preferencias malas) |
+
+No comprobado: cómo suena (fundidos, volumen relativo a los efectos, empalmes de bucle de los mp3, que no tapen clics y disparos) ni que las teclas M y N respondan en ventana real. Con fuentes falsas solo se prueba la lógica. Sin pantalla nueva: no hay captura que revisar.
+
+Para el usuario: jugar un par de minutos con sonido y decir qué pista sube o baja de volumen o cambia; probar M y N, cerrar y reabrir para ver que se recuerda.
+
+Commit propuesto: `Spec 006 tarea 6: música en el juego con fundidos y silencio`.
+
+## Spec 006, tarea 7: armas en reglas
+
+Hecha, sin commit. Sin pantalla (no hay captura que revisar). Decisión: D-067.
+
+Archivos: `src/data/weapons.lua` (recortada, carabina, trilladora y parámetros nuevos), `src/rules/cylinder.lua` (`circular`, `live_ahead`), `src/rules/duel.lua` (`player_fire(n)`, `max_shots`, `can_fire_all`, disparo de varias recámaras, `reload_wait`), `src/rules/health.lua` (nuevo, salud máxima), `src/rules/run.lua` (`Run.new(personaje, arma, semilla)`, `weapon_id`, `to_data().weapon`), `src/rules/events.lua` (curación del Saloon con la salud máxima del arma), `src/ui/reward.lua` y `src/ui/load_view.lua` (solo la salud máxima mostrada), `tests/test_weapons_rules.lua` (nuevo, 15 pruebas) y `tests/test_weapons.lua` (solo la prueba que contaba "una sola arma": ahora cuenta 4).
+
+- Las pruebas del revólver no cambian; las de personajes, duelo, recarga y partida pasan sin tocarlas. Los eventos del revólver son los mismos (los campos nuevos `volley` solo salen con más de una recámara).
+- Pruebas nuevas: datos de las 4 armas, ninguna regla nombra un arma, tambor no circular, carabina (recarga al final, vuelve a la 1, sin giros), recarga si solo quedan vacías, rival no circular recarga, recortada (1 o 2 caños, número no válido), trilladora (3 por disparo, se corta si cae el rival, recarga de 2 turnos, la del rival cede turnos), rasgos de El Chico y El Predicador por recámara, salud máxima (-2) en partida y duelo, compatibilidad de `Run.new`, determinismo (4 armas x 4 personajes x 6 semillas, partida completa con el bot).
+
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` | 457 correctas, 0 fallidas, 34 archivos |
+| `tools/check.ps1` | TODO CORRECTO, exit 0 (`--sim 200` solo con el revólver: mediana de racha 4 en los 4 personajes) |
+
+Primeros intentos con fallos, todos de mis pruebas o de compatibilidad: la salud máxima se leía de `run.max_hp` y 4 pruebas antiguas cambian `run.character.hp` (ahora se calcula con `Health.max(run)`); recargar movía el puntero del tambor circular sin giro (ahora solo el no circular vuelve a la 1).
+
+Falta / límites: el bot no usa los dos caños ni sabe de la recarga de 2 turnos (tarea 9); la pantalla no dibuja tambores no circulares ni de 2 o 12 recámaras (tarea 8; `duel_view.lua` y `anim.lua` no se han tocado y con un arma distinta del revólver no están probados); `unlock_streak` y `layout` están en datos sin lectores todavía. No hay nada que jugar en esta tarea.
+
+## Spec 006, tarea 8: armas en pantalla y selección
+
+Hecha, sin commit. Decisión: D-068.
+
+Archivos: `src/data/weapons.lua` (`name`, `pro`, `con`), `src/data/figures.lua` (armas en la mano: carabina, recortada y trilladora en las 4 poses de brazo, y `Figures.armed`), `src/ui/select.lua`, `src/ui/load_view.lua`, `src/ui/duel_view.lua`, `main.lua` (`--weapon ID`), `tests/test_weapons_screen.lua` (nuevo, 10 pruebas).
+
+- Selección: fila de 4 fichas de arma (teclas Q W E R o clic) sobre las tarjetas de personaje (que siguen en 1-4). Debajo, ventaja e inconveniente del arma elegida o señalada. Las armas con `unlock_streak` mayor que la mejor racha de cualquier personaje salen apagadas con "BLOQUEADA: racha N" y no se pueden elegir (aviso con lo que falta). El pistolero de cada tarjeta lleva el arma elegida. Es solo el bloqueo visible por la mejor racha ya guardada; el desbloqueo propio y el guardado nuevo son la tarea 10.
+- Carga: geometría por arma. Revólver igual que antes; trilladora (12) como disco con recámaras x2; recortada (2) en fila x3; carabina (8) en fila x2. Teclas: con más de 9 recámaras, bala + flechas + Intro. Textos de giro y de recarga según el arma. Cabecera "El Chico con carabina".
+- Duelo: revólver igual; trilladora en disco con recámaras x2; recortada en fila horizontal; carabina en columna junto al borde del cartel (en horizontal no cabe entre tambor y pistolero), con los textos de debajo estrechados (D-068). Los dos pistoleros llevan el arma de la partida.
+
+| Comando | Resultado |
+| --- | --- |
+| `tools/check.ps1` | TODO CORRECTO, exit 0. 467 correctas, 0 fallidas, 35 archivos (10 nuevas: bloqueo por racha, elegir arma por tecla y clic, la partida arranca con el arma, fichas dentro del lienzo, geometría de la carga por arma, editar y cerrar con cada arma, teclas con 12 recámaras, geometría del duelo, pistoleros armados, composición de las 4 armas en todas las poses y pistoleros) |
+| Capturas revisadas | selección (con y sin armas bloqueadas), carga y duelo de las 4 armas (`--char chico --weapon X --seed 1`), duelo de la trilladora a mitad de animación |
+
+Corregido tras mirar capturas: texto de las fichas pisado (ahora Monogram), "x2" de El Chico pisando el número 2 en filas, fila de la carabina que se salía por la izquierda, números de la recortada tapados por la barra, números del disco sobre las recámaras, nombre del personaje en la carga casi invisible (color).
+
+No comprobado: partida jugada con ratón y teclado con cada arma en ventana real; la carabina en columna y el disco de 12 en el duelo con animaciones largas (giro de la trilladora, disparo doble de la recortada) solo en fotogramas fijos; `--sim` sigue solo con el revólver (el bot no sabe jugar las otras armas hasta la tarea 9). La selección no pasa el arma a partidas guardadas porque aún no hay. Las armas bloqueadas no pueden probarse en la partida real hasta alcanzar la racha: para ver el resto, `--char ID --weapon X`.
+
+Para el usuario: abrir el juego, mirar si las fichas de arma se entienden y si el bloqueo se ve; si no tienes racha, guardar una mejor racha o usar `--char chico --weapon carbine` para probar cada arma: cargar el tambor (teclas con 12 recámaras), disparar y comprobar que el tambor, el arma en la mano y los textos se leen.
+
+Commit propuesto: `Spec 006 tarea 8: armas en pantalla y selección con bloqueo`.
+
+## Spec 006, tarea 9: bot, simulación y equilibrio de armas
+
+Hecha, sin commit. No había trabajo previo de esta tarea en `git diff`. Decisión: D-069 (ajuste de la Recortada aprobado por el usuario).
+
+Archivos: `src/rules/bot.lua`, `src/rules/sim.lua`, `main.lua` (`--sim`), `src/data/weapons.lua` (solo la Recortada), `docs/DISENO.md` (tabla de armas), `tests/test_bot.lua` (6 pruebas nuevas), `tests/test_weapons_rules.lua` (1 nueva; las de dos caños usan una copia sin giro automático), `tests/test_preservacion_bonos.lua` (la huella de `Sim.run` ignora las etiquetas `weapon` y `weapon_name`; los números del revólver siguen dando la misma huella).
+
+- Bot: `Bot.play_run(id, semilla, aleatorio, arma)`. Con `can_fire_all` dispara todas las recámaras que le quedan (`Bot.shots`); el aleatorio elige al azar cuántas. Sin recarga voluntaria si el arma dispara varias o tarda más de un turno en recargar. Con `shots_per_fire` > 1 reparte las balas entre ráfagas y, tras una recarga sin giro, empieza a contar desde el puntero. Los umbrales de salud de Diligencia y Saloon suben con la salud que quita el arma. Con el revólver juega igual que antes (huellas de duelos y de `Sim.run` sin cambios).
+- Simulación: `Sim.run(n, aleatorio, armas)` (por defecto solo el revólver), `Sim.balance(informe)` (mejor, peor, relación, `ok` con relación <= 2) y `Sim.format_matrix(informe)`. `--sim N` juega las 4 armas con el bot y con el aleatorio y añade la tabla de medianas y la relación.
+- Recortada (D-069): gira sola al empezar y al recargar (0 giros voluntarios) y -2 de salud máxima.
+
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` | 474 correctas, 0 fallidas, 35 archivos |
+| `lovec Revolver --sim 2000` (antes del ajuste) | relación 3,50: Recortada 9 / 9 / 14 / 7 |
+| `lovec Revolver --sim 2000` (final) | relación 2,00, OK (tabla abajo) |
+| `tools/check.ps1` | TODO CORRECTO, exit 0. Con `--sim 200` la relación sale 2,17 (Chico con carabina 6,5): ruido de pocas partidas; `check.ps1` no falla por esto |
+| Capturas revisadas | selección con la Recortada desbloqueada (ventaja e inconveniente caben), carga y duelo de El Chico con recortada (`--char chico --weapon shotgun --seed 1`) |
+
+Rachas medianas con el bot (2000 partidas por combinación):
+
+| Personaje | Revólver | Recortada | Carabina | Trilladora |
+| --- | --- | --- | --- | --- |
+| El Chico | 4 | 4 | 6 | 4 |
+| El Tahúr | 4 | 4 | 4 | 4 |
+| La Viuda | 4 | 4 | 4 | 3 |
+| El Predicador | 4 | 4 | 4 | 3 |
+
+Mejor: El Chico con carabina (6). Peor: La Viuda y El Predicador con trilladora (3). Relación 2,00, justo en el máximo.
+
+Límites y pendientes:
+- R3.5 se cumple sin margen. Un cambio pequeño en balas o rivales puede romperlo. Si hace falta margen: subir la trilladora (por ejemplo, `max_hp_mod` -1) o bajar a El Chico con carabina. No lo he tocado sin aprobación.
+- Con la trilladora, el bot aleatorio saca más racha media que el bot (Viuda 4,7 frente a 3,4). En medianas están cerca (4 frente a 3). Probé tres heurísticas de carga y umbrales (D-069) y lo dejé ahí: puede que el bot infravalore la trilladora.
+- **La pantalla del duelo no deja disparar los dos caños**: `duel_view.lua` no usa `can_fire_all` ni `max_shots` (es de la tarea 8). El bot y el equilibrio cuentan con los dos caños; el jugador hoy solo dispara uno. Hay que añadirlo antes de que el usuario juegue la recortada.
+- En la captura del duelo con recortada, la previsión dice "Después: Plomo x2" tras el caño 2, en vez de la recarga. Posible fallo de la vista de la tarea 8 con tambor no circular; no lo he investigado.
+
+Para el usuario: nada nuevo que jugar en esta tarea, salvo el texto de la Recortada en la selección.
+
+Commit propuesto: `Spec 006 tarea 9: bot con las 4 armas, simulación por arma y equilibrio de la recortada`.
+
+## Spec 006, tarea 10: aspectos y desbloqueos
+
+Archivos: `src/data/cosmetics.lua` y `src/rules/unlocks.lua` (nuevos), `src/save.lua` (versión 2), `tests/test_unlocks.lua` (nuevo), `tests/test_save.lua` (casos de formato). Sin pantalla nueva (la de aspectos es la tarea 11). Decisión: D-070.
+
+- `cosmetics.lua`: 9 aspectos, 3 por capa (`hat`, `outfit`, `weapon`), cada uno con `piece` del catálogo de `figures.lua` (los de arma, además `recolor`) y su condición (`streak`, `boss`, `win_with`). El aspecto base es no tener nada equipado.
+- `unlocks.lua` (puro, sin `love.*`): `check(progreso, resultado)` devuelve `{cosmetics, weapons, best}` con lo nuevo, sin modificar la entrada; `weapon_unlocked(arma, best)` (revólver 0, recortada 3, carabina 6, trilladora 10 por `unlock_streak`), `met`, `describe`, `top_streak`. Todo sale de las mejores rachas, así que un guardado viejo desbloquea con lo ya logrado.
+- `save.lua`: escribe versión 2 (`best.<id>`, `unlocked.<id>`, `equipped.<capa>`); lee la versión 1 y la migra al siguiente guardado, sin perder la mejor racha. API nueva: `load_progress()`, `save_progress(p)`; `load_best()` y `save_best()` siguen igual y conservan lo desbloqueado y equipado. Las preferencias de sonido siguen en `prefs.txt`.
+- La prueba "ninguna regla lee cosméticos" recorre `src/rules/*.lua` (salvo `unlocks.lua`) y falla si mencionan cosméticos, desbloqueos, equipado, guardado, interfaz o figuras.
+- `select.lua` sigue con su propia `is_unlocked` (misma regla); la tarea 11 puede cambiarla a `Unlocks.weapon_unlocked`.
+
+| Comando | Resultado |
+| --- | --- |
+| `tools/check.ps1` | TODO CORRECTO, exit 0. 488 correctas, 0 fallidas, 36 archivos (13 nuevas en `test_unlocks.lua`; en `test_save.lua` cambian el formato esperado y los casos dañados) |
+| `--sim 200` (dentro de check) | La tabla marca "FUERA DE RANGO" (relación 2,17) con solo 200 partidas; con 2000 la tarea 9 midió 2,00. No lo toca esta tarea |
+
+Falta: que nadie llama aún a `Unlocks.check` ni a `save_progress` al terminar la partida (tarea 11, con el aviso de desbloqueo). No comprobado en ventana real: nada visible cambia.
+
+## Spec 006, tarea 11: pantalla de aspectos
+
+Hecha, sin commit. No había trabajo previo de esta tarea (`cosmetics_view.lua` no existía). Decisión: D-071.
+
+Archivos: `src/ui/cosmetics_view.lua` y `src/ui/looks.lua` (nuevos), `src/ui/figure.lua` (acabados por `recolor` y clave de caché con ellos), `src/ui/select.lua` (tecla A, botón y vuelta con el arma), `src/ui/final.lua` (desbloqueos y aviso), `src/ui/load_view.lua` y `src/ui/duel_view.lua` (pistolero del jugador con lo equipado), `src/rules/unlocks.lua` (`describe` con el nombre del personaje), `src/data/palette.lua` (color `plata`), `tests/test_cosmetics_view.lua` (nuevo, 6 pruebas).
+
+- Pantalla: pistolero x4 a la izquierda (Tab cambia de personaje); a la derecha Sombrero, Ropa y Acabado del arma con Base y 3 aspectos cada una (EQUIPADO, disponible o BLOQUEADO). Debajo, la ficha señalada: "[Intro] para equipar" o "BLOQUEADO. <condición>. Tu mejor racha: N." Equipar guarda al momento (`Save.save_progress`).
+- `Looks.dress(id, arma, equipado)` viste al pistolero; sin aspectos devuelve lo mismo que `Figures.armed`. `Figure` recompone sola porque la clave de la imagen incluye las piezas y el acabado.
+- Final: `Unlocks.check` con la racha, una sola escritura de mejor racha y desbloqueos, y recuadro "DESBLOQUEADO: ..." entre el tambor y el botón (que baja 12 px si hay aviso).
+
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` (1er intento) | 493 correctas, 1 fallida: `weapon_plata` pedía el color `plata`, que solo existía en `Palette.bala`. Añadido a la paleta |
+| `tools/check.ps1` | TODO CORRECTO, exit 0. 494 correctas, 0 fallidas, 37 archivos |
+| Capturas revisadas (guardado temporal `--savefile`) | selección con el botón "[A] Aspectos" y el bombín en las 4 tarjetas; aspectos con la ficha en Base, en Acabado latón (apuntando) y en Chistera bloqueada; final de `--char chico --seed 3 --final` (racha 7) con el aviso de 2 armas y 5 aspectos |
+
+Corregido tras mirar capturas: el sombrero pisaba el nombre del panel, el botón de aspectos pisaba el borde del cartel, el aviso del final tapaba el botón y "Esc para salir" se salía del cartel, paréntesis dobles en la condición.
+
+No comprobado: ratón en ventana real; el aviso con muchos desbloqueos a la vez en más de dos líneas (con 9 aspectos y 3 armas podría salir en tres y bajar hasta el botón); cómo se ve cada sombrero sobre los peinados de La Viuda y El Predicador (solo se prueba que se compone). La vista previa de un aspecto bloqueado lo pone en el pistolero; si confunde, se puede marcar "vista previa".
+
+Para el usuario: en la selección pulsar A, mover con flechas, equipar con Intro, Tab para ver a cada personaje y A para volver; jugar una partida y comprobar que el pistolero lleva lo equipado en carga y duelo, y que al perder sale el aviso si se desbloquea algo.
+
+Commit propuesto: `Spec 006 tarea 11: pantalla de aspectos, equipar y aviso de desbloqueo`.
+
+### Arreglo: error en la segunda carga de la partida
+
+- Síntoma (partida del usuario): al pasar de la recompensa a la carga, `load_view.lua:176: attempt to call field 'geo' (a table value)`.
+- Causa: en el juego la pantalla es el propio módulo (`Screens.push(LoadView)`), así que `self.geo = M.geo(...)` en `enter` sustituía la función `M.geo` por una tabla y la segunda carga fallaba. Las pruebas no lo veían porque crean la pantalla con `setmetatable({}, { __index = LoadView })`.
+- Arreglo: el campo pasa a llamarse `self.drum_g`. Prueba nueva en `tests/test_load_view.lua`: entra dos veces con el módulo como pantalla y comprueba que no se pisa ninguna función. Sin el arreglo falla con el mismo mensaje.
+- `tools/check.ps1`: TODO CORRECTO, 495 correctas, 0 fallidas.
+- Falta: que el usuario juegue pasando al menos dos duelos.
+
+### Duelo: tambor más grande (D-072)
+
+- Petición del usuario: pistoleros algo más pequeños y tambor algo más grande. Elegido: solo agrandar el tambor, porque el pistolero no puede encoger un poco sin una escala no entera.
+- `src/ui/sprites.lua`: `DRUM_S` de 45 a 51 (radio 25, recámaras a 16 del centro, de 15 px), con anillos para recámara de 15. `src/ui/duel_view.lua`: tambores en x 14 y 473, y 82; pistoleros 6 px hacia el centro; columna de la carabina a 15 px del borde del tambor.
+- Capturas revisadas con revólver, recortada, carabina y trilladora (`--weapon`): sin solapes con botones, textos ni el marco.
+- `tools/check.ps1`: TODO CORRECTO, 495 correctas, 0 fallidas.
+- Pendiente de decidir: personajes nuevos (4 disponibles, 2 chicos y 2 chicas; el resto bloqueados) y el dibujo de La Viuda.
+
+### La Viuda se ve como mujer (D-073)
+
+- El usuario veía cuatro pistoleros hombres: La Viuda tenía la silueta, el ceño y el pelo negro sobre vestido negro de los demás.
+- `src/data/figures.lua`: melena castaña larga con flequillo y mechón claro hasta el pecho; en su cara, cejas finas y pestañas en lugar del ceño, y labios rojos en los gestos neutral, disparo y victoria; falda acampanada (2 píxeles más ancha por lado) con faja granate y puntilla en el bajo. Reglas sin cambios.
+- Capturas revisadas: hoja `--figures` (x2 y x1) y duelo con `--char viuda`.
+- `tools/check.ps1`: TODO CORRECTO, 495 correctas, 0 fallidas.
+- Siguiente, aprobado por el usuario: Juana Desastre (su Plomo da también 1 de escudo y su Fogueo hace también 1 de daño) y El Predicador bloqueado hasta que el usuario diga cómo desbloquearlo. Pendiente de Spec.
+
+### Duelo a x2, flequillo de La Viuda y textos de la carga (D-075)
+
+- Petición del usuario: en el duelo los pistoleros ocupaban mucho, iban pegados al tambor y el tambor pisaba el texto de arriba. Elegido "todo a x2": `Figures.DUEL_SCALE` = 2 (pistolero 80x112) y tambor regenerado a 63x63 (126 px) con recámaras de 19. La carabina en columna y la trilladora usan una recámara pequeña nueva (`tchamber_*`, 13 px a x2), porque con la de 19 se pisaban. Esto deshace D-072 (tambor de 51 a x3).
+- `src/ui/duel_view.lua`: tambores en x 18 y 494, y 92; pistoleros en x 146 y 414, y 120; contador en y 222; tumbado a (32, 14); números del tambor al 40 % del radio; trilladora con radio 48 y números al 63 %; columna de la carabina arranca 16 px sobre el tambor y `COL_MARGIN` = 40 para que "Balas" no pise los números.
+- La Viuda: flequillo más alto y corto (quedaba bajo y raro).
+- Carga (`src/ui/load_view.lua`): el nombre del personaje y su regla ya no pisan la racha (ocupan el hueco que queda y bajan a letra pequeña si no caben); el texto de la condición sube 4 px para caber en su recuadro; las dos líneas de ayuda de abajo suben 4 px para no tocar el borde.
+- Prueba cambiada: `test_duel_figure_and_drum_same_scale` (antes exigía un pistolero más alto que el tambor).
+- Capturas revisadas: duelo con revólver, recortada, carabina y trilladora; hoja `--figures`; carga sin condición. No he podido capturar la carga con condición (`--cond` no la aplica en el duelo 1).
+- `tools/check.ps1`: TODO CORRECTO, 495 correctas, 0 fallidas.
+
+### Juana Desastre y El Predicador bloqueado (D-074)
+
+- `src/data/characters.lua`: Juana Desastre (salud 9, rasgo `cross_rounds`, `cross_shield` = 1, `cross_damage` = 1). Selección: El Chico, El Tahúr, La Viuda y Juana; `locked = { "predicador" }`; la simulación sigue con los 5.
+- `src/rules/duel.lua`: `cross_rounds` en `resolve_shot`, tras cada resolución de la bala (también en la segunda de El Chico, aunque no se combinan). Emite `trait` y el escudo o daño extra con `cross = true`.
+- `src/rules/preview.lua` resume el extra aparte (`s.cross`); `src/ui/text.lua` lo añade a "Ahora", "Intención" y la carga ("; Desastre: +1 de escudo") y el registro termina en "(Desastre)"; `src/ui/anim.lua` saca "Desastre: +1 escudo/daño".
+- `src/data/figures.lua`: Juana con melena rubia (la cara de La Viuda en rubio), sombrero vaquero granate, blusa blanca con corsé granate, falda vaquera por la rodilla y botas altas. `src/data/cosmetics.lua`: el Gorro de mapache pasa de "ganar con El Predicador" a "ganar con Juana Desastre".
+- Pruebas: `tests/test_juana.lua` (7). Huellas de preservación limitadas a los 4 personajes originales; con la simulación antigua dan lo mismo, así que las reglas de los demás no cambian.
+- `--sim 2000` con revólver: racha media El Chico 4,57; El Tahúr 4,01; La Viuda 3,61; Juana 3,68; El Predicador 3,73.
+- `tools/check.ps1`: TODO CORRECTO, 502 correctas, 0 fallidas, 38 archivos.
+- Sin comprobar: El Predicador no se ve en ninguna parte como bloqueado (simplemente no sale); su desbloqueo lo decidirá el usuario.
+
+### Pelo de Juana, aspectos de cada personaje y textos del disparo
+
+- Juana se veía calva: la frente bajo el sombrero quedaba sin pelo y el rubio claro se confundía con la piel. Ahora tiene melena propia con flequillo hasta las cejas, en `laton_osc` con mechas `laton` (`src/data/figures.lua`); cejas, pestañas y labios siguen siendo los de La Viuda.
+- Aspectos (`src/ui/cosmetics_view.lua`): solo se cambiaba de personaje con Tab y no se descubría. Ahora hay flechas `<` `>` a los lados del nombre (clic), Q y E (y Tab, con Mayúsculas hacia atrás); el nombre largo baja a letra pequeña. Lo equipado sigue siendo común a todos (D-071).
+- Textos flotantes del disparo (`src/ui/duel_view.lua`): con el tambor de 126 px salían por debajo y se cortaban. El nombre de la bala sube a 20 px sobre el centro y los números quedan debajo (base +12, separación 26), dentro del tambor.
+- Error encontrado al capturar en pleno disparo (no lo veían las pruebas ni `check.ps1`, que solo captura sin disparar): una edición había borrado `local base` en `draw_floaters` y el juego se cerraba al primer disparo. Arreglado y comprobado con capturas en los fotogramas 25, 45 y 70 de un disparo.
+- `tools/check.ps1`: TODO CORRECTO, 502 correctas, 0 fallidas.
+- Falta: que `check.ps1` haga también una captura en pleno disparo (`--keys space,wait,space`), para que un fallo de dibujo así no pase.

@@ -11,8 +11,14 @@ local Sfx = require("src.ui.sfx")
 local Sprites = require("src.ui.sprites")
 local Save = require("src.save")
 local Stats = require("src.rules.stats")
+local Unlocks = require("src.rules.unlocks")
+local Weapons = require("src.data.weapons")
+local Cosmetics = require("src.data.cosmetics")
 
 local M = {}
+
+-- La racha siempre termina en derrota (ver summary): remate de derrota.
+M.music_key = "lose"
 
 M.BUTTON = { x = 220, y = 294, w = 200, h = 22 }
 
@@ -23,9 +29,30 @@ function M:enter(run, seed)
     self.seed = seed
     self.mx, self.my = nil, nil
     local id = run.character.id
-    self.prev_best = Save.load_best()[id]
-    self.new_best = Save.save_best(id, run.streak) == true
+    -- Mejor racha y desbloqueos en un solo guardado (Spec 006 R4.3, R3.6).
+    local progress = Save.load_progress()
+    self.prev_best = progress.best[id]
+    local res = Unlocks.check(progress, { character = id, streak = run.streak })
+    self.new_best = run.streak > 0 and run.streak > (self.prev_best or 0)
+    self.unlocked = { cosmetics = res.cosmetics, weapons = res.weapons }
+    if self.new_best or #res.cosmetics > 0 then
+        progress.best = res.best
+        for _, c in ipairs(res.cosmetics) do progress.unlocked[c] = true end
+        if not Save.save_progress(progress) then self.new_best = false end
+    end
     self.best = self.new_best and run.streak or (self.prev_best or 0)
+end
+
+-- Aviso de lo desbloqueado en esta partida (nil si nada): una línea con los nombres.
+function M:unlock_line()
+    local u, names = self.unlocked, {}
+    if not u then return nil end
+    for _, id in ipairs(u.weapons) do names[#names + 1] = Weapons[id].name .. " (arma)" end
+    for _, id in ipairs(u.cosmetics) do names[#names + 1] = Cosmetics.by_id[id].name end
+    if #names == 0 then return nil end
+    local where = #u.cosmetics > 0 and "Equípalo en la selección con [A] Aspectos."
+        or "Elígela en la selección."
+    return "DESBLOQUEADO: " .. table.concat(names, ", ") .. ". " .. where
 end
 
 local function duels(n)
@@ -59,7 +86,8 @@ end
 
 function M:buttons()
     local B = M.BUTTON
-    return { { key = "space", label = "[Espacio] Otra partida", x = B.x, y = B.y, w = B.w, h = B.h } }
+    local y = self:unlock_line() and B.y + 12 or B.y -- con aviso de desbloqueo, un poco más abajo
+    return { { key = "space", label = "[Espacio] Otra partida", x = B.x, y = y, w = B.w, h = B.h } }
 end
 
 function M:again()
@@ -132,10 +160,21 @@ function M:draw()
     Style.color("tinta_suave")
     love.graphics.printf("Cartuchera: " .. run.bandolier:size() .. " balas.", 0, cy + 76, Canvas.W, "center")
 
+    -- Aviso de desbloqueo (Spec 006 R4.3): recuadro de sello entre el tambor y el botón.
+    local unlock = self:unlock_line()
+    if unlock then
+        local _, lines = F.body:getWrap(unlock, 560)
+        local box = { x = 30, y = cy + 90, w = 580, h = #lines * Style.LINE + 6 }
+        Style.card(box, "sello", 2)
+        love.graphics.setFont(F.body)
+        Style.color("sello")
+        Style.wrap(unlock, box.x + 10, box.y + 2, box.w - 20, "center")
+    end
+
     local b = self:buttons()[1]
     Style.button(b, F.body, Style.inside(b, self.mx, self.my))
     Style.color("tinta_suave")
-    love.graphics.printf("Esc para salir", 0, 326, Canvas.W, "center")
+    love.graphics.printf("Esc para salir", 0, b.y + (unlock and 25 or 32), Canvas.W, "center")
 
     Style.color("blanco")
     Canvas.finish()

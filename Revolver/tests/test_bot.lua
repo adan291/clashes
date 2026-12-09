@@ -134,7 +134,7 @@ end
 
 function S.test_sim_informe()
     local report = Sim.run(20)
-    t.eq(#report, 4, "los 4 personajes (R9.2)")
+    t.eq(#report, #Characters.sim_order, "todos los personajes, también los bloqueados (R9.2)")
     for i, r in ipairs(report) do
         t.eq(r.id, Characters.sim_order[i])
         t.eq(r.games, 20)
@@ -414,5 +414,123 @@ function S.test_mayor_dano_en_un_disparo()
         end
     end
 end
+
+-- Spec 006, tarea 9 (R3.4): el bot juega las 4 armas y la simulación informa por personaje y arma.
+local Weapons = require("src.data.weapons")
+
+local function S_extend(name, fn) S[name] = fn end
+
+S_extend("test_bot_juega_las_4_armas_con_cada_personaje", function()
+    for _, wid in ipairs(Weapons.order) do
+        for _, id in ipairs(Characters.sim_order) do
+            for seed = 1, 8 do
+                local a = Bot.play_run(id, seed, false, wid)
+                t.eq(a.result, "lost", wid .. " " .. id)
+                t.eq(a.duels, a.duels_won + 1, "duelos " .. wid)
+                t.truthy(a.player_turns > 0, "turnos " .. wid)
+                local b = Bot.play_run(id, seed, false, wid)
+                t.eq(a.duels_won, b.duels_won, "determinista " .. wid .. " " .. id)
+                t.eq(a.damage_dealt, b.damage_dealt); t.eq(a.player_turns, b.player_turns)
+                local r = Bot.play_run(id, seed, true, wid) -- el aleatorio también termina
+                t.eq(r.result, "lost", "aleatorio " .. wid)
+            end
+        end
+    end
+    -- Sin arma, la del revólver: los mismos números que antes.
+    local a, b = Bot.play_run("chico", 3), Bot.play_run("chico", 3, false, "revolver")
+    t.eq(a.duels_won, b.duels_won); t.eq(a.damage_dealt, b.damage_dealt)
+end)
+
+S_extend("test_bot_dispara_los_dos_canos", function()
+    local def = { name = "x", hp = 10, bullets = { "plomo", "plomo" }, bandolier = { "plomo", "plomo", "plomo" } }
+    local seen2 = false
+    for seed = 1, 20 do
+        local d = Duel.new(def, { name = "r", hp = 100, bullets = {} }, seed, Weapons.shotgun)
+        local ahead = d.player.cylinder:live_ahead()
+        local ev = Bot.player_step(d)
+        local fires = 0
+        for _, e in ipairs(ev) do if e.type == "fire" and e.who == "player" then fires = fires + 1 end end
+        t.eq(fires, ahead, "dispara todos los caños que tiene por delante")
+        if fires == 2 then seen2 = true end
+    end
+    t.truthy(seen2, "alguna vez los dos")
+    -- Con armas sin elección, el disparo del arma.
+    local d = Duel.new({ name = "x", hp = 10, bullets = { "plomo", "plomo", "plomo", "plomo", "plomo", "plomo" } },
+        Rivals.forastero, 1)
+    t.eq(Bot.shots(d), nil)
+end)
+
+S_extend("test_bot_no_recarga_por_voluntad_si_cuesta_mas_de_un_turno_o_dispara_varias", function()
+    local def = { name = "x", hp = 10, bullets = { "plomo", "plomo", "plomo", "plomo", "plomo", "plomo" },
+        bandolier = { "plomo", "plomo", "plomo", "plomo", "plomo", "plomo", "fogueo" } }
+    for _, wid in ipairs({ "gatling", "shotgun" }) do
+        local d = Duel.new(def, Rivals.forastero, 4, Weapons[wid])
+        d.rival.shield = 5
+        t.eq(Bot.want_reload(d), false, wid .. ": con escudo no recarga por voluntad")
+    end
+    local d = Duel.new(def, Rivals.forastero, 4, Weapons.carbine)
+    d.rival.shield = 5
+    t.eq(Bot.want_reload(d), true, "carabina: una bala y un turno, sí")
+end)
+
+S_extend("test_bot_carga_repartida_por_rafagas", function()
+    local b = Bandolier.new({ "dinamita", "fuego", "rebote", "plomo", "plomo", "fogueo", "fogueo" })
+    local load = Bot.load(b, nil, 12, 3)
+    t.eq(#load, 12)
+    -- 7 balas en 3 ráfagas: la mejor de cada ráfaga primero y las vacías al final.
+    t.eq(table.concat({ tostring(load[1]), tostring(load[4]), tostring(load[7]) }, ","), "dinamita,fuego,rebote")
+    -- Empezando en la recámara 11 (recarga sin giro): la misma secuencia, desde la 11.
+    local rot = Bot.load(b, nil, 12, 3, 11)
+    t.eq(rot[11], "dinamita"); t.eq(rot[2], "fuego"); t.eq(rot[5], "rebote"); t.eq(rot[6], false)
+    local fog = 0
+    for v = 0, 2 do
+        for j = 1, 3 do if load[v * 3 + j] == "fogueo" then fog = fog + 1 end end
+    end
+    t.eq(fog, 2)
+    for slot = 8, 12 do t.eq(load[slot], false, "vacía " .. slot) end
+    t.truthy(Loadout.from_data(b, load):is_valid(), "válida")
+    -- Con una recámara por disparo, la carga de siempre.
+    local one = Bot.load(b, nil, 6, 1)
+    local base = Bot.load(b, nil, 6)
+    for slot = 1, 6 do t.eq(one[slot], base[slot]) end
+end)
+
+S_extend("test_sim_por_personaje_y_arma", function()
+    local report = Sim.run(6, false, Weapons.order)
+    t.eq(#report, #Weapons.order * #Characters.sim_order, "una entrada por personaje y arma")
+    local seen = {}
+    for _, r in ipairs(report) do
+        t.truthy(Weapons[r.weapon] and r.weapon_name == Weapons[r.weapon].name, "arma en la entrada")
+        seen[r.id .. "/" .. r.weapon] = true
+        local list = {}
+        for seed = 1, 6 do list[seed] = Bot.play_run(r.id, seed, false, r.weapon).duels_won end
+        table.sort(list)
+        t.eq(r.median_streak, (list[3] + list[4]) / 2, "mediana " .. r.id .. " " .. r.weapon)
+    end
+    for _, w in ipairs(Weapons.order) do
+        for _, id in ipairs(Characters.sim_order) do t.truthy(seen[id .. "/" .. w], id .. "/" .. w) end
+    end
+    local text = Sim.format_matrix(report)
+    for _, w in ipairs(Weapons.order) do t.truthy(text:find(Weapons[w].name, 1, true), "columna " .. w) end
+    t.truthy(text:find("relación", 1, true), "relación mejor/peor")
+    t.truthy(#Sim.format(report, Sim.run(6, true, Weapons.order)) > 0, "formato con comparación")
+    -- Por defecto, solo el revólver (informe de siempre).
+    local def = Sim.run(3)
+    t.eq(#def, #Characters.sim_order); t.eq(def[1].weapon, Weapons.default)
+end)
+
+S_extend("test_sim_relacion_mejor_peor", function()
+    local function rep(...)
+        local out = {}
+        for i, m in ipairs({ ... }) do out[i] = { median_streak = m, name = "p" .. i, weapon_name = "w" } end
+        return out
+    end
+    local b = Sim.balance(rep(4, 8, 5))
+    t.eq(b.ratio, 2); t.eq(b.ok, true); t.eq(b.best.median_streak, 8); t.eq(b.worst.median_streak, 4)
+    t.eq(Sim.balance(rep(4, 8.5)).ok, false, "más del doble")
+    t.eq(Sim.balance(rep(0, 1)).ok, false, "peor 0 y mejor > 0")
+    t.eq(Sim.balance(rep(0, 0)).ok, true)
+    t.eq(Sim.balance({}), nil)
+end)
 
 return S

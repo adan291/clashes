@@ -334,4 +334,64 @@ function S.test_ruleta_no_cambia_el_resultado_y_saltar_no_suena()
     t.eq(a.ticks.player, #log.player - 1, "contador de clics")
 end
 
+-- Poses de los pistoleros (Spec 006, R1.3 y R1.4): salen solo de los eventos.
+local function new_anim()
+    local d = Duel.new(Characters.chico, Rivals.forastero, 1)
+    local a = Anim.new()
+    a:reset(d)
+    return a, d
+end
+
+function S.test_pose_por_evento()
+    local a = new_anim()
+    t.eq(a.pose.player.name, "idle")
+    a:apply({ type = "fire", who = "player", slot = 1, bullet = "plomo" })
+    t.eq(a.pose.player.name, "fire", "disparar una bala")
+    a:apply({ type = "damage", target = "rival", amount = 2, absorbed = 0 })
+    t.eq(a.pose.rival.name, "hit", "recibir daño")
+    a:apply({ type = "damage", target = "player", amount = 0, absorbed = 1 })
+    t.eq(a.pose.player.name, "fire", "el escudo lo para todo: sin pose de daño")
+    a:apply({ type = "reload", who = "rival", bullets = { "plomo" } })
+    t.eq(a.pose.rival.name, "reload", "recargar")
+    a:apply({ type = "fire", who = "player", slot = 2, bullet = nil })
+    t.eq(a.pose.player.name, "fire", "la recámara vacía no cambia la pose")
+    a:apply({ type = "win", who = "player" })
+    t.eq(a.pose.player.name, "win")
+    t.eq(a.pose.rival.name, "dead")
+    a:apply({ type = "damage", target = "rival", amount = 1, absorbed = 0 })
+    t.eq(a.pose.rival.name, "dead", "muerto no vuelve a moverse")
+end
+
+function S.test_pose_vuelve_a_quieto_y_final_se_queda()
+    local a = new_anim()
+    a:apply({ type = "fire", who = "player", slot = 1, bullet = "plomo" })
+    for _ = 1, 120 do a:update(DT) end
+    t.eq(a.pose.player.name, "idle", "tras disparar vuelve a quieto")
+    a:apply({ type = "win", who = "rival" })
+    for _ = 1, 600 do a:update(DT) end
+    t.eq(a.pose.player.name, "dead")
+    t.eq(a.pose.rival.name, "win")
+end
+
+-- Un duelo entero saltado con finish(): las poses finales son las del ganador real, y las poses
+-- no cambian el duelo.
+function S.test_poses_al_final_del_duelo()
+    for seed = 1, 20 do
+        local run = Run.new("chico", seed)
+        local ev = assert(run:close_and_spin())
+        local a = Anim.new()
+        a:reset(run.duel)
+        a:push(ev)
+        a:finish()
+        local evs = Bot.play_duel(run.duel)
+        local winner = run.duel.winner
+        if type(evs) == "table" then a:push(evs) end
+        a:finish()
+        a:sync(run.duel)
+        t.eq(run.duel.winner, winner, "la animación no cambia el ganador")
+        t.eq(a.pose[winner].name, "win", "semilla " .. seed)
+        t.eq(a.pose[winner == "player" and "rival" or "player"].name, "dead", "semilla " .. seed)
+    end
+end
+
 return S

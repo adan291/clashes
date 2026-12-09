@@ -17,6 +17,9 @@ M.CLIP = { shot = { seconds = 1.1, fade = 0.4 } }
 M.ONSET = 0.05      -- amplitud que marca el inicio del golpe
 M.PREROLL = 0.002   -- segundos que se dejan antes del golpe
 
+-- Efectos silenciados (tecla N, preferencia guardada por src/ui/music.lua).
+M.muted = false
+
 -- Origen de cada sonido tras generate(): ruta del archivo o "síntesis".
 M.origin = {}
 
@@ -241,7 +244,7 @@ function M.generate()
 end
 
 function M.play(name)
-    if not name or not love.audio or not love.sound then return end
+    if not name or M.muted or not love.audio or not love.sound then return end
     if not sources then
         local ok, err = pcall(M.generate)
         if not ok then

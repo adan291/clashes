@@ -27,6 +27,8 @@ local Bandolier = require("src.rules.bandolier")
 
 local M = {}
 
+M.music_key = "event"
+
 local Cfg = Balance.events
 
 M.L = {

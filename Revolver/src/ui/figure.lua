@@ -35,6 +35,7 @@ function M.compose(fig, pose_name, frame)
         local id = def[layer]
         local item = id and Figures.catalog[layer][id]
         if not item then error("falta la capa " .. layer .. " (" .. tostring(id) .. ")") end
+        local recolor = def.recolor and def.recolor[layer] or {} -- acabados de aspecto (R4.1)
         for _, part in ipairs(item.parts) do
             if (not part.arm or part.arm == pose.arm) and (not part.face or part.face == face) then
                 local off = fr[part.group] or { 0, 0 }
@@ -42,7 +43,7 @@ function M.compose(fig, pose_name, frame)
                     for px = 1, #row do
                         local ch = row:sub(px, px)
                         if ch ~= "." then
-                            local name = item.colors[ch] or Figures.COMMON[ch]
+                            local name = recolor[ch] or item.colors[ch] or Figures.COMMON[ch]
                             local color = name and Palette[name]
                             if not color then
                                 error("carácter sin color '" .. ch .. "' en " .. layer .. " " .. id)
@@ -65,7 +66,7 @@ function M.compose(fig, pose_name, frame)
         muzzle = { muzzle[1] + off[1], muzzle[2] + off[2] }
     end
     return { w = W, h = H, rows = rows, flash = fr.flash == true, hurt = fr.hurt == true,
-        face = face, muzzle = muzzle }
+        face = face, muzzle = muzzle, rot = fr.rot }
 end
 
 -- Duración total de una pose.
@@ -92,7 +93,16 @@ local cache = {}
 
 local function key(def, pose_name, frame)
     local k = { pose_name, frame }
-    for _, layer in ipairs(Figures.LAYERS) do k[#k + 1] = tostring(def[layer]) end
+    for _, layer in ipairs(Figures.LAYERS) do
+        k[#k + 1] = tostring(def[layer])
+        local rc = def.recolor and def.recolor[layer]
+        if rc then -- otro acabado = otra imagen (se recompone al cambiar de aspecto)
+            local chars = {}
+            for ch in pairs(rc) do chars[#chars + 1] = ch end
+            table.sort(chars)
+            for _, ch in ipairs(chars) do k[#k + 1] = ch .. "=" .. rc[ch] end
+        end
+    end
     return table.concat(k, "|")
 end
 
@@ -122,7 +132,16 @@ function M.draw(fig, pose_name, t, x, y, scale, flip)
     x, y = math.floor(x), math.floor(y)
     local w = g.hurt and Figures.HURT_TINT or Palette.blanco
     love.graphics.setColor(w[1], w[2], w[3], 1)
-    if flip then
+    if g.rot then
+        -- Girado sobre el centro de la imagen, que cae en Figures.FALL (espejado si flip).
+        local r, cx, cy = math.rad(g.rot), Figures.FALL[1], Figures.FALL[2]
+        local ox, oy = g.w / 2, g.h / 2
+        if flip then
+            love.graphics.draw(img, x + (g.w - cx) * scale, y + cy * scale, -r, -scale, scale, ox, oy)
+        else
+            love.graphics.draw(img, x + cx * scale, y + cy * scale, r, scale, scale, ox, oy)
+        end
+    elseif flip then
         love.graphics.draw(img, x + g.w * scale, y, 0, -scale, scale)
     else
         love.graphics.draw(img, x, y, 0, scale, scale)

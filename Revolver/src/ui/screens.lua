@@ -2,29 +2,48 @@
 -- enter(...), leave(), update(dt), draw(), keypressed(key), mousepressed(x, y, button),
 -- mousereleased(x, y, button), mousemoved(x, y).
 -- Solo la pantalla de arriba recibe update y entrada; se dibuja solo la de arriba.
+-- `M.on_change(pantalla)` (opcional) avisa de la pantalla activa tras cada cambio (la música).
 local M = {}
 
 local stack = {}
+
+M.on_change = nil
+
+local function changed()
+    if M.on_change and stack[#stack] then M.on_change(stack[#stack]) end
+end
 
 function M.top()
     return stack[#stack]
 end
 
-function M.push(screen, ...)
+local function push(screen, ...)
     stack[#stack + 1] = screen
     if screen.enter then screen:enter(...) end
 end
 
-function M.pop()
+local function pop()
     local screen = table.remove(stack)
     if screen and screen.leave then screen:leave() end
     return screen
 end
 
--- Sustituye la pantalla de arriba.
+function M.push(screen, ...)
+    push(screen, ...)
+    changed()
+end
+
+function M.pop()
+    local screen = pop()
+    changed()
+    return screen
+end
+
+-- Sustituye la pantalla de arriba (un solo aviso: la de debajo no llega a anunciarse).
 function M.switch(screen, ...)
-    M.pop()
-    M.push(screen, ...)
+    pop()
+    push(screen, ...)
+    changed()
 end
 
 local function forward(name, ...)

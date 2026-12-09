@@ -36,7 +36,7 @@ function S.test_guardar_y_cargar()
     with_tmp(function()
         T.eq(Save.save_best("chico", 4), true, "nueva mejor")
         T.eq(Save.load_best().chico, 4, "cargada")
-        T.eq(love.filesystem.read(TMP), "version=1\nchico=4\n", "formato")
+        T.eq(love.filesystem.read(TMP), "version=2\nbest.chico=4\n", "formato")
     end)
 end
 
@@ -77,7 +77,13 @@ function S.test_archivo_danado_se_ignora()
         "",
         "basura sin sentido \0\1\2",
         "return {chico = 9}",
+        "version=3\nbest.chico=4\n",
         "version=2\nchico=4\n",
+        "version=2\nbest.chico=2\nbest.chico=5\n",
+        "version=2\nunlocked.hat_x=2\n",
+        "version=2\nequipped.hat=9x\n",
+        "version=2\nextra.hat=1\n",
+        "version=1\nbest.chico=2\n",
         "chico=4\nversion=1\n",
         "version=1\nchico=-3\n",
         "version=1\nchico=3.5\n",

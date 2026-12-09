@@ -1,6 +1,6 @@
 -- Partida: una racha de duelos hasta la primera derrota (Spec 004 R1). Reglas puras.
 --
---   local run = Run.new("chico", semilla)      -- fase "load" del duelo 1
+--   local run = Run.new("chico", id_arma, semilla)  -- fase "load" del duelo 1 (arma opcional)
 --   run:loadout():place(6, "plomo")            -- edita la carga (src/rules/loadout.lua)
 --   local ev = run:close_and_spin()            -- valida, guarda la carga y empieza run.duel
 --   ... se juega run.duel con sus acciones ...
@@ -64,6 +64,7 @@ local Conditions = require("src.rules.conditions")
 local Events = require("src.rules.events")
 local Balance = require("src.data.run")
 local Weapons = require("src.data.weapons")
+local Health = require("src.rules.health")
 
 local M = {}
 M.__index = M
@@ -103,7 +104,13 @@ local function open_event_and_reward(self, count)
     self.phase = self.event and "event" or "reward"
 end
 
-function M.new(character_id, seed)
+-- Run.new(personaje, arma, semilla). Compatibilidad: Run.new(personaje, semilla) usa el arma por
+-- defecto (si el segundo argumento no es un texto y no hay tercero, es la semilla).
+function M.new(character_id, weapon_id, seed)
+    if seed == nil and type(weapon_id) ~= "string" then weapon_id, seed = nil, weapon_id end
+    weapon_id = weapon_id or Weapons.default
+    local w = Weapons[weapon_id]
+    if type(w) ~= "table" or not w.capacity then error("arma desconocida: " .. tostring(weapon_id), 2) end
     local c = Characters[character_id]
     if not c or type(c) ~= "table" or not c.bullets or not c.bandolier then
         error("personaje desconocido: " .. tostring(character_id), 2)
@@ -111,8 +118,9 @@ function M.new(character_id, seed)
     local self = setmetatable({}, M)
     self.rng = Rng.new(seed)
     self.character = c
-    self.weapon = Weapons[Weapons.default]
-    self.hp = c.hp
+    self.weapon_id = weapon_id
+    self.weapon = w
+    self.hp = Health.max(self) -- salud máxima: la del personaje más el modificador del arma (D-067)
     self.bandolier = Bandolier.new(c.bandolier)
     self.bullets = {}
     for i = 1, self.weapon.capacity do self.bullets[i] = c.bullets[i] or false end
@@ -152,7 +160,7 @@ function M:close_and_spin()
     local def = {
         name = c.name,
         hp = self.hp,
-        max_hp = c.hp,
+        max_hp = Health.max(self),
         bullets = self.bullets,
         bandolier = self.bandolier:list(),
         trait = c.trait,
@@ -185,7 +193,7 @@ function M:finish_duel()
         return
     end
     self.streak = self.streak + 1
-    self.healed = math.min(self.character.hp, self.hp + Balance.heal_between_duels) - self.hp
+    self.healed = math.min(Health.max(self), self.hp + Balance.heal_between_duels) - self.hp
     self.hp = self.hp + self.healed
     roll_duel(self, self.streak + 1)
     open_event_and_reward(self, self.opponent.boss and Balance.boss_reward_count or Balance.reward_count)
@@ -258,6 +266,7 @@ function M:to_data()
     end
     return {
         character = self.character.id,
+        weapon = self.weapon_id,
         bandolier = self.bandolier:to_data(),
         load = load,
     }

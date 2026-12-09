@@ -5,6 +5,7 @@
 --   --frames N [--shot F]     arranca, captura en el fotograma N y sale con 0
 --   --char ID --seed N        salta la selección: pantalla de carga de ese personaje (Espacio la
 --                             cierra y empieza el duelo); --seed fija la semilla (1 con --frames)
+--   --weapon ID               con --char, el arma (revolver, shotgun, carbine, gatling); sin bloqueo
 --   --keys a,b,c              teclas que se pulsan al empezar (para capturas de estados concretos);
 --                             "wait" termina la animación pendiente sin pulsar nada
 --   --add a,b,c               con --char, añade esas balas a la cartuchera (capturas con la
@@ -18,8 +19,11 @@
 --   --final                   con --char, el bot juega la racha entera y abre la pantalla final
 --   --savefile F              usa F (carpeta de guardado) para la mejor racha en vez de best.txt
 --                             (capturas sin tocar la marca real)
+--                             Música solo al jugar (no con --test, --sim ni --frames).
+--                             M silencia la música y N los efectos (se guarda en prefs.txt).
 --   --sprites                 hoja de prueba del estilo pixel (lienzo, paleta, sprites, fuentes)
---   --figures                 hoja de prueba del pistolero (Spec 006, tarea 2)
+--   --figures                 hoja de prueba de los pistoleros (Spec 006); Espacio cambia de
+--                             página (con --keys space,space se captura la tercera)
 
 local mode = { kind = "game", frames = nil, shot = nil, sims = 0, count = 0, char = nil, seed = nil, keys = {}, add = {} }
 
@@ -30,6 +34,7 @@ local function parse(args)
         if a == "--frames" then mode.frames = tonumber(args[i + 1]) end
         if a == "--shot" then mode.shot = args[i + 1] end
         if a == "--char" then mode.char = args[i + 1] end
+        if a == "--weapon" then mode.weapon = args[i + 1] end
         if a == "--sprites" then mode.sheet = true end
         if a == "--figures" then mode.sheet = "figures" end
         if a == "--seed" then mode.seed = tonumber(args[i + 1]) end
@@ -48,7 +53,7 @@ local function parse(args)
     end
 end
 
-local Screens
+local Screens, Music
 local Canvas, Sheet
 
 function love.load(args)
@@ -60,6 +65,9 @@ function love.load(args)
         Canvas.init()
         Sheet = require(mode.sheet == "figures" and "src.ui.figure_sheet" or "src.ui.sprite_sheet")
         if Sheet.report then Sheet.report() end
+        if Sheet.keypressed then
+            for _, k in ipairs(mode.keys) do Sheet.keypressed(k) end
+        end
         return
     end
 
@@ -71,20 +79,28 @@ function love.load(args)
 
     if mode.kind == "sim" then
         local Sim = require("src.rules.sim")
-        print(Sim.format(Sim.run(mode.sims), Sim.run(mode.sims, true)))
+        -- Spec 006 R3.4: por personaje y arma; el bot aleatorio, para comparar, en las 4 también.
+        local order = require("src.data.weapons").order
+        local report = Sim.run(mode.sims, false, order)
+        print(Sim.format(report, Sim.run(mode.sims, true, order)))
+        print(Sim.format_matrix(report))
         love.event.quit(0)
         return
     end
 
     local seed = mode.seed or (mode.frames and 1) or os.time()
     Screens = require("src.ui.screens")
+    Music = require("src.ui.music")
+    -- Música solo al jugar: no en --test, --sim ni en capturas (--frames).
+    if not mode.frames then Music.start() end
+    Screens.on_change = Music.on_screen
     if mode.savefile then require("src.save").set_file(mode.savefile) end
     if mode.char and mode.event then
         -- Solo capturas: partida real hasta el evento pedido (el bot juega el duelo 1).
         local Run, Bot = require("src.rules.run"), require("src.rules.bot")
         local run
         for s = seed, seed + 5000 do
-            local r = Run.new(mode.char, s)
+            local r = Run.new(mode.char, mode.weapon, s)
             for _, id in ipairs(mode.add) do r.bandolier:add(id) end
             r:close_and_spin()
             Bot.play_duel(r.duel)
@@ -99,7 +115,7 @@ function love.load(args)
     elseif mode.char and mode.final then
         -- Solo capturas: el bot juega la racha hasta perder y se abre el final.
         local Run, Bot = require("src.rules.run"), require("src.rules.bot")
-        local r = Run.new(mode.char, seed)
+        local r = Run.new(mode.char, mode.weapon, seed)
         while r.phase ~= "over" do
             Bot.load_and_spin(r)
             Bot.play_duel(r.duel)
@@ -117,7 +133,7 @@ function love.load(args)
         local Run, Bot = require("src.rules.run"), require("src.rules.bot")
         local found
         for s = seed, seed + 5000 do
-            local r = Run.new(mode.char, s)
+            local r = Run.new(mode.char, mode.weapon, s)
             local ok = true
             while r:duel_number() < mode.duel do
                 Bot.load_and_spin(r)
@@ -138,7 +154,7 @@ function love.load(args)
         print("duelo " .. mode.duel .. " con la semilla " .. seed)
         Screens.push(require(mode.reward and "src.ui.reward" or "src.ui.load_view"), found, seed)
     elseif mode.char then
-        local run = require("src.rules.run").new(mode.char, seed)
+        local run = require("src.rules.run").new(mode.char, mode.weapon, seed)
         for _, id in ipairs(mode.add) do run.bandolier:add(id) end
         Screens.push(require("src.ui.load_view"), run, seed)
     else
@@ -158,6 +174,7 @@ function love.update(dt)
     -- momento de la animación, vaya la máquina a los fotogramas que vaya.
     if mode.frames then dt = 1 / 60 end
     if Screens then Screens.update(dt) end
+    if Music then Music.update(dt) end
     if Sheet and Sheet.update then Sheet.update(dt) end
     if not mode.frames then return end
     mode.count = mode.count + 1
@@ -181,6 +198,8 @@ end
 
 function love.keypressed(key)
     if key == "escape" then love.event.quit(0) return end
+    if Sheet and Sheet.keypressed then Sheet.keypressed(key) end
+    if Music and Music.enabled and Music.keypressed(key) then return end
     if Screens then Screens.keypressed(key) end
 end
 

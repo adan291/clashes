@@ -1,10 +1,20 @@
--- Armas: parámetros del tambor que leen las reglas (R8). Números provisionales.
+-- Armas: parámetros del tambor que leen las reglas (R8; Spec 006 R3). Números provisionales.
+-- Las reglas leen estos campos, nunca el id del arma. Un campo que falta vale su valor por defecto.
 --   capacity         recámaras del tambor
 --   spin_on_start    el tambor gira solo al empezar el duelo
---   spin_on_reload   el tambor gira solo tras recargar (se usa desde la tarea 4)
+--   spin_on_reload   el tambor gira solo tras recargar; si no, el puntero vuelve a la recámara 1
 --   voluntary_spins  giros que el jugador puede gastar por duelo
---   reload_turns     turnos que cuesta recargar (se usa desde la tarea 4)
--- Solo hay un arma jugable: el revólver.
+--   reload_turns     turnos que cuesta recargar (el turno de recargar y los siguientes en que el
+--                    otro lado dispara sin que el recargador actúe)
+--   circular         (true) tras la última recámara el puntero vuelve a la primera; si es false,
+--                    pasa de la última y sin balas por delante la recarga es obligatoria
+--   shots_per_fire   (1) recámaras que resuelve cada disparo, seguidas
+--   can_fire_all     (false) el jugador puede disparar 1 hasta todas las recámaras que le quedan
+--                    por delante en un mismo disparo (player_fire(n)); el rival dispara shots_per_fire
+--   max_hp_mod       (0) suma a la salud máxima del jugador en la partida (negativo = menos)
+--   layout           "circle" | "row": cómo se dibuja el tambor (solo presentación)
+--   unlock_streak    mejor racha necesaria para desbloquearla (0 = desde el principio)
+--   name, pro, con   textos de la selección (solo presentación): nombre, ventaja e inconveniente
 local M = {}
 
 M.revolver = {
@@ -13,8 +23,74 @@ M.revolver = {
     spin_on_reload = true,
     voluntary_spins = 2,
     reload_turns = 1,
+    circular = true,
+    shots_per_fire = 1,
+    can_fire_all = false,
+    max_hp_mod = 0,
+    layout = "circle",
+    unlock_streak = 0,
+    name = "Revólver",
+    pro = "Equilibrado: 6 recámaras, 2 giros y recarga de 1 turno.",
+    con = "Ninguno en especial.",
+}
+
+-- Recortada: dos caños en fila. Se dispara uno o los dos; sin balas por delante, recarga.
+-- D-069 (equilibrio, Spec 006 R3.5): gira sola al empezar y al recargar (si cae en el caño 2 solo
+-- tiene esa bala) y -2 de salud máxima. Sin giros voluntarios.
+M.shotgun = {
+    capacity = 2,
+    spin_on_start = true,
+    spin_on_reload = true,
+    voluntary_spins = 0,
+    reload_turns = 1,
+    circular = false,
+    shots_per_fire = 1,
+    can_fire_all = true,
+    max_hp_mod = -2,
+    layout = "row",
+    unlock_streak = 3,
+    name = "Recortada",
+    pro = "Dos caños: en tu turno disparas uno o los dos a la vez.",
+    con = "Gira sola: si cae en el 2.º caño, una bala. 2 de salud menos.",
+}
+
+-- Carabina: 8 recámaras en fila que no giran ni vuelven al principio.
+M.carbine = {
+    capacity = 8,
+    spin_on_start = false,
+    spin_on_reload = false,
+    voluntary_spins = 0,
+    reload_turns = 1,
+    circular = false,
+    shots_per_fire = 1,
+    can_fire_all = false,
+    max_hp_mod = 0,
+    layout = "row",
+    unlock_streak = 6,
+    name = "Carabina",
+    pro = "8 recámaras en fila que no giran: tú mandas en el orden.",
+    con = "No vuelve a la primera: al llegar al final hay que recargar.",
+}
+
+-- Trilladora: 12 recámaras, 3 por disparo, recarga de 2 turnos y -2 de salud máxima.
+M.gatling = {
+    capacity = 12,
+    spin_on_start = false,
+    spin_on_reload = false,
+    voluntary_spins = 0,
+    reload_turns = 2,
+    circular = true,
+    shots_per_fire = 3,
+    can_fire_all = false,
+    max_hp_mod = -2,
+    layout = "circle",
+    unlock_streak = 10,
+    name = "Trilladora",
+    pro = "12 recámaras y cada disparo resuelve 3 balas seguidas.",
+    con = "Recargar cuesta 2 turnos, no gira y tienes 2 de salud menos.",
 }
 
 M.default = "revolver"
+M.order = { "revolver", "shotgun", "carbine", "gatling" } -- selección y simulación
 
 return M

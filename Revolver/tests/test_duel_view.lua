@@ -60,8 +60,14 @@ function S.test_botones_disparar_girar_recargar()
     local list = v:buttons()
     t.eq(keys(list), "space,g,r")
     t.truthy(list[3].label:find("pierdes el turno", 1, true), list[3].label)
+    -- Spec 006 (D-064): en fila bajo los pistoleros, sobre las filas de balas y dentro del cartel.
+    local L, prev = DuelView.L, nil
+    local fig_bottom = L.player.fig.y + require("src.data.figures").H * require("src.data.figures").DUEL_SCALE
     for _, b in ipairs(list) do
-        t.truthy(b.y + b.h <= DuelView.L.player.count.y, "el botón no pisa el contador: " .. b.label)
+        t.truthy(b.y >= fig_bottom and b.y + b.h <= L.player.rows.y, "el botón no pisa pistoleros ni filas: " .. b.label)
+        t.truthy(b.x >= 12 and b.x + b.w <= 628, "dentro del cartel: " .. b.label)
+        if prev then t.truthy(b.x >= prev.x + prev.w, "sin solaparse: " .. b.label) end
+        prev = b
     end
 end
 

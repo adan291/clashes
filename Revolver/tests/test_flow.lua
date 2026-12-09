@@ -66,7 +66,7 @@ end
 function S.test_seleccion_ofrece_los_cuatro_personajes_y_pasa_a_la_carga()
     Select:enter(7)
     local cards = Select:cards()
-    local ids = { "chico", "tahur", "viuda", "predicador" }
+    local ids = { "chico", "tahur", "viuda", "juana" } -- D-074: El Predicador bloqueado
     t.eq(#cards, 4)
     for i, id in ipairs(ids) do
         t.eq(cards[i].id, id)

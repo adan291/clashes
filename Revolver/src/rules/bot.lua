@@ -78,6 +78,10 @@ end
 function M.want_reload(duel)
     if not duel:can_reload() then return false end
     if duel:must_reload() then return true end
+    -- Spec 006 R3.4: con armas que disparan varias recámaras o tardan más de un turno en recargar,
+    -- la recarga voluntaria cuesta más de lo que salva (las balas siguientes rompen el escudo).
+    local w = duel.weapon
+    if (w.shots_per_fire or 1) > 1 or (w.reload_turns or 1) > 1 or w.can_fire_all then return false end
     local bullet = duel.player.cylinder:peek(0)
     if not bullet then return false end
     local dmg = direct_damage(duel, bullet)
@@ -93,7 +97,9 @@ end
 function M.reload(duel)
     local lo = duel:player_reload_start()
     local n = lo:size()
-    local want = M.load(duel.player.bandolier, nil, n)
+    local cyl, w = duel.player.cylinder, duel.weapon
+    local start = (cyl.circular and not w.spin_on_reload) and cyl.pointer or 1
+    local want = M.load(duel.player.bandolier, nil, n, w.shots_per_fire, start)
     for slot = 1, n do lo:clear(slot) end
     for slot = 1, n do
         if want[slot] then assert(lo:place(slot, want[slot]), "recarga del bot no válida") end
@@ -121,8 +127,16 @@ function M.player_step(duel)
         if duel:can_choose_spin() then add(M.choose_spin(duel)) end
         if duel:is_over() then return events end
     end
-    add(duel:player_fire())
+    add(duel:player_fire(M.shots(duel)))
     return events
+end
+
+-- Recámaras que dispara el bot (Spec 006 R3.4). Si el arma deja elegir (can_fire_all), dispara
+-- todas las que le quedan por delante: vaciar el tambor y recargar gasta menos turnos que
+-- disparar de una en una. Si no, nil (las del arma, shots_per_fire).
+function M.shots(duel)
+    if duel:can_fire_all() then return duel:max_shots() end
+    return nil
 end
 
 -- Juega el duelo actual de la partida hasta el final. Devuelve los eventos.
@@ -220,9 +234,16 @@ end
 
 -- Diligencia: con salud > ROB_ABOVE asalta y salen las peores que no caben; si no, coge la mejor
 -- con la misma regla que la recompensa (o pasa).
+-- Los umbrales de salud suben con la salud que quita el arma (Spec 006 R3.4): con 2 de salud máxima
+-- menos, el bot asalta solo con 2 más de salud y cura antes (medido: juega mejor que con los umbrales
+-- fijos o rebajados). Con el revólver (max_hp_mod = 0) no cambian.
+local function hp_shift(run)
+    return -(run.weapon and run.weapon.max_hp_mod or 0)
+end
+
 function decide.diligencia(run, ev)
     local b = run.bandolier
-    if run.hp > M.ROB_ABOVE then
+    if run.hp > M.ROB_ABOVE + hp_shift(run) then
         local over = math.max(0, b:size() + #ev.offer - b.max)
         return { rob = true, discards = worst_positions(b:list(), over) }
     end
@@ -235,7 +256,7 @@ end
 
 -- Saloon: cura con salud < HEAL_BELOW; si no, +1 a su bala más valiosa que lo admita (si puede pagar).
 function decide.saloon(run, ev, cfg)
-    if run.hp < M.HEAL_BELOW then return { heal = true } end
+    if run.hp < M.HEAL_BELOW + hp_shift(run) then return { heal = true } end
     if run.hp - cfg.cost < 1 then return nil end
     local banned = {}
     for _, id in ipairs(cfg.no_bonus) do banned[id] = true end
@@ -317,7 +338,7 @@ function R.player_step(duel, rng)
         choose()
         if duel:is_over() then return events end
     end
-    add(duel:player_fire())
+    add(duel:player_fire(duel:can_fire_all() and rng:random(duel:max_shots()) or nil))
     return events
 end
 
@@ -375,7 +396,8 @@ end
 -- la que El Chico dispara dos veces. Si hay menos balas que recámaras, el resto queda vacío.
 -- capacity: recámaras del arma (por defecto, las del arma por defecto).
 -- Devuelve una lista de `capacity` (false = vacía). No modifica la cartuchera.
-function M.load(bandolier, character, capacity)
+-- per: recámaras por disparo del arma (shots_per_fire, por defecto 1); start: ver más abajo.
+function M.load(bandolier, character, capacity, per, start)
     local _ = character -- la regla vale igual para todos; con El Chico importa la recámara 1
     capacity = capacity or Weapons[Weapons.default].capacity
     local list = bandolier:list()
@@ -391,6 +413,27 @@ function M.load(bandolier, character, capacity)
         local i = idx[slot]
         out[slot] = i and list[i] or false
     end
+    per = per or 1
+    if per <= 1 then return out end
+    -- Spec 006 R3.4: con varias recámaras por disparo, las balas cargadas se reparten entre las
+    -- ráfagas que hacen falta para dispararlas (la mejor de cada ráfaga primero), en vez de juntar
+    -- las mejores en la primera y las flojas (Fogueo) en la última.
+    -- Posición i (1 = la que dispara primero): ráfaga ceil(i/per). Primero la primera recámara de
+    -- cada ráfaga, luego la segunda, etc. start: recámara por la que empieza a disparar (tras una
+    -- recarga sin giro el puntero de un tambor circular no vuelve a la 1).
+    local live = {}
+    for slot = 1, capacity do if out[slot] then live[#live + 1] = out[slot] end end
+    local n, volleys = #live, math.ceil(#live / per)
+    local spread, k = {}, 1
+    for j = 0, per - 1 do
+        for v = 1, volleys do
+            local pos = (v - 1) * per + j + 1
+            if pos <= n then spread[pos] = live[k]; k = k + 1 end
+        end
+    end
+    start = start or 1
+    for slot = 1, capacity do out[slot] = false end
+    for i = 1, n do out[(start - 1 + i - 1) % capacity + 1] = spread[i] end
     return out
 end
 
@@ -399,7 +442,7 @@ end
 function M.load_and_spin(run, rng)
     local lo = run:loadout()
     local n = lo:size()
-    local want = rng and M.random.load(run.bandolier, n, rng) or M.load(run.bandolier, run.character, n)
+    local want = rng and M.random.load(run.bandolier, n, rng) or M.load(run.bandolier, run.character, n, run.weapon.shots_per_fire)
     for slot = 1, n do lo:clear(slot) end
     for slot = 1, n do
         if want[slot] then
@@ -417,8 +460,9 @@ end
 -- disparo del jugador (todos los impactos desde su evento "fire" hasta el siguiente "fire" o "turn",
 -- sin quemaduras ni mechas), y la bala que lo hizo.
 -- random: true = bot aleatorio (M.random), con su propio generador de semilla `seed`.
-function M.play_run(character_id, seed, random)
-    local run = Run.new(character_id, seed)
+-- weapon_id: arma de la partida (por defecto, Weapons.default).
+function M.play_run(character_id, seed, random, weapon_id)
+    local run = Run.new(character_id, weapon_id or Weapons.default, seed)
     local rng = random and Rng.new(seed) or nil
     local events = M.load_and_spin(run, rng)
     local stats = { result = nil, duels_won = 0, duels = 1, player_turns = 0, damage_dealt = 0, damage_taken = 0,

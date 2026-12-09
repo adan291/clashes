@@ -95,12 +95,21 @@ local function duel_print(char, seed)
     return #events .. ":" .. digest(table.concat(lines, ";"))
 end
 
+-- Las huellas son de los 4 personajes originales: los nuevos (Juana, D-074) no las cambian.
+local ORIGINAL = { "chico", "tahur", "viuda", "predicador" }
+local IS_ORIGINAL = { chico = true, tahur = true, viuda = true, predicador = true }
+
 local function sim_print()
     local report = Sim.run(SIM_GAMES)
     local rows = {}
     for _, r in ipairs(report) do
+        if not IS_ORIGINAL[r.id] then goto continue end
         local keys = {}
-        for k in pairs(r) do keys[#keys + 1] = k end
+        -- weapon y weapon_name (Spec 006, tarea 9) son etiquetas: fuera de la huella, que sigue
+        -- comprobando que los números del revólver no cambian.
+        for k in pairs(r) do
+            if k ~= "weapon" and k ~= "weapon_name" then keys[#keys + 1] = k end
+        end
         table.sort(keys)
         local cells = {}
         for _, k in ipairs(keys) do
@@ -108,6 +117,7 @@ local function sim_print()
             cells[#cells + 1] = k .. "=" .. (type(v) == "number" and string.format("%.6f", v) or tostring(v))
         end
         rows[#rows + 1] = table.concat(cells, ",")
+        ::continue::
     end
     local s = table.concat(rows, "|")
     return digest(s), s
@@ -115,7 +125,7 @@ end
 
 function S.test_huella_de_40_duelos_del_bot()
     local got, n = {}, 0
-    for _, char in ipairs(Characters.sim_order) do
+    for _, char in ipairs(ORIGINAL) do
         for seed = 1, SEEDS do
             local key = char .. "/" .. seed
             got[key] = duel_print(char, seed)
@@ -124,7 +134,7 @@ function S.test_huella_de_40_duelos_del_bot()
     end
     t.eq(n, 40, "40 duelos")
     local mismatch = {}
-    for _, char in ipairs(Characters.sim_order) do
+    for _, char in ipairs(ORIGINAL) do
         for seed = 1, SEEDS do
             local key = char .. "/" .. seed
             if EXPECTED_DUELS[key] ~= got[key] then

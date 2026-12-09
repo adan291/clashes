@@ -440,4 +440,21 @@ function S.test_bonos_recarga_avisa_del_rebote_pendiente()
     t.eq(quiet:rebote_note(), nil)
 end
 
+-- En el juego la pantalla es el propio módulo (Screens.push(LoadView)): enter no puede pisar sus
+-- funciones, o la segunda carga de la partida falla ("attempt to call field 'geo'").
+function S.test_entrar_dos_veces_con_el_modulo_como_pantalla()
+    local before = {}
+    for k, v in pairs(LoadView) do before[k] = v end
+    local ok, err = pcall(function()
+        for _ = 1, 2 do LoadView:enter(Run.new("chico", 1), 1) end
+    end)
+    local clobbered = {}
+    for k, v in pairs(before) do
+        if type(v) == "function" and LoadView[k] ~= v then clobbered[#clobbered + 1] = k end
+    end
+    for k in pairs(LoadView) do if before[k] == nil then LoadView[k] = nil end end
+    for k, v in pairs(before) do LoadView[k] = v end
+    t.truthy(ok, tostring(err))
+    t.eq(table.concat(clobbered, ","), "", "funciones pisadas por enter")
+end
 return S

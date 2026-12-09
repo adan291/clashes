@@ -20,26 +20,47 @@ local Rivals = require("src.data.rivals")
 local Text = require("src.ui.text")
 local Anim = require("src.ui.anim")
 local Sfx = require("src.ui.sfx")
+local Figure = require("src.ui.figure")
+local Figures = require("src.data.figures")
+local Looks = require("src.ui.looks")
 
 local M = {}
+
+-- Música: la del jefe si el rival lo es, la del duelo si no.
+M.music_key = function(self)
+    local o = self.run and self.run.opponent
+    return (o and o.boss) and "boss" or "duel"
+end
 
 M.FORCED_TEXT = "SIN BALAS: RECARGA"
 
 local LOG_LINES = 3
 local LINE = 12          -- separación entre líneas de Monogram
-local S = 2              -- escala del tambor (81x81 -> 162x162)
-local DRUM_C = (Sprites.DRUM.size - 1) / 2
-local DRUM_HALF = Sprites.DRUM.size * S / 2
+-- Tambor (63x63) x2 = 126 px, con el mismo tamaño de píxel que el pistolero (D-062, D-075).
+local DS = Sprites.DRUM_S
+local S = Figures.DUEL_SCALE
+local DRUM_C = (DS.size - 1) / 2
+local DRUM_HALF = DS.size * S / 2
+local CH_HALF = DS.chamber * S / 2 -- media recámara en el lienzo
+local TS = Sprites.DRUM_T -- recámara pequeña (carabina en columna, trilladora)
+M.DRUM_SIZE = DS.size * S
+M.CHAR_W = 6 -- ancho de un carácter de Monogram (monoespaciada) para medir botones sin ventana
 
--- Disposición en píxeles del lienzo.
+-- Disposición en píxeles del lienzo (D-064). Cada lado: tambor por fuera y pistolero por dentro,
+-- mirándose; la columna central queda entre los dos pistoleros. fig: esquina de la silueta x2
+-- (80x112), junto al tambor y con los pies a la altura de su base (D-075).
+-- count: contador "Balas: N de M" bajo el tambor; rows: filas de balas debajo.
 M.L = {
-    -- count: contador "Balas: N de M" bajo el tambor; rows: filas de balas debajo.
-    player = { head = { x = 16, y = 14, w = 300 }, drum = { x = 16, y = 100 }, count = { y = 260 }, rows = { x = 16, y = 272, w = 300 } },
-    rival = { head = { x = 324, y = 14, w = 300 }, drum = { x = 462, y = 100 }, count = { y = 260 }, rows = { x = 324, y = 272, w = 300 } },
-    center = { x = 186, w = 272 },
-    button = { x = 202, y = 212, w = 240, h = 20, gap = 6 },
-    button3 = { y = 194, h = 18, gap = 4 }, -- tres botones: hasta y = 256, sobre las filas
+    player = { head = { x = 16, y = 14, w = 300 }, drum = { x = 18, y = 92 }, fig = { x = 146, y = 120 },
+        count = { y = 222 }, rows = { x = 16, y = 272, w = 300 } },
+    rival = { head = { x = 324, y = 14, w = 300 }, drum = { x = 494, y = 92 }, fig = { x = 414, y = 120 },
+        count = { y = 222 }, rows = { x = 324, y = 272, w = 300 } },
+    center = { x = 248, y = 80, w = 144 },
+    button = { y = 250, h = 18, gap = 8, pad = 8 }, -- fila de botones bajo los pistoleros
     log = { x = 16, y = 309, w = 608, h = 39 },
+    -- Desplazamiento del pistolero tumbado (último fotograma de dead): hacia el centro y abajo,
+    -- con los pies en el suelo y sin pisar su tambor.
+    fall = { x = 32, y = 14 },
 }
 
 local SHAKE = { x = 7, y = 4 }
@@ -89,6 +110,13 @@ function M.center_info(run)
         condition = c and (Text.condition_name(c) .. ": " .. Text.condition_short(c) .. ".") or nil,
         icon = c and Sprites.CONDITION_ICON[c] or nil,
     }
+end
+
+-- Pistolero de cada lado (id de src/data/figures.lua): el del personaje y el del rival del duelo.
+-- equipped (opcional): aspectos del jugador ({ [capa] = id }); el rival va siempre con los suyos.
+function M.figure_ids(run, equipped)
+    local w = run.weapon_id -- los dos pistoleros llevan el arma de la partida (el duelo la usa en ambos tambores)
+    return { player = Looks.dress(run.character.id, w, equipped), rival = Figures.armed(run.rival_id, w) }
 end
 
 -- Encola los eventos; las líneas del registro salen cuando la animación llega a ellas.
@@ -177,10 +205,10 @@ function M:buttons()
     local B = M.L.button
     local list = {}
     if self:busy() then return list end
-    local y = B.y
     local function add(label, key, action)
-        list[#list + 1] = { label = label, key = key, action = action, x = B.x, y = y, w = B.w, h = B.h }
-        y = y + B.h + B.gap
+        local chars = select(2, label:gsub("[^\128-\191]", ""))
+        list[#list + 1] = { label = label, key = key, action = action, y = B.y, h = B.h,
+            w = chars * M.CHAR_W + B.pad * 2 }
     end
     if d:can_choose_spin() then
         local cyl = d.player.cylinder
@@ -205,13 +233,13 @@ function M:buttons()
         local more = d.winner == "player" -- la racha sigue tras cada victoria
         add(more and "[Intro] Recompensa" or "[Intro] Ver resultado", "return", function() self:continue() end)
     end
-    -- Con tres botones (Disparar, Girar y Recargar) se compactan para no tapar las filas de balas.
-    if #list > 2 then
-        local C3 = M.L.button3
-        for i, b in ipairs(list) do
-            b.y = C3.y + (i - 1) * (C3.h + C3.gap)
-            b.h = C3.h
-        end
+    -- En una fila centrada en el lienzo.
+    local total = (#list - 1) * B.gap
+    for _, b in ipairs(list) do total = total + b.w end
+    local x = math.floor((Canvas.W - total) / 2)
+    for _, b in ipairs(list) do
+        b.x = x
+        x = x + b.w + B.gap
     end
     return list
 end
@@ -290,20 +318,46 @@ local function plural(n, one, many)
     return n .. " " .. (n == 1 and one or many)
 end
 
+-- Geometría del tambor según el arma (R3.3): "drum6" = el tambor de 6 recámaras con su sprite;
+-- "disk" = circular de otra capacidad (12), recámaras más pequeñas sobre un disco; "hrow" = fila corta
+-- horizontal (2 caños); "col" = fila larga (8) en columna junto al borde del cartel, porque en horizontal
+-- no cabe entre el tambor y el pistolero. s = tamaño de píxel de la recámara.
+M.COL_MARGIN = 40 -- ancho que se quita a los textos de debajo cuando hay columna
+local function drum_geo(weapon)
+    local n = weapon.capacity
+    if weapon.layout == "row" then
+        if n <= 4 then return { kind = "hrow", n = n, s = S, pitch = 44 } end
+        return { kind = "col", n = n, s = 2, pitch = 24, small = true }
+    end
+    if n == 6 then return { kind = "drum6", n = n, s = S } end
+    return { kind = "disk", n = n, s = 2, R = 48, small = true }
+end
+M.drum_geo = drum_geo
+
 -- Centro de la recámara `slot` con el tambor en la posición `rot` (decimal mientras gira).
 -- n: recámaras del tambor (capacidad del arma). El sprite del tambor solo dibuja 6.
-local function chamber_center(D, slot, rot, n)
+local function chamber_center(D, slot, rot, n, geo)
+    geo = geo or drum_geo({ capacity = n, layout = "circle" })
+    local cx, cy = D.x + DRUM_HALF, D.y + DRUM_HALF
+    if geo.kind == "hrow" then
+        return cx - n * geo.pitch / 2 + (slot - 0.5) * geo.pitch, cy
+    elseif geo.kind == "col" then
+        local x = D.x < Canvas.W / 2 and (D.x + 15) or (D.x + 2 * DRUM_HALF - 15)
+        return x, D.y - 16 + (slot - 0.5) * geo.pitch
+    elseif geo.kind == "disk" then
+        local a = -math.pi / 2 + (slot - rot) * 2 * math.pi / n
+        return cx + geo.R * math.cos(a), cy + geo.R * math.sin(a)
+    end
     local k = slot - rot
     local ox, oy
     if k == math.floor(k) then
-        ox, oy = Sprites.chamber_offset(k % n + 1)
+        ox, oy = Sprites.chamber_offset(k % n + 1, DS)
     else
         local a = -math.pi / 2 + k * 2 * math.pi / n
-        ox, oy = Sprites.DRUM.chamber_r * math.cos(a), Sprites.DRUM.chamber_r * math.sin(a)
+        ox, oy = DS.chamber_r * math.cos(a), DS.chamber_r * math.sin(a)
     end
     return D.x + (DRUM_C + ox) * S + S / 2, D.y + (DRUM_C + oy) * S + S / 2
 end
-
 -- Cabecera de un lado: nombre, barra de salud, escudo y estados.
 -- f: modelo mostrado de la animación (hp, max_hp, shield, burn_turns, fuses, next_bonus).
 local function draw_head(name, f, H, is_player, a, side)
@@ -381,89 +435,147 @@ end
 -- kick (0-1): el puntero salta hacia arriba cuando pasa una recámara durante el giro.
 -- f: modelo mostrado de ese lado (slots y spent); una recámara gastada se dibuja como casquillo
 -- oscuro y una vacía como hueco limpio (R10.1).
-local function draw_drum(f, D, rot, seen, marks, show_x2, muzzle, kick)
+local function draw_drum(f, D, rot, seen, marks, show_x2, muzzle, kick, geo)
     local n = #f.slots
+    geo = geo or drum_geo({ capacity = n, layout = "circle" })
+    local kind = geo.kind
+    local gs = geo.s
     local cx, cy = D.x + DRUM_HALF, D.y + DRUM_HALF
-    color("sombra", 0.35)
-    love.graphics.circle("fill", cx + 4, cy + 4, 39 * S)
+    local cs = geo.small and "tchamber_" or "schamber_" -- sprite de recámara
+    local h = (geo.small and TS or DS).chamber * gs / 2 -- media recámara en el lienzo
+    local circular = kind == "drum6" or kind == "disk"
 
-    -- Cuerpo: simétrico cada sexto de vuelta, así que solo se gira la parte decimal.
-    local frac = rot - math.floor(rot)
-    if frac < 1e-4 then
-        sprite("drum", D.x, D.y, S)
+    if kind == "drum6" or kind == "disk" then
+        color("sombra", 0.35)
+        love.graphics.circle("fill", cx + 4, cy + 4, (DS.radius + 1) * S)
+    end
+    if kind == "drum6" then
+        -- Cuerpo: simétrico cada sexto de vuelta, así que solo se gira la parte decimal.
+        local frac = rot - math.floor(rot)
+        if frac < 1e-4 then
+            sprite("drum_s", D.x, D.y, S)
+        else
+            color("blanco")
+            love.graphics.draw(Sprites.get("drum_s"), cx, cy, -frac * 2 * math.pi / n, S, S, DRUM_C + 0.5, DRUM_C + 0.5)
+        end
+    elseif kind == "disk" then
+        color("acero_osc")
+        love.graphics.circle("fill", cx, cy, DS.radius * S)
+        color("acero")
+        love.graphics.circle("fill", cx, cy, DS.radius * S - 3)
+        color("acero_osc")
+        love.graphics.circle("fill", cx, cy, 14)
+        color("acero_claro")
+        love.graphics.circle("fill", cx, cy, 4)
+        love.graphics.setLineStyle("rough")
+        color("tinta")
+        love.graphics.circle("line", cx, cy, DS.radius * S)
     else
-        color("blanco")
-        love.graphics.draw(Sprites.get("drum"), cx, cy, -frac * 2 * math.pi / n, S, S, DRUM_C + 0.5, DRUM_C + 0.5)
+        -- barra de acero detrás de las recámaras en fila
+        local x1, y1 = chamber_center(D, 1, rot, n, geo)
+        local x2, y2 = chamber_center(D, n, rot, n, geo)
+        local bx, by = math.floor(math.min(x1, x2) - h - 3), math.floor(math.min(y1, y2) - h - 3)
+        local bw, bh = math.floor(math.abs(x2 - x1) + 2 * h + 6), math.floor(math.abs(y2 - y1) + 2 * h + 6)
+        color("sombra", 0.35)
+        love.graphics.rectangle("fill", bx + 3, by + 3, bw, bh)
+        color("acero_osc")
+        love.graphics.rectangle("fill", bx, by, bw, bh)
+        color("acero")
+        love.graphics.rectangle("fill", bx + 2, by + 2, bw - 4, bh - 4)
+        love.graphics.setLineStyle("rough")
+        color("tinta")
+        love.graphics.rectangle("line", bx + 0.5, by + 0.5, bw - 1, bh - 1)
     end
 
     love.graphics.setLineStyle("rough")
     love.graphics.setFont(F.body)
     local fh = F.body:getHeight()
+    local inward = D.x < Canvas.W / 2 and 1 or -1 -- hacia dónde queda el centro del cartel respecto a la columna
     for slot = 1, n do
-        local x, y = chamber_center(D, slot, rot, n)
+        local x, y = chamber_center(D, slot, rot, n, geo)
         local bullet = f.slots[slot]
         if not seen[slot] then
-            sprite("chamber_empty", x - 19, y - 19, S)
+            sprite(cs .. "empty", x - h, y - h, gs)
             color("papel_osc")
             love.graphics.printf("?", math.floor(x) - 19, math.floor(y - fh / 2), 38, "center")
         elseif bullet and f.spent[slot] then
-            sprite("chamber_spent", x - 19, y - 19, S)
+            sprite(cs .. "spent", x - h, y - h, gs)
         elseif bullet then
-            sprite("chamber_" .. bullet, x - 19, y - 19, S)
+            sprite(cs .. bullet, x - h, y - h, gs)
             sprite("icon_" .. Sprites.ICON_OF[bullet], x - 4, y - 4)
         else
-            sprite("chamber_empty", x - 19, y - 19, S)
-            color("papel_osc")
-            love.graphics.printf("vacía", math.floor(x) - 19, math.floor(y - fh / 2), 38, "center")
+            sprite(cs .. "empty", x - h, y - h, gs)
+            if not geo.small then
+                color("papel_osc")
+                love.graphics.printf("vacía", math.floor(x) - 19, math.floor(y - fh / 2), 38, "center")
+            end
         end
 
         local m = marks[slot]
         if m then
             color(m.ring)
             love.graphics.setLineWidth(m.width)
-            love.graphics.circle("line", x, y, 20 + m.width / 2)
+            love.graphics.circle("line", x, y, h + 1 + m.width / 2)
             love.graphics.setLineWidth(1)
         end
 
-        -- Número de recámara hacia el centro del tambor
-        local nx = cx + (x - cx) * 21 / 48
-        local ny = cy + (y - cy) * 21 / 48
-        number(tostring(slot), nx - 3, ny - 5, 2, Palette.papel_claro)
-
+        -- Número de recámara: entre el eje y la recámara (circular), encima (fila) o al lado de la columna
+        local text = tostring(slot)
+        local nx, ny
+        if kind == "drum6" then
+            nx = cx + (x - cx) * 0.4
+            ny = cy + (y - cy) * 0.4
+        elseif kind == "disk" then
+            nx, ny = cx + (x - cx) * 0.63, cy + (y - cy) * 0.63
+        elseif kind == "hrow" then
+            nx, ny = x, y - h - 8
+        else
+            nx, ny = x + inward * (h + 8), y
+        end
+        number(text, nx - number_width(text, 2) / 2, ny - 5, 2, Palette.papel_claro)
     end
 
     -- Distintivos encima de todas las recámaras (si no, el anillo de la vecina los tapa).
     for slot = 1, n do
-        local x, y = chamber_center(D, slot, rot, n)
+        local x, y = chamber_center(D, slot, rot, n, geo)
         local m = marks[slot]
         if show_x2 and slot == 1 then
+            local qx, qy = math.floor(x + h - 11), math.floor(y - h - 6)
+            if kind == "hrow" then qy = math.floor(y + h - 2) end
+            if kind == "col" then qx, qy = math.floor(x + inward * (h + 16) - (inward < 0 and 18 or 0)), math.floor(y - 7) end
             color("papel_claro")
-            love.graphics.rectangle("fill", math.floor(x) + 8, math.floor(y) - 26, 18, 14)
+            love.graphics.rectangle("fill", qx, qy, 18, 14)
             color("sello")
-            love.graphics.rectangle("line", math.floor(x) + 8.5, math.floor(y) - 25.5, 17, 13)
-            number("x2", math.floor(x) + 10, math.floor(y) - 24, 2, Palette.sello)
+            love.graphics.rectangle("line", qx + 0.5, qy + 0.5, 17, 13)
+            number("x2", qx + 2, qy + 2, 2, Palette.sello)
         end
         if m and m.badge then
             color(m.ring)
-            love.graphics.rectangle("fill", math.floor(x) - 26, math.floor(y) - 26, 12, 14)
-            number(m.badge, math.floor(x) - 23, math.floor(y) - 24, 2, Palette.papel_claro)
+            love.graphics.rectangle("fill", math.floor(x - h - 6), math.floor(y - h - 6), 12, 14)
+            number(m.badge, math.floor(x - h - 3), math.floor(y - h - 4), 2, Palette.papel_claro)
         end
     end
 
-    -- Puntero fijo arriba: marca la recámara que dispara
-    sprite("pointer", cx - 11, D.y - 12 - math.floor((kick or 0) * 3 + 0.5), S)
+    -- Puntero fijo arriba (tambores circulares): marca la recámara que dispara
+    if circular then
+        sprite("pointer_s", math.floor(cx - 7 * S / 2), D.y - 10 - math.floor((kick or 0) * 3 + 0.5), S)
+    end
 
-    -- Fogonazo en la recámara de arriba al disparar
+    -- Fogonazo en la recámara que dispara: la de arriba o, en fila, la del puntero.
     if muzzle > 0 then
-        local fy = cy - Sprites.DRUM.chamber_r * S
+        local fx, fy = cx, cy - DS.chamber_r * S
+        if kind == "disk" then fy = cy - geo.R end
+        if not circular then
+            local cur = math.max(1, math.min(n, math.floor(rot + 0.5)))
+            fx, fy = chamber_center(D, cur, rot, n, geo)
+        end
         color("fogonazo", muzzle)
         love.graphics.setLineWidth(3)
-        love.graphics.circle("line", cx, fy, 22 + (1 - muzzle) * 18)
+        love.graphics.circle("line", fx, fy, 22 + (1 - muzzle) * 18)
         love.graphics.setLineWidth(1)
-        sprite("flash", cx - 16, fy - 16, 3, nil, muzzle)
+        sprite("flash", fx - 16, fy - 16, 3, nil, muzzle)
     end
 end
-
 -- Cartelito de texto con fondo de papel, centrado en x.
 local function tag(text, x, y, ink, alpha, edge)
     local font = love.graphics.getFont()
@@ -494,17 +606,18 @@ local function draw_floaters(a)
             local pop = f.age < 0.1 and 2 or 0 -- un par de píxeles más grande al salir
             local left = math.floor(cx - tw / 2) - pop
             color("papel_claro", fade)
-            love.graphics.rectangle("fill", left, cy - 11 - pop, tw + pop * 2, 22 + pop * 2)
+            love.graphics.rectangle("fill", left, cy - 31 - pop, tw + pop * 2, 22 + pop * 2)
             love.graphics.setColor(edge[1], edge[2], edge[3], fade)
             love.graphics.setLineWidth(2)
-            love.graphics.rectangle("line", left + 1, cy - 10 - pop, tw + pop * 2 - 2, 20 + pop * 2)
+            love.graphics.rectangle("line", left + 1, cy - 30 - pop, tw + pop * 2 - 2, 20 + pop * 2)
             love.graphics.setLineWidth(1)
             color("tinta", fade)
-            love.graphics.printf(f.text, left + pop, cy - 7, tw, "center")
+            love.graphics.printf(f.text, left + pop, cy - 27, tw, "center")
         else
             local rise = math.floor(14 * (1 - (1 - math.min(1, f.age / 0.6)) ^ 2))
-            local base = f.under_name and (cy + 30) or (cy - 8)
-            local y = base + f.stack * 30 - rise
+            -- Nombre arriba del centro y los números debajo, todo dentro del tambor (D-075).
+            local base = f.under_name and (cy + 12) or (cy - 8)
+            local y = base + f.stack * 26 - rise
             local ink = FLOAT_COLOR[f.kind] or "tinta"
             local num, rest = f.text:match("^([%+%-]%d+)(.*)$")
             love.graphics.setFont(F.body)
@@ -746,10 +859,25 @@ function M:draw()
         if rvis[1] and rvis[1].slot then rmarks[rvis[1].slot] = { ring = "fogonazo", width = 3 } end
     end
 
+    local geo = drum_geo(d.weapon)
+    local colw = geo.kind == "col" and M.COL_MARGIN or 0 -- la columna ocupa el borde exterior
+    draw_drum(ps, L.player.drum, a.rot.player, pseen, pmarks, d.player.trait == "double_first_slot", a.muzzle.player, a.kick.player, geo)
+    draw_drum(rs, L.rival.drum, a.rot.rival, rseen, rmarks, false, a.muzzle.rival, a.kick.rival, geo)
+    -- Pistoleros mirándose, con la pose que pone la animación según los eventos (R1.3, R1.4).
+    local figs = M.figure_ids(run, Looks.get())
+    for _, side in ipairs({ "player", "rival" }) do
+        local P, p = L[side].fig, a.pose[side]
+        local x, y = P.x, P.y
+        local fr = Figures.poses[p.name].frames[Figure.frame_at(p.name, p.t)]
+        if fr.rot then
+            -- Tumbado: hacia el centro, para no tapar su tambor, y en el suelo.
+            x = x + (side == "player" and L.fall.x or -L.fall.x)
+            y = y + L.fall.y
+        end
+        Figure.draw(figs[side], p.name, p.t, x, y, S, side == "rival")
+    end
     draw_head(d.player.name, ps, L.player.head, true, a, "player")
     draw_head(d.rival.name, rs, L.rival.head, false, a, "rival")
-    draw_drum(ps, L.player.drum, a.rot.player, pseen, pmarks, d.player.trait == "double_first_slot", a.muzzle.player, a.kick.player)
-    draw_drum(rs, L.rival.drum, a.rot.rival, rseen, rmarks, false, a.muzzle.rival, a.kick.rival)
 
     -- Contador de balas sin gastar bajo cada tambor (R10.2); M es la capacidad del arma.
     love.graphics.setFont(F.body)
@@ -757,12 +885,13 @@ function M:draw()
         local D = L[side].drum
         local live = a:live_count(side)
         color(live == 0 and "sello" or "tinta")
-        love.graphics.printf("Balas: " .. live .. " de " .. d.weapon.capacity, D.x - 20, L[side].count.y, DRUM_HALF * 2 + 40, "center")
+        local off = (side == "player") and colw or 0
+        love.graphics.printf("Balas: " .. live .. " de " .. d.weapon.capacity, D.x - 20 + off, L[side].count.y, DRUM_HALF * 2 + 40 - colw, "center")
     end
 
     -- Debajo de tu tambor: lo que vas a disparar (o las opciones del Tahúr).
     local winner = a.winner or (over and d.winner)
-    local R = L.player.rows
+    local R = { x = L.player.rows.x + colw, y = L.player.rows.y, w = L.player.rows.w - colw }
     if choosing then
         local y = R.y
         for i, v in ipairs(entries.options) do
@@ -782,7 +911,7 @@ function M:draw()
 
     -- Debajo del tambor rival: su intención y la siguiente.
     if #rvis > 0 and not winner then
-        local RR = L.rival.rows
+        local RR = { x = L.rival.rows.x, y = L.rival.rows.y, w = L.rival.rows.w - colw }
         local _, n = bullet_item(RR.x, RR.y, RR.w, "Intención:", rvis[1], true, texts.intent)
         if rvis[2] then bullet_item(RR.x, RR.y + n * LINE, RR.w, "Después:", rvis[2], false, texts.rival_after) end
     end
@@ -792,19 +921,26 @@ function M:draw()
     local info = M.center_info(run)
     love.graphics.setFont(F.body)
     color("tinta_suave")
-    love.graphics.printf(info.head, C.x, 96, C.w, "center")
-    local ty = 96 + LINE
+    love.graphics.printf(info.head, C.x, C.y, C.w, "center")
+    local ty = C.y + LINE
     if info.condition then
         -- Condición del duelo (R3.3): icono y frase en una línea, en rojo.
         local tw = F.body:getWidth(info.condition)
         local ix = math.floor(C.x + (C.w - tw - 12) / 2)
-        sprite("icon_" .. info.icon, ix, ty + 4)
-        color("sello")
-        love.graphics.print(info.condition, ix + 12, ty)
-        ty = ty + LINE
+        if tw + 12 <= C.w then
+            sprite("icon_" .. info.icon, ix, ty + 4)
+            color("sello")
+            love.graphics.print(info.condition, ix + 12, ty)
+            ty = ty + LINE
+        else
+            -- No cabe en una línea: icono centrado y la frase debajo.
+            sprite("icon_" .. info.icon, math.floor(C.x + C.w / 2 - 4), ty + 2)
+            color("sello")
+            ty = ty + LINE + wrap(info.condition, C.x, ty + LINE, C.w, "center") * LINE
+        end
     end
     color("tinta_suave")
-    wrap(run.character.trait_text .. ".", C.x + 8, ty, C.w - 16, "center")
+    ty = ty + wrap(run.character.trait_text .. ".", C.x, ty, C.w, "center") * LINE
 
     local headline, sub
     if winner then
@@ -822,7 +958,7 @@ function M:draw()
         local reloading = a.step and a.step.ev.type == "reload"
         sub = d.rival.name .. (reloading and " recarga el tambor." or " dispara.")
     elseif busy then
-        headline = "DISPARAS"
+        headline = (a.step and a.step.ev.type == "reload") and "RECARGAS" or "DISPARAS"
     elseif d:must_reload() then
         -- Recarga obligatoria (R10.4): cartel antes de recargar.
         headline = M.FORCED_TEXT
@@ -836,14 +972,20 @@ function M:draw()
         if d:can_reload() then keys[#keys + 1] = "R recarga" end
         sub = table.concat(keys, ", ") .. "."
     end
-    local sub_y = 176
+    local head_y = math.max(ty + 8, 128)
+    local sub_y
     local forced = headline == M.FORCED_TEXT
     if winner or forced then
-        -- Sello de victoria o derrota
-        local font = fitting(headline, C.w - 16, { "banner", "title", "name" })
+        -- Sello de victoria o derrota; si no cabe en una línea, en dos.
+        local font = fitting(headline, C.w - 12, { "banner", "title", "name" })
         love.graphics.setFont(font)
-        local tw, th = font:getWidth(headline) + 16, font:getHeight() + 6
-        local bx, by = math.floor(C.x + (C.w - tw) / 2), 128
+        local _, lines = font:getWrap(headline, C.w - 12)
+        local lh = font:getHeight()
+        local tw = 0
+        for _, l in ipairs(lines) do tw = math.max(tw, font:getWidth(l)) end
+        tw = tw + 12
+        local th = #lines * lh + 6
+        local bx, by = math.floor(C.x + (C.w - tw) / 2), head_y
         sub_y = by + th + 4
         local ink = (forced or winner == "player") and "sello" or "tinta"
         color("papel_claro")
@@ -852,17 +994,24 @@ function M:draw()
         love.graphics.setLineWidth(2)
         love.graphics.rectangle("line", bx + 1, by + 1, tw - 2, th - 2)
         love.graphics.setLineWidth(1)
-        love.graphics.printf(headline, bx, by + 4, tw, "center")
+        for i, l in ipairs(lines) do
+            love.graphics.printf(l, bx, by + 4 + (i - 1) * lh, tw, "center")
+        end
     else
         local font = fitting(headline, C.w, { "title", "name" })
         love.graphics.setFont(font)
         color(headline == "TURNO RIVAL" and "sello" or "tinta")
-        love.graphics.printf(headline, C.x, 142, C.w, "center")
+        love.graphics.printf(headline, C.x, head_y, C.w, "center")
+        sub_y = head_y + font:getHeight() + 6
+    end
+    -- Con Mediodía no se repite: la columna central ya dice que no se puede girar.
+    if not busy and not winner and not choosing and d:can_fire() and not d:can_spin() and d.condition ~= "mediodia" then
+        sub = (sub and (sub .. " ") or "") .. "No quedan giros en este duelo."
     end
     if sub then
         love.graphics.setFont(F.body)
         color("tinta_suave")
-        wrap(sub, C.x + 8, sub_y, C.w - 16, "center")
+        wrap(sub, C.x, sub_y, C.w, "center")
     end
 
     -- Botones: durante la animación, los últimos apagados (no responden).
@@ -872,13 +1021,6 @@ function M:draw()
         self.last_buttons = self:buttons()
         for _, b in ipairs(self.last_buttons) do
             draw_button(b, true, self.mx and on(b, self.mx, self.my))
-        end
-        -- Con Mediodía no se repite: la columna central ya dice que no se puede girar.
-        if d:can_fire() and not d:can_spin() and d.condition ~= "mediodia" then
-            love.graphics.setFont(F.body)
-            color("papel_quemado")
-            local n = #self.last_buttons
-            love.graphics.printf("No quedan giros en este duelo.", C.x, L.button.y + n * (L.button.h + L.button.gap), C.w, "center")
         end
     end
 

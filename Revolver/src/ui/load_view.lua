@@ -13,6 +13,7 @@
 -- La lógica trabaja en coordenadas del lienzo (pointer_down/move/up) y no usa love.*: se prueba
 -- sin ventana. Solo draw y la conversión del ratón tocan love.graphics.
 local Screens = require("src.ui.screens")
+local Health = require("src.rules.health")
 local Canvas = require("src.ui.canvas")
 local Palette = require("src.data.palette")
 local Sprites = require("src.ui.sprites")
@@ -23,13 +24,22 @@ local Preview = require("src.rules.preview")
 local Rivals = require("src.data.rivals")
 local Balance = require("src.data.run")
 local Style = require("src.ui.style")
+local Figure = require("src.ui.figure")
+local Figures = require("src.data.figures")
+local Weapons = require("src.data.weapons")
+local Looks = require("src.ui.looks")
 
 local M = {}
+
+-- Música de carga; la recarga en pleno duelo (self.reload) no cambia la del duelo.
+M.music_key = function(self)
+    return (not self.reload) and "load" or nil
+end
 
 -- duel_view.lua también pide este módulo: se carga al usarlo para no hacer un require circular.
 local function DuelView() return require("src.ui.duel_view") end
 
-local SLOTS = 6
+local SLOTS = 6 -- recámaras del revólver (por defecto); cada vista usa self.slots = capacidad del arma
 
 -- Disposición en píxeles del lienzo.
 M.L = {
@@ -41,6 +51,7 @@ M.L = {
     button = { x = 432, y = 312, w = 190, h = 26 },
     health = { y = 45, w = 140, h = 15 },    -- barra de salud tras "Duelo N contra ..."
     rival = { x = 300, y = 256, w = 322, h = 50 }, -- panel del rival en la recarga (R10.5)
+    figure = { x = 252, y = 62 },                   -- pistolero x1 (40x56), arriba a la derecha del tambor
 }
 
 M.FX_TIME = 0.3   -- animación de entrada de una bala
@@ -50,14 +61,68 @@ M.DRAG_MIN = 3    -- píxeles del lienzo para que una pulsación cuente como arr
 
 -- Geometría -----------------------------------------------------------------------------------
 
--- Centro de la recámara i en el lienzo.
-function M.chamber_center(i)
-    local D, s = M.L.drum, M.L.drum.scale
-    local c = (Sprites.DRUM.size - 1) / 2
-    local ox, oy = Sprites.chamber_offset(i)
-    return D.x + (c + ox) * s + s / 2, D.y + (c + oy) * s + s / 2
+-- Geometría del tambor según el arma (R3.3): "sprite" = el tambor de 6 recámaras de siempre; "disk" =
+-- tambor circular de otra capacidad (disco dibujado); "row" = fila de recámaras (recortada, carabina).
+-- g.centers[i] = centro de la recámara; g.num[i] = { x = centro, y = arriba } del número; g.scale = tamaño
+-- del sprite de recámara; g.r = radio para acertar; g.side[i] = -1/1 lado de las marcas.
+local geo_cache = {}
+local function make_geo(weapon)
+    local n, layout = weapon.capacity, weapon.layout
+    local D = M.L.drum
+    local g = { n = n, centers = {}, num = {}, side = {}, tag = {} }
+    local mid = (Sprites.DRUM.size - 1) / 2 * D.scale + D.scale / 2
+    local cx, cy = D.x + mid, D.y + mid
+    g.cx, g.cy = cx, cy
+    if layout == "circle" and n == SLOTS then
+        g.kind, g.scale, g.r = "sprite", D.scale, M.L.chamber_r
+        local c, s = (Sprites.DRUM.size - 1) / 2, D.scale
+        for i = 1, n do
+            local ox, oy = Sprites.chamber_offset(i)
+            g.centers[i] = { D.x + (c + ox) * s + s / 2, D.y + (c + oy) * s + s / 2 }
+            g.num[i] = { x = D.x + (c + ox * 1.75) * s - 2 + 3, y = D.y + (c + oy * 1.75) * s - 4 }
+            g.side[i] = ox < 0 and -1 or 1
+        end
+    elseif layout == "circle" then
+        g.kind, g.scale, g.r, g.R = "disk", 2, 18, 76
+        for i = 1, n do
+            local a = -math.pi / 2 + (i - 1) * 2 * math.pi / n
+            g.centers[i] = { cx + g.R * math.cos(a), cy + g.R * math.sin(a) }
+            g.num[i] = { x = cx + (g.R + 29) * math.cos(a), y = cy + (g.R + 29) * math.sin(a) - 5 }
+            g.side[i] = math.cos(a) < -0.01 and -1 or 1
+        end
+    else
+        g.kind = "row"
+        g.scale = n <= 4 and 3 or 2
+        g.r = n <= 4 and 29 or 18
+        local pitch = n <= 4 and 80 or 33
+        local x0 = n <= 4 and (160 - (n * pitch) / 2 + pitch / 2) or 38
+        g.y = 168
+        g.pitch = pitch
+        for i = 1, n do
+            local x = x0 + (i - 1) * pitch
+            g.centers[i] = { x, g.y }
+            g.num[i] = { x = x, y = g.y - (g.scale == 3 and 50 or 31) }
+            g.side[i] = 1
+        end
+    end
+    return g
 end
 
+function M.geo(weapon)
+    weapon = weapon or Weapons[Weapons.default]
+    local g = geo_cache[weapon]
+    if not g then
+        g = make_geo(weapon)
+        geo_cache[weapon] = g
+    end
+    return g
+end
+
+-- Centro de la recámara i en el lienzo (por defecto, la del revólver).
+function M.chamber_center(i, geo)
+    local c = (geo or M.geo()).centers[i]
+    return c[1], c[2]
+end
 -- Rectángulo del hueco p de la cartuchera.
 function M.loop_rect(p)
     local L = M.L.loop
@@ -68,11 +133,12 @@ local function inside(r, x, y)
     return x >= r.x and x < r.x + r.w and y >= r.y and y < r.y + r.h
 end
 
-function M.slot_at(x, y)
-    for i = 1, SLOTS do
-        local cx, cy = M.chamber_center(i)
+function M.slot_at(x, y, geo)
+    geo = geo or M.geo()
+    for i = 1, geo.n do
+        local cx, cy = M.chamber_center(i, geo)
         local dx, dy = x - cx, y - cy
-        if dx * dx + dy * dy <= M.L.chamber_r * M.L.chamber_r then return i end
+        if dx * dx + dy * dy <= geo.r * geo.r then return i end
     end
     return nil
 end
@@ -104,6 +170,10 @@ end
 function M:enter(run, seed, opts)
     self.run = run
     self.seed = seed
+    self.weapon = run.weapon or Weapons[Weapons.default]
+    self.slots = self.weapon.capacity
+    self.hint_slots = self.slots <= 9 and ("1-" .. self.slots) or "flechas e Intro"
+    self.drum_g = M.geo(self.weapon) -- no "self.geo": self es M y pisaría M.geo
     self.reload = opts ~= nil
     self.on_close = opts and opts.on_close
     self.load = opts and opts.load or run:loadout()
@@ -123,7 +193,7 @@ function M:enter(run, seed, opts)
     self.from = {}
     local used = {}
     local bullets = self.load:bullets()
-    for i = 1, SLOTS do
+    for i = 1, self.slots do
         local id = bullets[i]
         if id then
             for p, b in ipairs(self.list) do
@@ -190,7 +260,7 @@ end
 
 function M:first_free()
     local b = self.load:bullets()
-    for i = 1, SLOTS do
+    for i = 1, self.slots do
         if not b[i] then return i end
     end
     return nil
@@ -236,7 +306,7 @@ function M:pointer_down(x, y)
         return
     end
     if M.on_button(x, y) then return self:close() end
-    local slot = M.slot_at(x, y)
+    local slot = M.slot_at(x, y, self.drum_g)
     if slot then
         self.kb = false
         if not self:take(slot) then self:say("La recámara " .. slot .. " está vacía: arrastra una bala aquí.") end
@@ -267,7 +337,7 @@ function M:pointer_up(x, y)
     if not d then return end
     self.drag = nil
     if d.moved then
-        local slot = M.slot_at(x, y)
+        local slot = M.slot_at(x, y, self.drum_g)
         if slot then self:put(slot, d.pos) end
     else
         self:quick_put(d.pos)
@@ -282,6 +352,14 @@ function M:keypressed(key)
         Sfx.play("ui")
         return
     end
+    -- Con una bala elegida, Intro la deja en la recámara seleccionada (para tambores de más de 10).
+    if self.pick and (key == "return" or key == "kpenter") then
+        local p = self.pick
+        self.pick = nil
+        self.kb = true
+        self:put(self.sel, p)
+        return
+    end
     if key == "space" or key == "return" or key == "kpenter" then return self:close() end
     if key == "backspace" then
         self.kb = true
@@ -294,16 +372,16 @@ function M:keypressed(key)
     end
     if key == "left" or key == "right" then
         self.kb = true
-        self.sel = (self.sel - 1 + (key == "right" and 1 or -1)) % SLOTS + 1
+        self.sel = (self.sel - 1 + (key == "right" and 1 or -1)) % self.slots + 1
         return
     end
     local d = tonumber(key)
     if not d or #key ~= 1 then return end
     self.kb = true
-    if self.pick and d >= 1 and d <= SLOTS then
+    if self.pick and d <= self.slots and (d >= 1 or self.slots >= 10) then
         local p = self.pick
         self.pick = nil
-        self:put(d, p)
+        self:put(d == 0 and 10 or d, p)
         return
     end
     local p = d == 0 and 10 or d
@@ -339,6 +417,7 @@ function M:mousemoved(x, y)
 end
 
 function M:update(dt)
+    self.t = (self.t or 0) + dt
     for slot, t in pairs(self.fx) do
         t = t + dt
         self.fx[slot] = t < M.FX_TIME and t or nil
@@ -368,7 +447,7 @@ function M:focus()
     if self.pick then return self.list[self.pick], "pick" end
     local bullets = self.load:bullets()
     if self.mx then
-        local slot = M.slot_at(self.mx, self.my)
+        local slot = M.slot_at(self.mx, self.my, self.drum_g)
         if slot and bullets[slot] then return bullets[slot], "slot", slot end
         local p = self:bullet_at(self.mx, self.my)
         if p then
@@ -381,7 +460,7 @@ function M:focus()
 end
 
 local HINTS = {
-    pick = "Pulsa 1-6 para elegir recámara (Retroceso cancela).",
+    pick = "Elige recámara con su número (Retroceso cancela).",
     slot = "Clic: vuelve a la cartuchera.",
     sel = "Retroceso: vuelve a la cartuchera.",
     belt = "Arrástrala a una recámara o haz clic.",
@@ -442,19 +521,56 @@ function M:drum_tags()
     return tags
 end
 
+-- Cuerpo del tambor bajo las recámaras: sprite (6 recámaras), disco (otras circulares) o barra (fila).
+local function draw_body(self, g)
+    local D = M.L.drum
+    if g.kind == "sprite" then
+        local s = D.scale
+        local c = (Sprites.DRUM.size - 1) / 2
+        color("sombra", 0.35)
+        love.graphics.circle("fill", D.x + (c + 1) * s + 6, D.y + (c + 1) * s + 6, 39 * s)
+        Sprites.draw("drum", D.x, D.y, s)
+    elseif g.kind == "disk" then
+        color("sombra", 0.35)
+        love.graphics.circle("fill", g.cx + 5, g.cy + 5, g.R + 22)
+        color("acero_osc")
+        love.graphics.circle("fill", g.cx, g.cy, g.R + 22)
+        color("acero")
+        love.graphics.circle("fill", g.cx, g.cy, g.R + 19)
+        color("acero_osc")
+        love.graphics.circle("fill", g.cx, g.cy, 22)
+        color("acero_claro")
+        love.graphics.circle("fill", g.cx, g.cy, 6)
+        love.graphics.setLineStyle("rough")
+        color("tinta")
+        love.graphics.circle("line", g.cx, g.cy, g.R + 22)
+    else
+        local first, last = g.centers[1], g.centers[g.n]
+        local h = g.r + 4
+        local x, y, w = first[1] - h - 4, g.y - h - 3, last[1] - first[1] + 2 * h + 8
+        color("sombra", 0.35)
+        love.graphics.rectangle("fill", x + 4, y + 4, w, 2 * h + 6)
+        color("acero_osc")
+        love.graphics.rectangle("fill", x, y, w, 2 * h + 6)
+        color("acero")
+        love.graphics.rectangle("fill", x + 2, y + 2, w - 4, 2 * h + 2)
+        love.graphics.setLineStyle("rough")
+        color("tinta")
+        love.graphics.rectangle("line", x + 0.5, y + 0.5, w - 1, 2 * h + 5)
+    end
+end
+
 local function draw_drum(self, F)
-    local D, s = M.L.drum, M.L.drum.scale
-    local c = (Sprites.DRUM.size - 1) / 2
-    color("sombra", 0.35)
-    love.graphics.circle("fill", D.x + (c + 1) * s + 6, D.y + (c + 1) * s + 6, 39 * s)
-    Sprites.draw("drum", D.x, D.y, s)
+    local g = self.drum_g
+    local s = g.scale
+    local half = 9 * s -- media recámara (sprite de 19 px)
+    draw_body(self, g)
     local bullets = self.load:bullets()
-    local hover = self.mx and M.slot_at(self.mx, self.my)
+    local hover = self.mx and M.slot_at(self.mx, self.my, g)
     local target = self.drag and self.drag.moved and hover
-    for i = 1, SLOTS do
-        local ox, oy = Sprites.chamber_offset(i)
-        local x, y = D.x + (c + ox - 9) * s, D.y + (c + oy - 9) * s
-        local cx, cy = M.chamber_center(i)
+    for i = 1, self.slots do
+        local cx, cy = g.centers[i][1], g.centers[i][2]
+        local x, y = cx - half, cy - half
         local t = self.fx[i]
         local seated = not t or t >= M.DROP_TIME
         if bullets[i] and seated then
@@ -465,23 +581,23 @@ local function draw_drum(self, F)
             Sprites.draw("chamber_empty", x, y, s)
         end
         -- número de recámara fuera del tambor
-        local nx = D.x + (c + ox * 1.75) * s - 2
-        local ny = D.y + (c + oy * 1.75) * s - 4
-        Sprites.draw_number(tostring(i), nx, ny, 2, (self.kb and self.sel == i) and Palette.sello or Palette.tinta)
+        local num = tostring(i)
+        local nx, ny = g.num[i].x - M.number_width(num, 2) / 2, g.num[i].y
+        Sprites.draw_number(num, nx, ny, 2, (self.kb and self.sel == i) and Palette.sello or Palette.tinta)
         -- anillos: destino del arrastre, ratón encima, seleccionada con teclado
         love.graphics.setLineStyle("rough")
         if target == i then
             color("sello")
             love.graphics.setLineWidth(3)
-            love.graphics.circle("line", cx, cy, M.L.chamber_r)
+            love.graphics.circle("line", cx, cy, g.r)
         elseif hover == i and not self.drag then
             color("laton_claro")
             love.graphics.setLineWidth(2)
-            love.graphics.circle("line", cx, cy, M.L.chamber_r)
+            love.graphics.circle("line", cx, cy, g.r)
         elseif self.kb and self.sel == i then
             color("sello")
             love.graphics.setLineWidth(2)
-            love.graphics.circle("line", cx, cy, M.L.chamber_r)
+            love.graphics.circle("line", cx, cy, g.r)
         end
         love.graphics.setLineWidth(1)
         -- animación de entrada: el cartucho baja y, al asentarse, un destello
@@ -492,32 +608,39 @@ local function draw_drum(self, F)
             local k = (t - M.DROP_TIME) / (M.FX_TIME - M.DROP_TIME)
             color("fogonazo", 1 - k)
             love.graphics.setLineWidth(2)
-            love.graphics.circle("line", cx, cy, M.L.chamber_r - 4 + k * 14)
+            love.graphics.circle("line", cx, cy, g.r - 4 + k * 14)
             love.graphics.setLineWidth(1)
         end
     end
     -- rasgo de El Chico: la recámara 1 dispara dos veces
     local chico = self.run.character.trait == "double_first_slot"
+    local function num_right(i) -- x justo a la derecha del número de la recámara i
+        return g.num[i].x + M.number_width(tostring(i), 2) / 2 + 6
+    end
     if chico then
-        local ox, oy = Sprites.chamber_offset(1)
-        Sprites.draw_number("x2", D.x + (c + ox * 1.75) * s + 12, D.y + (c + oy * 1.75) * s - 4, 2, Palette.sello)
+        if g.kind == "row" then -- sobre el número: a su derecha pisaría el de la recámara 2
+            Sprites.draw_number("x2", g.num[1].x - M.number_width("x2", 2) / 2, g.num[1].y - 12, 2, Palette.sello)
+        else
+            Sprites.draw_number("x2", num_right(1) + 2, g.num[1].y, 2, Palette.sello)
+        end
     end
     -- bonus fijo por orden (Rebote, cadena, Saloon): marca junto al número, hacia fuera del tambor
+    -- (en fila, debajo de la recámara)
     for i, tag in pairs(self:drum_tags()) do
-        local ox, oy = Sprites.chamber_offset(i)
-        local nx = D.x + (c + ox * 1.75) * s - 2
-        local ny = D.y + (c + oy * 1.75) * s - 4
+      if tag then
         local w = M.number_width(tag, 2)
-        local x
-        if ox < 0 then
-            x = nx - 6 - w
+        local x, y
+        if g.kind == "row" then
+            x, y = g.centers[i][1] - w / 2, g.centers[i][2] + half + 3
+        elseif g.side[i] < 0 then
+            x, y = g.num[i].x - M.number_width(tostring(i), 2) / 2 - 6 - w, g.num[i].y
         else
-            x = nx + 12 + ((chico and i == 1) and (M.number_width("x2", 2) + 6) or 0)
+            x, y = num_right(i) + ((chico and i == 1) and (M.number_width("x2", 2) + 6) or 0), g.num[i].y
         end
-        Sprites.draw_number(tag, x, ny, 2, Palette.sello)
+        Sprites.draw_number(tag, x, y, 2, Palette.sello)
+      end
     end
 end
-
 local function draw_belt(self, F)
     local B = M.L.belt
     local max = self.run.bandolier.max or Balance.bandolier_max
@@ -686,8 +809,11 @@ end
 function M:reload_note()
     local p = self.run.duel.player
     local keeps = self.run.duel.reload_forced and p.trait == "free_forced_reload"
-    return keeps and "Al cerrar gira al azar y sigue tu turno."
-        or "Al cerrar gira al azar y pierdes el turno."
+    local w = self.weapon
+    local spins = w.spin_on_reload ~= false and "gira al azar" or "no gira"
+    if keeps then return "Al cerrar " .. spins .. " y sigue tu turno." end
+    local turns = (w.reload_turns or 1) > 1 and (w.reload_turns .. " turnos") or "el turno"
+    return "Al cerrar " .. spins .. " y pierdes " .. turns .. "."
 end
 
 local function draw_rival(self, F)
@@ -729,10 +855,10 @@ local function draw_condition(self, F, c)
     color("sello")
     local name = c.name:upper()
     if F.name:getWidth(name) > R.w - 40 then love.graphics.setFont(F.body) end
-    love.graphics.print(name, R.x + 32, R.y + 7)
+    love.graphics.print(name, R.x + 32, R.y + 5)
     love.graphics.setFont(F.body)
     color("tinta")
-    love.graphics.printf("Condición del duelo: " .. c.desc .. ".", R.x + 8, R.y + 28, R.w - 16, "left")
+    love.graphics.printf("Condición del duelo: " .. c.desc .. ".", R.x + 8, R.y + 24, R.w - 16, "left")
 end
 
 -- Cartel de jefe (R2.5) sobre la pantalla de carga.
@@ -796,8 +922,12 @@ function M:draw()
     -- racha junto al título (R1.3)
     love.graphics.setFont(F.name)
     color("tinta")
-    love.graphics.print(Text.streak(run.streak), 20 + F.title:getWidth(title) + 12,
-        18 + math.floor((F.title:getHeight() - F.name:getHeight()) / 2))
+    local streak = Text.streak(run.streak)
+    local streak_x = 20 + F.title:getWidth(title) + 12
+    love.graphics.print(streak, streak_x, 18 + math.floor((F.title:getHeight() - F.name:getHeight()) / 2))
+    -- personaje y arma a la derecha, en el hueco que deja la racha (si no cabe, letra pequeña)
+    local head_x = streak_x + F.name:getWidth(streak) + 16
+    local head_w = 620 - head_x
     love.graphics.setFont(F.body)
     color("tinta")
     local rival = Rivals[run.rival_id]
@@ -805,17 +935,23 @@ function M:draw()
     if self.reload then duel_text = "Tu salud en el duelo " .. run:duel_number() .. ":" end
     love.graphics.print(duel_text, 20, 46)
     local HB = M.L.health
-    local hp, max_hp = run.hp, run.character.hp
+    local hp, max_hp = run.hp, Health.max(run)
     if self.reload then hp, max_hp = run.duel.player.hp, run.duel.player.max_hp end
     Style.health_bar({ x = 20 + F.body:getWidth(duel_text) + 12, y = HB.y, w = HB.w, h = HB.h },
         hp, max_hp, F.body)
     love.graphics.setFont(F.name)
-    love.graphics.printf(run.character.name, 300, 18, 320, "right")
+    color("tinta")
+    local who = run.character.name .. " con " .. self.weapon.name:lower()
+    if F.name:getWidth(who) > head_w then love.graphics.setFont(F.body) end
+    love.graphics.printf(who, head_x, 18, head_w, "right")
     love.graphics.setFont(F.body)
     color("tinta_suave")
-    love.graphics.printf(run.character.trait_text .. ".", 300, 34, 320, "right")
+    love.graphics.printf(run.character.trait_text .. ".", head_x, 34, head_w, "right")
 
     draw_drum(self, F)
+    -- Pistolero en pequeño (x1) junto al tambor, mirando a la cartuchera (Spec 006, R1.1).
+    local P = M.L.figure
+    Figure.draw(Looks.dress(run.character.id, run.weapon_id, Looks.get()), "idle", self.t or 0, P.x, P.y, 1)
     draw_belt(self, F)
     draw_info(self, F)
 
@@ -825,23 +961,24 @@ function M:draw()
     if self.reload then
         -- En la recarga, el panel del rival ocupa el sitio de la ayuda larga.
         draw_rival(self, F)
-        love.graphics.print("Teclado: 1-9/0 bala, 1-6 recámara, Retroceso vacía.", 20, 320)
+        love.graphics.print("Teclado: 1-9/0 bala, " .. self.hint_slots .. " recámara, Retroceso vacía.", 20, 316)
         color("tinta")
-        love.graphics.print(self:reload_note() .. " El orden se conserva.", 20, 332)
+        love.graphics.print(self:reload_note() .. " El orden se conserva.", 20, 328)
     else
         local c = self:condition_info()
         if c then
             -- La condición ocupa el sitio de la ayuda larga; la del teclado baja como en la recarga.
             draw_condition(self, F, c)
             color("tinta_suave")
-            love.graphics.print("Teclado: 1-9/0 bala, 1-6 recámara, Retroceso vacía.", 20, 320)
+            love.graphics.print("Teclado: 1-9/0 bala, " .. self.hint_slots .. " recámara, Retroceso vacía.", 20, 316)
         else
             love.graphics.printf("Arrastra una bala a una recámara o haz clic en ella. Clic en una recámara cargada: vuelve a la cartuchera.",
                 304, 256, 318, "left")
-            love.graphics.printf("Teclado: 1-9/0 bala, 1-6 recámara, Retroceso vacía.", 304, 290, 318, "left")
+            love.graphics.printf("Teclado: 1-9/0 bala, " .. self.hint_slots .. " recámara, Retroceso vacía.", 304, 290, 318, "left")
         end
         color("tinta_suave")
-        love.graphics.print("Al empezar gira al azar; el orden se conserva.", 20, 332)
+        love.graphics.print(self.weapon.spin_on_start and "Al empezar gira al azar; el orden se conserva."
+            or "Este arma no gira: dispara en el orden que cargues.", 20, 328)
     end
 
     -- botón

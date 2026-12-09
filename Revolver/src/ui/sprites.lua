@@ -324,6 +324,14 @@ local POINTER = { -- puntero fijo del tambor, apunta hacia abajo
     ".....k.....",
 }
 
+local POINTER_S = { -- puntero del tambor del duelo
+    "kkkkkkk",
+    "kHHHHnk",
+    ".kHhnk.",
+    "..kHk..",
+    "...k...",
+}
+
 local CURSOR = { -- puntero del ratón
     "k.......",
     "kk......",
@@ -396,15 +404,30 @@ function M.chamber_offset(i)
     return math.floor(M.DRUM.chamber_r * math.cos(ang) + 0.5), math.floor(M.DRUM.chamber_r * math.sin(ang) + 0.5)
 end
 
-local function drum_grid()
-    local D = M.DRUM
+-- Tambor pequeño del duelo (Spec 006, D-062): 45x45 dibujado x3 (135 px), con el mismo tamaño de
+-- píxel que el pistolero. Recámaras de 13x13 (chamber = tamaño del sprite de recámara).
+-- k: proporción respecto al grande para los detalles (estrías, brillo, eje).
+M.DRUM_S = { size = 63, radius = 31, chamber_r = 20, hole_r = 5, chamber = 19, k = 31 / 38 }
+-- Recámara pequeña de las armas con muchas recámaras en el duelo (carabina en columna, trilladora).
+M.DRUM_T = { chamber = 13 }
+M.DRUM.chamber, M.DRUM.k = 19, 1
+
+-- Desplazamiento de la recámara i en el tambor D (por defecto el grande).
+function M.chamber_offset(i, D)
+    D = D or M.DRUM
+    local ang = -math.pi / 2 + (i - 1) * math.pi / 3
+    return math.floor(D.chamber_r * math.cos(ang) + 0.5), math.floor(D.chamber_r * math.sin(ang) + 0.5)
+end
+
+local function drum_grid(D)
     local c = (D.size - 1) / 2
+    local k = D.k
     local holes, flutes = {}, {}
     for i = 1, 6 do
-        local dx, dy = M.chamber_offset(i)
+        local dx, dy = M.chamber_offset(i, D)
         holes[i] = { c + dx, c + dy }
         local ang = -math.pi / 2 + (i - 0.5) * math.pi / 3
-        flutes[i] = { c + (D.radius + 2) * math.cos(ang), c + (D.radius + 2) * math.sin(ang) }
+        flutes[i] = { c + (D.radius + 2 * k) * math.cos(ang), c + (D.radius + 2 * k) * math.sin(ang) }
     end
     return generate(D.size, D.size, function(x, y)
         local dx, dy = x - c, y - c
@@ -412,53 +435,63 @@ local function drum_grid()
         if d > D.radius + 0.5 then return "." end
         for _, f in ipairs(flutes) do
             local fd = math.sqrt((x - f[1]) ^ 2 + (y - f[2]) ^ 2)
-            if fd <= 5 then return "." end
-            if fd <= 6.2 then return "k" end
+            if fd <= 5 * k then return "." end
+            if fd <= 5 * k + 1.2 then return "k" end
         end
         if d > D.radius - 1 then return "k" end
         for _, hc in ipairs(holes) do
             local hd = math.sqrt((x - hc[1]) ^ 2 + (y - hc[2]) ^ 2)
-            if hd <= D.hole_r - 1 then return (x - hc[1] + y - hc[2] > 3) and "e" or "s" end
+            if hd <= D.hole_r - 1 then return (x - hc[1] + y - hc[2] > 3 * k) and "e" or "s" end
             if hd <= D.hole_r + 0.5 then return "k" end
         end
-        if d <= 3 then return "e" end
-        if d <= 4.5 then return "k" end
-        if d > D.radius - 5 then
-            if dx + dy < -10 then return "A" end
-            if dx + dy > 10 then return "e" end
+        if d <= 3 * k then return "e" end
+        if d <= 3 * k + 1.5 then return "k" end
+        if d > D.radius - 5 * k then
+            if dx + dy < -10 * k then return "A" end
+            if dx + dy > 10 * k then return "e" end
         end
         return "a"
     end)
 end
 
--- Recámara vista desde atrás (19x19): vacía o con el culote del cartucho ("c" = color de la bala).
-local function chamber_grid(loaded)
-    return generate(19, 19, function(x, y)
-        local dx, dy = x - 9, y - 9
+-- Radios de los anillos de cada tamaño de recámara: borde, aro del culote, culote, pistón.
+local CHAMBER_RINGS = {
+    [19] = { edge = 8.5, rim = 6.5, ring = 5.5, cap = 2.5, pin = 1.5 },
+    [13] = { edge = 5.5, rim = 4.3, ring = 3.5, cap = 1.6, pin = 0.8 },
+}
+
+-- Recámara vista desde atrás (n x n): vacía o con el culote del cartucho ("c" = color de la bala).
+local function chamber_grid(loaded, n)
+    n = n or 19
+    local R, m = CHAMBER_RINGS[n], (n - 1) / 2
+    return generate(n, n, function(x, y)
+        local dx, dy = x - m, y - m
         local d = math.sqrt(dx * dx + dy * dy)
-        if d > 9.5 then return "." end
-        if d > 8.5 then return "k" end
+        if d > R.edge + 1 then return "." end
+        if d > R.edge then return "k" end
         if not loaded then return (dx + dy > 2) and "e" or "s" end
-        if d > 6.5 then return (dx + dy < -4) and "H" or "h" end
-        if d > 5.5 then return "k" end
-        if d > 2.5 then return (dx + dy < -3) and "w" or "c" end
-        if d > 1.5 then return "n" end
+        if d > R.rim then return (dx + dy < -4 * m / 9) and "H" or "h" end
+        if d > R.ring then return "k" end
+        if d > R.cap then return (dx + dy < -3 * m / 9) and "w" or "c" end
+        if d > R.pin then return "n" end
         return "H"
     end)
 end
 
--- Recámara gastada (19x19): casquillo de latón oscuro con el pistón hundido, sin color de bala.
+-- Recámara gastada (n x n): casquillo de latón oscuro con el pistón hundido, sin color de bala.
 -- Se distingue de la vacía (hueco limpio de acero) y de la cargada (culote con el color de la bala).
-local function spent_grid()
-    return generate(19, 19, function(x, y)
-        local dx, dy = x - 9, y - 9
+local function spent_grid(n)
+    n = n or 19
+    local R, m = CHAMBER_RINGS[n], (n - 1) / 2
+    return generate(n, n, function(x, y)
+        local dx, dy = x - m, y - m
         local d = math.sqrt(dx * dx + dy * dy)
-        if d > 9.5 then return "." end
-        if d > 8.5 then return "k" end
-        if d > 6.5 then return (dx + dy < -4) and "n" or "s" end
-        if d > 5.5 then return "k" end
-        if d > 2.5 then return (dx + dy < -3) and "n" or "s" end
-        if d > 1.5 then return "k" end
+        if d > R.edge + 1 then return "." end
+        if d > R.edge then return "k" end
+        if d > R.rim then return (dx + dy < -4 * m / 9) and "n" or "s" end
+        if d > R.ring then return "k" end
+        if d > R.cap then return (dx + dy < -3 * m / 9) and "n" or "s" end
+        if d > R.pin then return "k" end
         return "s"
     end)
 end
@@ -472,12 +505,21 @@ function M.grids()
         for _, r in ipairs(CASING) do rows[#rows + 1] = r end
         g["cart_" .. id] = { rows = rows, bullet = id }
         g["chamber_" .. id] = { rows = chamber_grid(true), bullet = id }
+        g["schamber_" .. id] = { rows = chamber_grid(true, M.DRUM_S.chamber), bullet = id }
+        g["tchamber_" .. id] = { rows = chamber_grid(true, M.DRUM_T.chamber), bullet = id }
     end
     g.chamber_empty = { rows = chamber_grid(false) }
     g.chamber_spent = { rows = spent_grid() }
-    g.drum = { rows = drum_grid() }
+    g.drum = { rows = drum_grid(M.DRUM) }
+    -- Versión del duelo (D-062, D-075), x2; la "t" es la recámara pequeña de las armas de muchas recámaras.
+    g.schamber_empty = { rows = chamber_grid(false, M.DRUM_S.chamber) }
+    g.schamber_spent = { rows = spent_grid(M.DRUM_S.chamber) }
+    g.tchamber_empty = { rows = chamber_grid(false, M.DRUM_T.chamber) }
+    g.tchamber_spent = { rows = spent_grid(M.DRUM_T.chamber) }
+    g.drum_s = { rows = drum_grid(M.DRUM_S) }
     for name, rows in pairs(ICONS) do g["icon_" .. name] = { rows = rows } end
     g.pointer = { rows = POINTER }
+    g.pointer_s = { rows = POINTER_S }
     g.cursor = { rows = CURSOR }
     g.flash = { rows = FLASH }
     g.spark = { rows = SPARK }

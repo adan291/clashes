@@ -2,6 +2,7 @@
 -- Cada partida es una racha hasta la primera derrota (Spec 004 R7). El bot elige en los eventos.
 local Bot = require("src.rules.bot")
 local Characters = require("src.data.characters")
+local Weapons = require("src.data.weapons")
 
 local M = {}
 
@@ -31,14 +32,17 @@ local function median(list)
     return (s[k / 2] + s[k / 2 + 1]) / 2
 end
 
-function M.run(n, random)
+-- weapons (Spec 006 R3.4): lista de ids de arma; por defecto solo el arma por defecto. El informe
+-- recorre arma a arma y, dentro, los personajes; cada entrada lleva weapon y weapon_name.
+function M.run(n, random, weapons)
     local report = {}
+    for _, wid in ipairs(weapons or { Weapons.default }) do
     for _, id in ipairs(Characters.sim_order) do
         local streaks, max_streak, turns, dealt, taken, d1, d2 = 0, 0, 0, 0, 0, 0, 0
         local duels, reloads, max_shot, max_bullet, max_seed = 0, 0, 0, nil, nil
         local all, boss1, over20, lost_at = {}, 0, 0, {}
         for seed = 1, n do
-            local s = Bot.play_run(id, seed, random)
+            local s = Bot.play_run(id, seed, random, wid)
             all[#all + 1] = s.duels_won
             if s.duels_won >= M.FIRST_BOSS then boss1 = boss1 + 1 end
             if s.duels_won > M.LONG_STREAK then over20 = over20 + 1 end
@@ -67,6 +71,8 @@ function M.run(n, random)
             deadliest_count = worst_count,
             id = id,
             name = Characters[id].name,
+            weapon = wid,
+            weapon_name = Weapons[wid].name,
             games = n,
             avg_streak = n > 0 and streaks / n or 0,
             max_streak = max_streak,
@@ -83,7 +89,55 @@ function M.run(n, random)
             max_shot_seed = max_seed,
         }
     end
+    end
     return report
+end
+
+-- Equilibrio de armas (Spec 006 R3.5): mejor y peor racha mediana del informe y su relación.
+-- Devuelve { best, worst, ratio, ok } (best/worst = entradas del informe; ok = ratio <= MAX_RATIO).
+-- Con la peor mediana 0, ratio = math.huge salvo que la mejor también sea 0.
+M.MAX_RATIO = 2
+function M.balance(report)
+    local best, worst
+    for _, r in ipairs(report) do
+        if not best or r.median_streak > best.median_streak then best = r end
+        if not worst or r.median_streak < worst.median_streak then worst = r end
+    end
+    if not best then return nil end
+    local ratio
+    if worst.median_streak > 0 then ratio = best.median_streak / worst.median_streak
+    elseif best.median_streak == 0 then ratio = 1
+    else ratio = math.huge end
+    return { best = best, worst = worst, ratio = ratio, ok = ratio <= M.MAX_RATIO }
+end
+
+-- Tabla de rachas medianas: una fila por personaje y una columna por arma, más la relación.
+function M.format_matrix(report)
+    local weapons, seen, rows, cell = {}, {}, {}, {}
+    for _, r in ipairs(report) do
+        if not seen[r.weapon] then seen[r.weapon] = true; weapons[#weapons + 1] = r.weapon end
+        if not cell[r.id] then cell[r.id] = { name = r.name }; rows[#rows + 1] = r.id end
+        cell[r.id][r.weapon] = r
+    end
+    local lines = { "Racha mediana por personaje y arma:" }
+    local head = string.format("  %-14s", "Personaje")
+    for _, w in ipairs(weapons) do head = head .. string.format(" %11s", Weapons[w].name) end
+    lines[#lines + 1] = head
+    for _, id in ipairs(rows) do
+        local line = string.format("  %-14s", cell[id].name)
+        for _, w in ipairs(weapons) do
+            local r = cell[id][w]
+            line = line .. (r and string.format(" %11.1f", r.median_streak) or string.format(" %11s", "-"))
+        end
+        lines[#lines + 1] = line
+    end
+    local b = M.balance(report)
+    if b then
+        lines[#lines + 1] = string.format("  mejor: %s con %s (%.1f)   peor: %s con %s (%.1f)   relación: %.2f (máx. %d) %s",
+            b.best.name, b.best.weapon_name, b.best.median_streak, b.worst.name, b.worst.weapon_name,
+            b.worst.median_streak, b.ratio, M.MAX_RATIO, b.ok and "OK" or "FUERA DE RANGO")
+    end
+    return table.concat(lines, "\n")
 end
 
 local function pct(a, b) return b > 0 and a / b * 100 or 0 end
@@ -91,10 +145,10 @@ local function pct(a, b) return b > 0 and a / b * 100 or 0 end
 -- random_report (opcional): informe del bot aleatorio (M.run(n, true)) para la comparación.
 function M.format(report, random_report)
     local lines = {}
-    lines[#lines + 1] = string.format("%-14s %7s %11s %11s %12s %14s %12s", "Personaje", "Partidas", "Racha media", "Racha máx.", "Turnos/part.", "Daño/turno", "Daño recib.")
+    lines[#lines + 1] = string.format("%-27s %7s %11s %11s %12s %14s %12s", "Personaje / arma", "Partidas", "Racha media", "Racha máx.", "Turnos/part.", "Daño/turno", "Daño recib.")
     for _, r in ipairs(report) do
-        lines[#lines + 1] = string.format("%-14s %7d %11.2f %11d %12.1f %14.2f %12.1f",
-            r.name, r.games, r.avg_streak, r.max_streak, r.avg_turns, r.avg_damage_per_turn, r.avg_damage_taken)
+        lines[#lines + 1] = string.format("%-27s %7d %11.2f %11d %12.1f %14.2f %12.1f",
+            r.name .. " / " .. r.weapon_name, r.games, r.avg_streak, r.max_streak, r.avg_turns, r.avg_damage_per_turn, r.avg_damage_taken)
         lines[#lines + 1] = string.format("  gana duelo 1: %.1f%%   gana duelo 2: %.1f%%",
             r.games > 0 and r.duel1_wins / r.games * 100 or 0, r.games > 0 and r.duel2_wins / r.games * 100 or 0)
         lines[#lines + 1] = string.format("  turnos/duelo: %.1f   recargas/duelo: %.2f   mayor daño en un disparo: %d (%s, semilla %s)",
@@ -105,11 +159,15 @@ function M.format(report, random_report)
     end
     if random_report then
         lines[#lines + 1] = "Comparación con el bot aleatorio (mismas semillas):"
-        lines[#lines + 1] = string.format("  %-14s %14s %14s %16s %16s", "Personaje", "Media bot", "Media azar", "Mediana bot", "Mediana azar")
-        for i, r in ipairs(report) do
-            local a = random_report[i]
-            lines[#lines + 1] = string.format("  %-14s %14.2f %14.2f %16.1f %16.1f",
-                r.name, r.avg_streak, a.avg_streak, r.median_streak, a.median_streak)
+        lines[#lines + 1] = string.format("  %-27s %14s %14s %16s %16s", "Personaje / arma", "Media bot", "Media azar", "Mediana bot", "Mediana azar")
+        local by = {}
+        for _, a in ipairs(random_report) do by[a.id .. "/" .. a.weapon] = a end
+        for _, r in ipairs(report) do
+            local a = by[r.id .. "/" .. r.weapon]
+            if a then
+                lines[#lines + 1] = string.format("  %-27s %14.2f %14.2f %16.1f %16.1f",
+                    r.name .. " / " .. r.weapon_name, r.avg_streak, a.avg_streak, r.median_streak, a.median_streak)
+            end
         end
     end
     return table.concat(lines, "\n")

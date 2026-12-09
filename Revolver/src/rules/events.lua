@@ -24,6 +24,7 @@
 --   enterrador: { remove = pos }  quita esa bala para siempre si la cartuchera tiene más de min.
 local Balance = require("src.data.run")
 local Opponents = require("src.rules.opponents")
+local Health = require("src.rules.health")
 
 local M = {}
 
@@ -134,7 +135,7 @@ end
 function apply.saloon(run, ev, choice)
     local cfg = Cfg.saloon
     if choice.heal == true and choice.bonus == nil then
-        run.hp = math.min(run.character.hp, run.hp + cfg.heal)
+        run.hp = math.min(Health.max(run), run.hp + cfg.heal)
         return true
     end
     local id = choice.bonus

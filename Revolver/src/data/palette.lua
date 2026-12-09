@@ -22,11 +22,19 @@ local M = {
     acero = { 0.46, 0.47, 0.50 },
     acero_claro = { 0.72, 0.73, 0.74 },
     acero_osc = { 0.25, 0.25, 0.28 },
+    plata = { 0.88, 0.91, 0.98 }, -- acabado plata del arma (aspecto weapon_plata)
     -- pistoleros (Spec 006): piel y telas
     piel = { 0.87, 0.64, 0.46 },
     piel_osc = { 0.66, 0.43, 0.29 },
     tela_azul = { 0.38, 0.49, 0.64 },
     tela_azul_osc = { 0.23, 0.29, 0.43 },
+    tela_negra = { 0.24, 0.22, 0.25 },
+    tela_negra_claro = { 0.40, 0.37, 0.42 },
+    tela_verde = { 0.40, 0.50, 0.31 },
+    tela_verde_osc = { 0.25, 0.33, 0.20 },
+    tela_vino = { 0.50, 0.18, 0.24 },
+    tela_vino_osc = { 0.32, 0.11, 0.16 },
+    canas = { 0.88, 0.87, 0.84 },
     -- destellos
     fogonazo = { 1.00, 0.84, 0.30 },
     blanco = { 1.00, 1.00, 1.00 },

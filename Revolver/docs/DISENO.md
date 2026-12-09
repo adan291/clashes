@@ -58,7 +58,7 @@ El jugador elige arma en la selección, junto al personaje. Cada arma tiene una 
 | Arma | Ventaja | Inconveniente |
 | --- | --- | --- |
 | Revólver | Equilibrado: 6 recámaras en círculo, 2 giros, recarga 1 turno | Ninguno especial |
-| Recortada | 2 caños; en tu turno eliges disparar uno o los dos a la vez (las dos balas se resuelven seguidas) | Recarga cada 1 o 2 disparos; 0 giros |
+| Recortada | 2 caños; en tu turno eliges disparar uno o los dos a la vez (las dos balas se resuelven seguidas) | Recarga cada 1 o 2 disparos; 0 giros voluntarios, pero gira sola al empezar y al recargar (si cae en el caño 2, solo tiene esa bala); -2 de salud máxima (D-069, equilibrio) |
 | Carabina | 8 recámaras en fila, no gira: control total del orden | No vuelve de la última a la primera: al llegar al final hay que recargar; 0 giros |
 | Trilladora | 12 recámaras; cada disparo resuelve 3 seguidas | Recargar cuesta 2 turnos; 0 giros; -2 de salud máxima por el peso |
 
@@ -164,7 +164,9 @@ Orden de cálculo del daño: base, más bonificaciones (Rebote, personaje), meno
 - Cada una tiene cartucho, recámara, icono y texto propios, como las demás.
 - Decidido en la tarea 4 (D-048, provisional): Esquiva anula cualquier daño (disparo, quemadura o mecha), antes del escudo, y solo el daño (el resto del efecto de la bala sigue); con Doble, solo el primer impacto; dura el duelo. Lazo: el siguiente disparo del enlazado es un clic entero (sin doble de El Chico, rompe la cadena), se gasta aunque la recámara ya fuera clic, y si le toca recargar espera al primer disparo tras la recarga. Whisky y la cadena: +1 de curación.
 
-## Personajes (4)
+## Personajes (5; 4 en la selección)
+
+En la selección hay dos chicos y dos chicas: El Chico, El Tahúr, La Viuda y Juana Desastre (D-074). El Predicador queda bloqueado hasta que se decida cómo se desbloquea; sigue en la simulación.
 
 | Personaje | Salud | Cartuchera inicial (7) | Carga inicial (recámaras 1 a 6) | Reserva | Regla propia |
 | --- | --- | --- | --- | --- | --- |
@@ -179,6 +181,7 @@ Ninguna carga inicial tiene recámaras vacías.
 - **El Tahúr:** al girar ve dos resultados distintos al azar y elige uno, en todos los giros: al empezar el duelo, tras recargar y en los voluntarios. Solo los voluntarios gastan giro (D-011).
 - **La Viuda:** cuando su recarga es obligatoria, tras recargar y girar sigue su turno y puede disparar o girar. No tiene recarga voluntaria: el botón no aparece y las reglas la rechazan sin cambiar nada. Vacía siempre el tambor entero, así que importa el orden de toda la vuelta.
 - **El Predicador:** si dispara la misma bala que en su disparo anterior, esa bala suma +1 a su número (daño; escudo en Fogueo; en Doble, al primer impacto), sin acumular. El +1 está en `src/data/characters.lua`. La cadena se rompe con un clic (vacía o gastada), una bala distinta o una recarga; girar no la rompe.
+- **Juana Desastre** (salud 9; cartuchera 3 Plomo, 3 Fogueo y 1 Rebote; carga Plomo, Fogueo, Plomo, Rebote, Fogueo, Plomo): su Plomo, además de su daño, le da 1 de escudo; su Fogueo, además de su escudo, hace 1 de daño al rival (lo para el escudo y la Esquiva como cualquier daño; no lo hace si el rival ya cayó). Con El Chico no se combina (cada personaje tiene una regla). El extra no recibe Rebote, cadena ni Saloon. Números en `src/data/characters.lua`.
 - Cada rasgo emite un evento propio cuando actúa y el registro lo muestra (por ejemplo "Cadena: +1", "La Viuda recarga y dispara").
 
 ## Rivales (2)

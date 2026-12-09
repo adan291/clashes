@@ -40,7 +40,9 @@ M.deep_copy = deep_copy
 local function summarize(events, shooter_side, bullet, slot)
     local s = { bullet = bullet, slot = slot, hits = {}, total = 0 }
     for _, ev in ipairs(events) do
-        if ev.type == "damage" and ev.source == shooter_side then
+        if ev.cross then
+            -- Juana (cross_rounds): su extra va aparte, en s.cross, para no mezclarlo con la bala
+        elseif ev.type == "damage" and ev.source == shooter_side then
             local raw = ev.amount + (ev.absorbed or 0) + (ev.dodged or 0)
             s.hits[#s.hits + 1] = { raw = raw, absorbed = ev.absorbed or 0, dodged = ev.dodged, parts = ev.parts }
             s.total = s.total + raw
@@ -54,6 +56,9 @@ local function summarize(events, shooter_side, bullet, slot)
             s.twice = true
         elseif ev.type == "trait" and ev.trait == "chain_bonus" then
             s.chain = ev.amount
+        elseif ev.type == "trait" and ev.trait == "cross_rounds" then
+            -- { kind = "shield" o "damage", amount }: lo que suma el rasgo de Juana (una vez por resolución)
+            s.cross = { kind = ev.bullet == "plomo" and "shield" or "damage", amount = (s.cross and s.cross.amount or 0) + ev.amount }
         elseif ev.type == "shield" or ev.type == "heal" or ev.type == "fuse" then
             s[ev.type] = (s[ev.type] or 0) + ev.amount
         end

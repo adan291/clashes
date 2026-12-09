@@ -28,32 +28,129 @@ function S.test_every_figure_pose_and_frame_composes_at_base_size()
     end
 end
 
-function S.test_chico_has_one_piece_per_layer()
-    local def = Figures.figures.chico
-    for _, layer in ipairs(Figures.LAYERS) do
-        t.truthy(Figures.catalog[layer][def[layer]], "falta " .. layer)
+function S.test_every_figure_has_one_piece_per_layer()
+    for id, def in pairs(Figures.figures) do
+        for _, layer in ipairs(Figures.LAYERS) do
+            t.truthy(Figures.catalog[layer][def[layer]], id .. ": falta " .. layer)
+        end
     end
 end
 
--- Cualquier pieza de cada capa encaja con cualquier otra (R1.2).
+-- Spec 006, tarea 3: los 4 personajes y todos los rivales y jefes tienen pistolero.
+function S.test_every_character_and_rival_has_a_figure()
+    local Characters = require("src.data.characters")
+    local Rivals = require("src.data.rivals")
+    for _, id in ipairs(Characters.order) do t.truthy(Figures.figures[id], "personaje " .. id) end
+    for _, id in ipairs(Rivals.order) do t.truthy(Figures.figures[id], "rival " .. id) end
+end
+
+local function ids(tbl) local r = {} for k in pairs(tbl) do r[#r + 1] = k end table.sort(r) return r end
+
+-- Cualquier pieza de cada capa encaja con cualquier otra (R1.2): cada pieza, puesta en El Chico,
+-- compone en todas las poses y fotogramas (las poses mueven grupos, no piezas); y todas las
+-- combinaciones de ropa, cara y sombrero componen al tamaño base.
 function S.test_any_combination_of_pieces_composes()
-    local function ids(tbl) local r = {} for k in pairs(tbl) do r[#r + 1] = k end return r end
     local n = 0
-    for _, b in ipairs(ids(Figures.bodies)) do
-        for _, o in ipairs(ids(Figures.outfits)) do
-            for _, f in ipairs(ids(Figures.faces)) do
-                for _, h in ipairs(ids(Figures.hats)) do
-                    for _, w in ipairs(ids(Figures.weapons)) do
-                        local def = { body = b, outfit = o, face = f, hat = h, weapon = w }
-                        for pose in pairs(Figures.poses) do
-                            for fr = 1, frames(pose) do Figure.compose(def, pose, fr); n = n + 1 end
-                        end
+    for _, layer in ipairs(Figures.LAYERS) do
+        for _, id in ipairs(ids(Figures.catalog[layer])) do
+            local def = {}
+            for k, v in pairs(Figures.figures.chico) do def[k] = v end
+            def[layer] = id
+            for pose in pairs(Figures.poses) do
+                for fr = 1, frames(pose) do
+                    local g = Figure.compose(def, pose, fr)
+                    t.eq(g.w, Figures.W); t.eq(g.h, Figures.H)
+                    n = n + 1
+                end
+            end
+        end
+    end
+    for _, o in ipairs(ids(Figures.outfits)) do
+        for _, f in ipairs(ids(Figures.faces)) do
+            for _, h in ipairs(ids(Figures.hats)) do
+                local def = { body = "base", outfit = o, face = f, hat = h, weapon = "revolver" }
+                local g = Figure.compose(def, "dead", 2)
+                t.eq(g.w, Figures.W); t.eq(g.h, Figures.H)
+                n = n + 1
+            end
+        end
+    end
+    t.truthy(n > 1000)
+end
+
+-- Las filas de cada parte tienen el mismo ancho (si no, la pieza sale torcida).
+function S.test_rows_of_each_part_have_the_same_width()
+    local bad = {}
+    for _, layer in ipairs(Figures.LAYERS) do
+        for id, item in pairs(Figures.catalog[layer]) do
+            for i, part in ipairs(item.parts) do
+                for r, row in ipairs(part.rows) do
+                    if #row ~= #part.rows[1] then
+                        bad[#bad + 1] = layer .. " " .. id .. " parte " .. i .. " fila " .. r
+                            .. " (" .. #row .. " de " .. #part.rows[1] .. ")"
                     end
                 end
             end
         end
     end
-    t.truthy(n > 0)
+    t.eq(#bad, 0, table.concat(bad, "; "))
+end
+
+-- Cada pistolero se distingue de los demás: al menos 150 píxeles distintos quieto.
+function S.test_figures_look_different_from_each_other()
+    local list = ids(Figures.figures)
+    local grids = {}
+    for _, id in ipairs(list) do grids[id] = Figure.compose(id, "idle", 1) end
+    for i = 1, #list do
+        for j = i + 1, #list do
+            local a, b, n = grids[list[i]], grids[list[j]], 0
+            for y = 1, Figures.H do
+                for x = 1, Figures.W do if a.rows[y][x] ~= b.rows[y][x] then n = n + 1 end end
+            end
+            t.truthy(n >= 150, list[i] .. " y " .. list[j] .. " se parecen (" .. n .. ")")
+        end
+    end
+end
+
+-- R1.3: las seis poses, de 2 a 4 fotogramas.
+function S.test_all_poses_with_two_to_four_frames()
+    for _, p in ipairs({ "idle", "fire", "hit", "reload", "dead", "win" }) do
+        t.truthy(Figures.poses[p], "falta la pose " .. p)
+        t.truthy(frames(p) >= 2 and frames(p) <= 4, p .. ": " .. frames(p) .. " fotogramas")
+    end
+end
+
+-- Recargar sube el revólver ante el pecho; celebrar lo levanta al cielo con sonrisa.
+function S.test_reload_and_win_use_their_arm()
+    local idle = Figure.compose("tahur", "idle", 1)
+    local reload = Figure.compose("tahur", "reload", 1)
+    local win = Figure.compose("tahur", "win", 1)
+    -- Cañón arriba ante el pecho (x 34, y 25) y en alto (x 33, y 12).
+    t.eq(idle.rows[25][34], nil); t.truthy(reload.rows[25][34])
+    t.eq(idle.rows[12][33], nil); t.truthy(win.rows[12][33])
+    t.eq(win.face, "win"); t.eq(reload.face, "neutral")
+    t.eq(win.rows[23][24], Palette.papel_claro, "sonrisa con dientes")
+    t.truthy(Figures.poses.win.loop); falsy(Figures.poses.reload.loop)
+end
+
+-- Morir: golpe con destello, se dobla y queda tumbado (girado -90) con los ojos en X.
+function S.test_dead_pose_falls_and_stays()
+    local n = frames("dead")
+    local f1, last = Figure.compose("viuda", "dead", 1), Figure.compose("viuda", "dead", n)
+    t.truthy(f1.hurt); t.eq(f1.rot, nil)
+    t.eq(last.rot, -90); t.eq(last.face, "dead")
+    falsy(Figures.poses.dead.loop)
+    t.eq(Figure.frame_at("dead", 100), n)
+end
+
+-- El arma tiene un punto de enganche en la mano de cada brazo que usan las poses (para R3).
+function S.test_grip_point_for_every_arm()
+    for name, pose in pairs(Figures.poses) do
+        local gp = Figures.grip[pose.arm]
+        t.truthy(gp, name .. ": sin enganche para " .. pose.arm)
+        local g = Figure.compose("chico", name, 1)
+        t.truthy(g.rows[gp[2]][gp[1]], name .. ": enganche fuera de la mano")
+    end
 end
 
 function S.test_layers_draw_in_fixed_order()
@@ -145,9 +242,29 @@ function S.test_hit_pose_flashes_leans_back_and_recovers()
     falsy(f1.flash)
 end
 
--- En el duelo el pistolero es al menos tan alto como el tambor (dibujado x2).
-function S.test_duel_figure_at_least_as_tall_as_drum()
-    t.truthy(Figures.H * Figures.DUEL_SCALE >= Sprites.DRUM.size * 2)
+-- En el duelo el pistolero y el tambor van a la misma escala (D-062), x2 desde D-075; el
+-- pistolero no pasa de 1,5 veces el tambor, para que no le quite sitio.
+function S.test_duel_figure_and_drum_same_scale()
+    t.eq(Figures.DUEL_SCALE, 2)
+    t.truthy(Figures.H <= Sprites.DRUM_S.size * 1.5)
+    local DuelView = require("src.ui.duel_view")
+    t.eq(DuelView.DRUM_SIZE, Sprites.DRUM_S.size * Figures.DUEL_SCALE)
+    local g = Sprites.grids()
+    t.eq(#g.drum_s.rows, Sprites.DRUM_S.size)
+    t.eq(#g.schamber_plomo.rows, Sprites.DRUM_S.chamber)
+    t.eq(#g.drum.rows, Sprites.DRUM.size, "el tambor grande de la carga no cambia")
+end
+
+-- Recámaras del tambor pequeño dentro del tambor y sin pisarse.
+function S.test_small_drum_chambers_fit()
+    local D = Sprites.DRUM_S
+    local half = (D.chamber - 1) / 2
+    for i = 1, 6 do
+        local ox, oy = Sprites.chamber_offset(i, D)
+        t.truthy(math.sqrt(ox * ox + oy * oy) + half + 1 <= D.radius, "recámara " .. i .. " dentro")
+        local nx, ny = Sprites.chamber_offset(i % 6 + 1, D)
+        t.truthy(math.sqrt((ox - nx) ^ 2 + (oy - ny) ^ 2) >= D.chamber, "recámaras " .. i .. " separadas")
+    end
 end
 
 return S

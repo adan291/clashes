@@ -18,9 +18,12 @@ local Sfx = require("src.ui.sfx")
 local Rivals = require("src.data.rivals")
 local Palette = require("src.data.palette")
 local Bandolier = require("src.rules.bandolier")
+local Health = require("src.rules.health")
 local Loadout = require("src.rules.loadout")
 
 local M = {}
+
+M.music_key = "reward"
 
 M.L = {
     heal = { x = 110, y = 47, w = 180, h = 14 },
@@ -65,14 +68,14 @@ M.HEAL_TIME = 0.9  -- y sube hasta la salud tras curar
 -- Lo que se muestra de la curación, sacado de la partida (run.healed lo calcula la regla).
 function M.heal_info(run)
     local gain = run.healed or 0
-    return { before = run.hp - gain, after = run.hp, gain = gain, max = run.character.hp }
+    return { before = run.hp - gain, after = run.hp, gain = gain, max = Health.max(run) }
 end
 
 -- Curación que enseña esta pantalla: la de la regla, o nada si ya la enseñó el evento.
 function M:shown_heal()
     if self.after_event then
         local hp = self.run.hp
-        return { before = hp, after = hp, gain = 0, max = self.run.character.hp }
+        return { before = hp, after = hp, gain = 0, max = Health.max(self.run) }
     end
     return M.heal_info(self.run)
 end

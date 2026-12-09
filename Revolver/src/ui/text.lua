@@ -142,14 +142,21 @@ function M.shot_desc(s, opts)
     if not s or s.click or s.lassoed or not s.bullet then return nil end
     local id = s.bullet
     if not has_mods(s) or (id == "esquiva") then
-        return M.bullet_name(id) .. ": " .. M.bullet_desc(id)
+        return M.bullet_name(id) .. ": " .. M.bullet_desc(id) .. M.cross_note(s)
     end
     opts = opts or {}
     local text = body(s, { target = opts.target, rebote_word = true, both_values = opts.both_values })
     if id == "rebote" then
         text = text .. "; " .. (opts.target == "player" and "su" or "tu") .. " siguiente disparo +" .. Data.rebote.next_bonus
     end
-    return M.bullet_name(id) .. ": " .. text
+    return M.bullet_name(id) .. ": " .. text .. M.cross_note(s)
+end
+
+-- Extra de Juana Desastre en un resumen de Preview (s.cross): "; Desastre: +1 de escudo" o "".
+function M.cross_note(s)
+    local c = s and s.cross
+    if not c then return "" end
+    return "; Desastre: +" .. c.amount .. (c.kind == "shield" and " de escudo" or " de daño")
 end
 
 -- Texto del panel de la carga para una entrada de Preview.plan (sin el nombre, como bullet_desc).
@@ -158,6 +165,7 @@ end
 function M.plan_desc(entry, plan)
     if not entry then return nil end
     local id, s = entry.bullet, entry.nominal
+    local note = M.cross_note(s)
     local text
     -- Rebote que se da a sí mismo: se dice al final ("a sí mismo en la vuelta siguiente") y el
     -- daño es su base, la del primer disparo.
@@ -167,7 +175,7 @@ function M.plan_desc(entry, plan)
         for _, h in ipairs(s.hits) do base = base + ((h.parts and h.parts.base) or h.raw) end
         text = base .. " de daño"
     elseif not (entry.rebote_from or entry.chain or entry.saloon or entry.twice or id == "plata") then
-        if id ~= "rebote" then return M.bullet_desc(id) end
+        if id ~= "rebote" then return M.bullet_desc(id) .. note end
         text = s.total .. " de daño"
     elseif id == "punta_hueca" then
         -- sin nota de escudo: en la carga no hay rival; se dan los dos valores de la bala
@@ -191,7 +199,7 @@ function M.plan_desc(entry, plan)
             text = text .. "; da +" .. bonus .. " a " .. who
         end
     end
-    return text
+    return text .. note
 end
 
 -- Marca corta de una entrada de Preview.plan: "+N" (Rebote recibido, cadena y Saloon sumados) y
@@ -257,6 +265,7 @@ local function fire_line(g, names)
     local dealt, absorbed, hits, clicks = 0, 0, 0, 0
     local shield, burn, fuse, target, twice, chain = 0, nil, nil, nil, false, nil
     local dodged, dodged_target, dodge, healed, lasso = 0, nil, nil, nil, nil
+    local cross = false
     if g.lassoed then
         if not g.bullet then return subject .. ": clic, recámara vacía; el lazo se suelta." end
         return subject .. " " .. M.bullet_name(g.bullet) .. ": el lazo " .. (mine and "te" or "se")
@@ -287,6 +296,8 @@ local function fire_line(g, names)
             clicks = clicks + 1
         elseif ev.type == "trait" and ev.trait == "chain_bonus" then
             chain = ev.amount
+        elseif ev.type == "trait" and ev.trait == "cross_rounds" then
+            cross = true -- Juana: su escudo o daño extra ya va sumado en shield o damage
         elseif ev.type == "trait" then
             twice = true
         end
@@ -341,6 +352,7 @@ local function fire_line(g, names)
     local line = subject .. " " .. M.bullet_name(g.bullet) .. ": " .. table.concat(parts, ", ")
     if twice then line = line .. " (recámara " .. g.slot .. ", dos veces)" end
     if chain then line = line .. " (cadena: +" .. chain .. ")" end
+    if cross then line = line .. " (Desastre)" end
     return line .. "."
 end
 

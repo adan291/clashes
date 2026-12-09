@@ -19,14 +19,14 @@ local function def(hp, bullets, trait)
     return { name = "x", hp = hp, bullets = bullets, trait = trait }
 end
 
-function S.test_revolver_en_datos_y_unica_arma()
+function S.test_revolver_en_datos_y_cuatro_armas()
     local r = Weapons.revolver
     t.eq(r.capacity, 6); t.eq(r.spin_on_start, true); t.eq(r.spin_on_reload, true)
     t.eq(r.voluntary_spins, 2); t.eq(r.reload_turns, 1)
     t.eq(Weapons.default, "revolver")
     local n = 0
-    for _, v in pairs(Weapons) do if type(v) == "table" then n = n + 1 end end
-    t.eq(n, 1, "solo el revólver")
+    for _, v in pairs(Weapons) do if type(v) == "table" and v.capacity then n = n + 1 end end
+    t.eq(n, 4, "revólver y las tres armas de la Spec 006")
 end
 
 function S.test_por_defecto_el_revolver()
