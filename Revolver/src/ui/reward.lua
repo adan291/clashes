@@ -1,144 +1,355 @@
--- Pantalla de recompensa: 1 de 3 balas en la recámara que elija el jugador, o pasar.
--- Dos pasos: primero la bala (1 a 3), luego la recámara (1 a 6). Retroceso vuelve atrás, S pasa.
+-- Pantalla de recompensa en el lienzo de 640x360: 1 de 3 balas va a la cartuchera, o pasar.
+-- Con la cartuchera llena hay un segundo paso: el jugador elige qué bala sale (R1.3) y confirma,
+-- vuelve a elegir bala o pasa. Después, la pantalla de carga.
+--
+-- Teclado: 1-3 eligen la bala, S pasa. Con la cartuchera llena: 1-9/0 marcan la bala que sale,
+-- Intro confirma, Retroceso quita la marca o vuelve a elegir bala. Ratón: clic en tarjetas,
+-- cartuchos y botones (coordenadas del lienzo).
+--
+-- Reglas: solo run:reward_options(), run:choose_reward(id, descarte) y run:skip_reward(). Lo que
+-- se calcula aquí (qué cartucho está en el tambor, qué recámara se vacía) no cambia la partida.
 local Screens = require("src.ui.screens")
 local Text = require("src.ui.text")
 local Style = require("src.ui.style")
+local Canvas = require("src.ui.canvas")
+local Fonts = require("src.ui.fonts")
+local Sprites = require("src.ui.sprites")
+local Sfx = require("src.ui.sfx")
 local Rivals = require("src.data.rivals")
+local Palette = require("src.data.palette")
+local Bandolier = require("src.rules.bandolier")
+local Loadout = require("src.rules.loadout")
 
 local M = {}
 
-local CARD = { y = 170, w = 360, h = 170, xs = { 80, 460, 840 } }
-local SLOT = { y = 480, r = 44, x0 = 250, dx = 156 }
-local SKIP = { x = 490, y = 620, w = 300, h = 56 }
+M.L = {
+    heal = { x = 110, y = 47, w = 180, h = 14 },
+    card = { y = 80, w = 188, h = 100, xs = { 20, 226, 432 } },
+    belt = { x = 159, y = 208, w = 322, h = 52 },
+    loop = { x0 = 166, dx = 31, y = 214, w = 18, h = 40 },
+    info = { x = 20, y = 278, w = 600, h = 32 },
+    skip = { x = 520, y = 318, w = 100, h = 20 },
+    back = { x = 20, y = 318, w = 150, h = 20 },
+    confirm = { x = 240, y = 318, w = 160, h = 20 },
+}
 
 function M:enter(run, seed)
     self.run = run
     self.seed = seed
     self.options = run:reward_options()
-    self.picked = nil
+    self.step = "pick" -- "pick": elegir bala; "discard": cartuchera llena, elegir cuál sale
+    self.chosen = nil   -- bala elegida (paso "discard")
+    self.out = nil      -- posición de la cartuchera marcada para salir
+    self.mx, self.my = nil, nil
+    self.heal_t = 0     -- segundos desde que se abrió (animación de la barra de salud)
 end
 
--- Elementos pulsables según el paso. kind = "bullet" (id), "slot" (n) o "skip".
-function M:targets()
-    local list = {}
-    if not self.picked then
-        for i, id in ipairs(self.options) do
-            list[#list + 1] = { kind = "bullet", id = id, key = tostring(i), x = CARD.xs[i], y = CARD.y, w = CARD.w, h = CARD.h }
-        end
-    else
-        for slot = 1, 6 do
-            local cx = SLOT.x0 + (slot - 1) * SLOT.dx
-            list[#list + 1] = { kind = "slot", slot = slot, key = tostring(slot),
-                x = cx - SLOT.r - 10, y = SLOT.y - SLOT.r - 10, w = SLOT.r * 2 + 20, h = SLOT.r * 2 + 20 }
+function M:update(dt)
+    self.heal_t = self.heal_t + dt
+end
+
+-- Termina la animación (lo usa --keys).
+function M:skip()
+    self.heal_t = M.HEAL_DELAY + M.HEAL_TIME
+end
+
+-- Curación entre duelos -----------------------------------------------------------------------
+
+M.HEAL_DELAY = 0.4 -- la barra espera un momento con la salud con que acabó el duelo
+M.HEAL_TIME = 0.9  -- y sube hasta la salud tras curar
+
+-- Lo que se muestra de la curación, sacado de la partida (run.healed lo calcula la regla).
+function M.heal_info(run)
+    local gain = run.healed or 0
+    return { before = run.hp - gain, after = run.hp, gain = gain, max = run.character.hp }
+end
+
+function M.heal_label(h)
+    if h.gain > 0 then return "+" .. h.gain end
+    if h.after >= h.max then return "+0, salud al máximo" end
+    return "+0"
+end
+
+-- Salud mostrada t segundos después de abrir la pantalla: de before a after con frenado.
+function M.heal_shown(h, t)
+    local k = math.max(0, math.min(1, (t - M.HEAL_DELAY) / M.HEAL_TIME))
+    k = 1 - (1 - k) * (1 - k)
+    return h.before + h.gain * k
+end
+
+-- Geometría y cálculos sin love.* ------------------------------------------------------------
+
+function M.loop_rect(p)
+    local L = M.L.loop
+    return { x = L.x0 + (p - 1) * L.dx, y = L.y, w = L.w, h = L.h }
+end
+
+-- Posiciones de la cartuchera que ocupan el tambor (bullets = 6 recámaras, false = vacía):
+-- t[posición] = recámara. Cada recámara toma el primer hueco libre con su bala.
+function M.in_drum(list, bullets)
+    local t, used = {}, {}
+    for slot = 1, 6 do
+        local id = bullets[slot]
+        if id then
+            for p, b in ipairs(list) do
+                if b == id and not used[p] then
+                    used[p] = true
+                    t[p] = slot
+                    break
+                end
+            end
         end
     end
-    list[#list + 1] = { kind = "skip", key = "s", x = SKIP.x, y = SKIP.y, w = SKIP.w, h = SKIP.h,
-        label = "[S] Pasar sin cambiar" }
+    return t
+end
+
+-- Si sale la bala de la posición pos y entra new_id, qué recámara de la carga siguiente queda
+-- vacía (nil si el tambor no cambia). Usa la misma regla que la carga (Loadout.new) sobre copias.
+function M.discard_effect(run, new_id, pos)
+    local b = Bandolier.from_data(run.bandolier:to_data())
+    if not b:remove(pos) then return nil end
+    b:add(new_id)
+    local after = Loadout.new(b, run.bullets):bullets()
+    for slot = 1, 6 do
+        if run.bullets[slot] and not after[slot] then return slot end
+    end
+    return nil
+end
+
+-- Elementos pulsables del paso actual: { kind, key, x, y, w, h, id | pos, label }.
+function M:targets()
+    local L, list = M.L, {}
+    for i, id in ipairs(self.options) do
+        list[#list + 1] = { kind = "bullet", id = id, key = tostring(i),
+            x = L.card.xs[i], y = L.card.y, w = L.card.w, h = L.card.h }
+    end
+    if self.step == "discard" then
+        for p = 1, self.run.bandolier:size() do
+            local r = M.loop_rect(p)
+            list[#list + 1] = { kind = "loop", pos = p, key = tostring(p % 10),
+                x = r.x - 2, y = r.y - 4, w = r.w + 4, h = r.h + 20 }
+        end
+        list[#list + 1] = { kind = "back", key = "backspace", label = "[Retroceso] Volver",
+            x = L.back.x, y = L.back.y, w = L.back.w, h = L.back.h }
+        if self.out then
+            list[#list + 1] = { kind = "confirm", key = "return", label = "[Intro] Cambiar",
+                x = L.confirm.x, y = L.confirm.y, w = L.confirm.w, h = L.confirm.h }
+        end
+    end
+    list[#list + 1] = { kind = "skip", key = "s", label = "[S] Pasar",
+        x = L.skip.x, y = L.skip.y, w = L.skip.w, h = L.skip.h }
     return list
 end
 
-function M:activate(t)
-    if t.kind == "bullet" then
-        self.picked = t.id
-    elseif t.kind == "slot" then
-        self:finish(self.run:choose_reward(self.picked, t.slot))
+-- Acciones ------------------------------------------------------------------------------------
+
+local function go_load(self)
+    Screens.switch(require("src.ui.load_view"), self.run, self.seed)
+end
+
+function M:choose(id)
+    if self.run.bandolier:is_full() then
+        self.step, self.chosen, self.out = "discard", id, nil
+        return
+    end
+    self.run:choose_reward(id, nil)
+    go_load(self)
+end
+
+function M:confirm()
+    if self.step ~= "discard" or not self.out then return end
+    self.run:choose_reward(self.chosen, self.out)
+    go_load(self)
+end
+
+function M:back()
+    if self.out then
+        self.out = nil
     else
-        self:finish(self.run:skip_reward())
+        self.step, self.chosen = "pick", nil
     end
 end
 
-function M:finish(events)
-    Screens.switch(require("src.ui.duel_view"), self.run, events, self.seed)
+function M:skip_reward()
+    self.run:skip_reward()
+    go_load(self)
+end
+
+function M:activate(t)
+    Sfx.play("ui")
+    if t.kind == "bullet" then
+        if self.step == "pick" or t.id ~= self.chosen then return self:choose(t.id) end
+    elseif t.kind == "loop" then
+        self.out = t.pos
+    elseif t.kind == "confirm" then
+        self:confirm()
+    elseif t.kind == "back" then
+        self:back()
+    elseif t.kind == "skip" then
+        self:skip_reward()
+    end
 end
 
 function M:keypressed(key)
-    if key == "backspace" and self.picked then
-        self.picked = nil
-        return
-    end
+    if key == "kpenter" then key = "return" end
+    -- En el paso de descarte los números marcan cartuchos, no tarjetas.
     for _, t in ipairs(self:targets()) do
-        if t.key == key then return self:activate(t) end
+        if t.key == key and not (self.step == "discard" and t.kind == "bullet") then
+            return self:activate(t)
+        end
     end
 end
 
-function M:mousepressed(x, y, button)
-    if button ~= 1 then return end
+function M:pointer_down(x, y)
     for _, t in ipairs(self:targets()) do
         if Style.inside(t, x, y) then return self:activate(t) end
     end
 end
 
-function M:draw()
-    local C, f = Style.C, Style.fonts()
-    local run = self.run
-    love.graphics.clear(C.bg[1], C.bg[2], C.bg[3])
-    love.graphics.setFont(f.title)
-    Style.color(C.pointer)
-    love.graphics.printf("HAS GANADO EL DUELO", 0, 24, 1280, "center")
-    love.graphics.setFont(f.body)
-    Style.color(C.dim)
-    love.graphics.printf("Recuperas " .. (run.healed or 0) .. " de salud: " .. run.hp .. " / " .. run.character.hp .. ". Siguiente rival: "
-        .. Rivals[Rivals.order[run.duel_index + 1]].name .. ".",
-        0, 78, 1280, "center")
-    love.graphics.setFont(f.mid)
-    Style.color(C.ink)
-    love.graphics.printf(self.picked and "Elige la recámara que sustituye" or "Elige una bala nueva", 0, 118, 1280, "center")
+function M:mousepressed(x, y, button)
+    if button ~= 1 then return end
+    self:pointer_down(Style.to_canvas(x, y))
+end
 
-    local mx, my = love.mouse.getPosition()
+function M:mousemoved(x, y)
+    self.mx, self.my = Style.to_canvas(x, y)
+end
 
-    -- Balas ofrecidas (la elegida queda resaltada; las demás se apagan)
-    for i, id in ipairs(self.options) do
-        local x = CARD.xs[i]
-        local chosen = self.picked == id
-        local hover = not self.picked and Style.inside({ x = x, y = CARD.y, w = CARD.w, h = CARD.h }, mx, my)
-        Style.color(C.panel, (self.picked and not chosen) and 0.45 or 1)
-        love.graphics.rectangle("fill", x, CARD.y, CARD.w, CARD.h, 10)
-        Style.color((chosen or hover) and C.pointer or C.button_edge, (self.picked and not chosen) and 0.35 or 1)
-        love.graphics.setLineWidth((chosen or hover) and 5 or 2)
-        love.graphics.rectangle("line", x, CARD.y, CARD.w, CARD.h, 10)
-        love.graphics.setLineWidth(1)
-        Style.draw_chamber(x + 60, CARD.y + 62, 36, id)
-        love.graphics.setFont(f.mid)
-        Style.color(C.ink, (self.picked and not chosen) and 0.45 or 1)
-        love.graphics.print(Text.bullet_name(id), x + 112, CARD.y + 30)
-        love.graphics.setFont(f.body)
-        Style.color(C.dim, (self.picked and not chosen) and 0.45 or 1)
-        love.graphics.printf(Text.bullet_desc(id), x + 112, CARD.y + 64, CARD.w - 126, "left")
-        if not self.picked then
-            love.graphics.setFont(f.mid)
-            Style.color(C.pointer)
-            love.graphics.printf("[" .. i .. "] Elegir", x, CARD.y + CARD.h - 44, CARD.w, "center")
+-- Dibujo -------------------------------------------------------------------------------------
+
+local function draw_card(self, F, i, id)
+    local C = M.L.card
+    local r = { x = C.xs[i], y = C.y, w = C.w, h = C.h }
+    local picked = self.step == "discard" and self.chosen == id
+    local dim = self.step == "discard" and not picked
+    local hover = Style.inside(r, self.mx, self.my)
+    Style.card(r, (picked or (hover and not dim)) and "sello" or (dim and "papel_quemado" or "tinta"),
+        (picked or hover) and 2 or 1)
+    Sprites.draw("cart_" .. id, r.x + 10, r.y + 10, 2, dim and Palette.papel_osc or nil)
+    local name = Text.bullet_name(id):upper()
+    local font = F.name:getWidth(name) <= r.w - 46 and F.name or F.body
+    love.graphics.setFont(font)
+    Style.color(dim and "papel_quemado" or "tinta")
+    love.graphics.print(name, r.x + 36, r.y + 10)
+    love.graphics.setFont(F.body)
+    Style.color(dim and "papel_quemado" or "tinta_suave")
+    Style.wrap(Text.bullet_desc(id) .. ".", r.x + 36, r.y + 30, r.w - 46, "left")
+    local b = { label = picked and "Elegida" or ("[" .. i .. "] Elegir"), x = r.x + (r.w - 110) / 2,
+        y = r.y + r.h - 26, w = 110, h = 20 }
+    Style.button(b, F.body, hover and not picked, not dim and not picked)
+end
+
+local function draw_belt(self, F)
+    local run, B = self.run, M.L.belt
+    local list = run.bandolier:list()
+    local in_drum = M.in_drum(list, run.bullets)
+    love.graphics.setFont(F.body)
+    Style.color("tinta")
+    love.graphics.print("Tu cartuchera: " .. #list .. " de " .. run.bandolier.max .. " balas", 20, 192)
+    Style.color("tinta_suave")
+    love.graphics.printf("Número gris: está en el tambor", 20, 192, 600, "right")
+
+    Style.color("madera_osc")
+    love.graphics.rectangle("fill", B.x + 2, B.y + 2, B.w, B.h)
+    Style.color("madera")
+    love.graphics.rectangle("fill", B.x, B.y, B.w, B.h)
+    local hover
+    if self.step == "discard" and self.mx then
+        for p = 1, #list do
+            local r = M.loop_rect(p)
+            if Style.inside({ x = r.x - 2, y = r.y - 4, w = r.w + 4, h = r.h + 20 }, self.mx, self.my) then hover = p end
         end
     end
+    for p = 1, run.bandolier.max do
+        local r = M.loop_rect(p)
+        Style.color("madera_osc")
+        love.graphics.rectangle("fill", r.x - 1, r.y - 1, r.w + 2, r.h + 2)
+        local id = list[p]
+        if id then
+            Sprites.draw("cart_" .. id, r.x, r.y, 2)
+            if self.out == p or hover == p then
+                Style.color(self.out == p and "sello" or "laton_claro")
+                love.graphics.setLineStyle("rough")
+                love.graphics.setLineWidth(2)
+                love.graphics.rectangle("line", r.x - 3, r.y - 3, r.w + 6, r.h + 6)
+                love.graphics.setLineWidth(1)
+            end
+            love.graphics.setFont(F.body)
+            Style.color(self.out == p and "sello" or (in_drum[p] and "papel_quemado" or "tinta"))
+            love.graphics.printf(tostring(p % 10), r.x - 6, B.y + B.h + 2, r.w + 12, "center")
+        end
+    end
+end
 
-    -- Tu tambor
-    love.graphics.setFont(f.body)
-    Style.color(C.dim)
-    love.graphics.printf(self.picked
-        and ("Colocar " .. Text.bullet_name(self.picked) .. " en:  (Retroceso para cambiar de bala)")
-        or "Tu tambor, en orden (gira al empezar cada duelo, el orden se conserva)",
-        0, 366, 1280, "center")
-    for slot = 1, 6 do
-        local cx = SLOT.x0 + (slot - 1) * SLOT.dx
-        local bullet = run.bullets[slot] or nil
-        local hover = self.picked and Style.inside(
-            { x = cx - SLOT.r - 10, y = SLOT.y - SLOT.r - 10, w = SLOT.r * 2 + 20, h = SLOT.r * 2 + 20 }, mx, my)
-        Style.draw_chamber(cx, SLOT.y, SLOT.r, bullet, hover and C.pointer or nil)
-        love.graphics.setFont(f.body)
-        Style.color(C.dim)
-        love.graphics.printf(Text.bullet_name(bullet), cx - 70, SLOT.y + SLOT.r + 12, 140, "center")
-        if self.picked then
-            Style.color(C.pointer)
-            love.graphics.printf("[" .. slot .. "]", cx - 40, SLOT.y - SLOT.r - 36, 80, "center")
+local function draw_info(self, F)
+    local I = M.L.info
+    local text, ink
+    if self.step == "discard" then
+        if self.out then
+            local id = self.run.bandolier:list()[self.out]
+            local slot = M.discard_effect(self.run, self.chosen, self.out)
+            text = "Sale " .. Text.bullet_name(id) .. " y entra " .. Text.bullet_name(self.chosen) .. ". "
+                .. (slot and ("La recámara " .. slot .. " quedará vacía; podrás recargarla.") or "Tu tambor no cambia.")
+            ink = "tinta"
         else
-            love.graphics.setFont(f.small)
-            love.graphics.printf(tostring(slot), cx - 40, SLOT.y - SLOT.r - 32, 80, "center")
+            text = "Elige qué bala sale de la cartuchera: 1-9 y 0, o clic en un cartucho."
+            ink = "sello"
+        end
+    else
+        text = "La bala nueva va a la cartuchera. En la pantalla siguiente decides si entra en el tambor."
+        ink = "tinta_suave"
+    end
+    Style.card(I, "tinta", 1)
+    love.graphics.setFont(F.body)
+    Style.color(ink)
+    Style.wrap(text, I.x + 8, I.y + 4, I.w - 16, "left")
+end
+
+function M:draw()
+    Canvas.init()
+    local F = Fonts.load()
+    Canvas.begin()
+    local run = self.run
+    Style.poster()
+
+    love.graphics.setFont(F.title)
+    Style.color("sello")
+    love.graphics.printf("HAS GANADO EL DUELO", 0, 18, Canvas.W, "center")
+    -- salud: la barra sube de la salud con que acabó el duelo a la salud tras curar
+    local h = M.heal_info(run)
+    local bar = M.L.heal
+    Style.health_bar(bar, M.heal_shown(h, self.heal_t), h.max, F.body, h.before)
+    local label = M.heal_label(h)
+    local gain_font = h.gain > 0 and F.name or F.body
+    love.graphics.setFont(gain_font)
+    Style.color(h.gain > 0 and "cura" or "tinta_suave")
+    love.graphics.print(label, bar.x + bar.w + 8, bar.y + math.floor((bar.h - gain_font:getHeight()) / 2))
+    love.graphics.setFont(F.body)
+    Style.color("tinta")
+    love.graphics.print("Siguiente rival: " .. Rivals[Rivals.order[run.duel_index + 1]].name .. ".", 424, 47)
+    Style.color("tinta_suave")
+    local hint
+    if self.step == "discard" then
+        hint = "Cartuchera llena: elige qué bala sale para meter " .. Text.bullet_name(self.chosen) .. "."
+    elseif run.bandolier:is_full() then
+        hint = "Elige una bala o pasa. Tu cartuchera está llena: después eliges cuál sale."
+    else
+        hint = "Elige una bala para tu cartuchera o pasa."
+    end
+    love.graphics.printf(hint, 0, 64, Canvas.W, "center")
+
+    for i, id in ipairs(self.options) do draw_card(self, F, i, id) end
+    draw_belt(self, F)
+    draw_info(self, F)
+
+    for _, t in ipairs(self:targets()) do
+        if t.kind == "skip" or t.kind == "back" or t.kind == "confirm" then
+            Style.button(t, F.body, Style.inside(t, self.mx, self.my))
         end
     end
 
-    local skip = self:targets()[#self:targets()]
-    Style.draw_button(skip, false)
-    love.graphics.setColor(1, 1, 1, 1)
+    Style.color("blanco")
+    Canvas.finish()
 end
 
 return M

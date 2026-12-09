@@ -1,30 +1,47 @@
--- Pantalla de selección de personaje. Empieza la partida: crea la Run y pasa al duelo.
+-- Pantalla de selección de personaje en el lienzo de 640x360. Empieza la partida: crea la Run
+-- y pasa a la carga. Teclas 1/2 o clic en la tarjeta (coordenadas del lienzo).
 local Screens = require("src.ui.screens")
 local Run = require("src.rules.run")
 local Characters = require("src.data.characters")
+local Rivals = require("src.data.rivals")
+local Balance = require("src.data.run")
 local Text = require("src.ui.text")
 local Style = require("src.ui.style")
+local Canvas = require("src.ui.canvas")
+local Fonts = require("src.ui.fonts")
+local Sprites = require("src.ui.sprites")
+local Sfx = require("src.ui.sfx")
 
 local M = {}
 
-local CARD = { y = 190, w = 520, h = 450, xs = { 100, 660 } }
+M.CARD = { y = 76, w = 294, h = 264, xs = { 20, 326 } }
+
+-- Resumen de la partida en una línea, con los rivales y la curación de los datos.
+function M.run_line()
+    local r1 = Rivals[Rivals.order[1]].name
+    local r2 = Rivals[Rivals.order[2]].name
+    return "Partida: carga tu tambor > duelo con " .. r1 .. " > recompensa (+"
+        .. Balance.heal_between_duels .. " salud) > duelo con " .. r2
+end
 
 function M:enter(seed)
     self.seed = seed or os.time()
+    self.mx, self.my = nil, nil
 end
 
--- Tarjetas: una por personaje, en el orden de Characters.order.
+-- Tarjetas: una por personaje, en el orden de Characters.order (coordenadas del lienzo).
 function M:cards()
-    local list = {}
+    local C, list = M.CARD, {}
     for i, id in ipairs(Characters.order) do
-        list[i] = { id = id, key = tostring(i), x = CARD.xs[i], y = CARD.y, w = CARD.w, h = CARD.h }
+        list[i] = { id = id, key = tostring(i), x = C.xs[i], y = C.y, w = C.w, h = C.h }
     end
     return list
 end
 
 function M:choose(id)
-    local run, events = Run.new(id, self.seed)
-    Screens.switch(require("src.ui.duel_view"), run, events, self.seed)
+    Sfx.play("ui")
+    local run = Run.new(id, self.seed)
+    Screens.switch(require("src.ui.load_view"), run, self.seed)
 end
 
 function M:keypressed(key)
@@ -33,75 +50,102 @@ function M:keypressed(key)
     end
 end
 
-function M:mousepressed(x, y, button)
-    if button ~= 1 then return end
+function M:pointer_down(x, y)
     for _, c in ipairs(self:cards()) do
         if Style.inside(c, x, y) then return self:choose(c.id) end
     end
 end
 
-function M:draw()
-    local C, f = Style.C, Style.fonts()
-    love.graphics.clear(C.bg[1], C.bg[2], C.bg[3])
-    love.graphics.setFont(f.huge)
-    Style.color(C.ink)
-    love.graphics.printf("REVOLVER", 0, 50, 1280, "center")
-    love.graphics.setFont(f.mid)
-    Style.color(C.dim)
-    love.graphics.printf("Elige a tu pistolero. Dos duelos; entre ellos recuperas " .. require("src.data.run").heal_between_duels .. " de salud.", 0, 122, 1280, "center")
+function M:mousepressed(x, y, button)
+    if button ~= 1 then return end
+    self:pointer_down(Style.to_canvas(x, y))
+end
 
-    local mx, my = love.mouse.getPosition()
-    for _, c in ipairs(self:cards()) do
-        local ch = Characters[c.id]
-        local hover = Style.inside(c, mx, my)
-        Style.color(C.panel)
-        love.graphics.rectangle("fill", c.x, c.y, c.w, c.h, 10)
-        Style.color(hover and C.pointer or C.button_edge)
-        love.graphics.setLineWidth(hover and 5 or 2)
-        love.graphics.rectangle("line", c.x, c.y, c.w, c.h, 10)
-        love.graphics.setLineWidth(1)
+function M:mousemoved(x, y)
+    self.mx, self.my = Style.to_canvas(x, y)
+end
 
-        love.graphics.setFont(f.big)
-        Style.color(C.ink)
-        love.graphics.printf(ch.name, c.x, c.y + 18, c.w, "center")
-        love.graphics.setFont(f.mid)
-        Style.color(C.hp)
-        love.graphics.printf("Salud " .. ch.hp, c.x, c.y + 66, c.w, "center")
-        love.graphics.setFont(f.body)
-        Style.color(C.pointer)
-        love.graphics.printf(ch.trait_text, c.x + 30, c.y + 110, c.w - 60, "center")
-
-        -- Tambor: las 6 recámaras en orden, con su nombre debajo.
-        love.graphics.setFont(f.small)
-        Style.color(C.dim)
-        love.graphics.printf("Tambor, recámaras 1 a 6", c.x, c.y + 168, c.w, "center")
-        for slot = 1, 6 do
-            local x = c.x + 55 + (slot - 1) * 82
-            local bullet = ch.bullets[slot]
-            Style.draw_chamber(x, c.y + 230, 31, bullet)
-            love.graphics.setFont(f.small)
-            Style.color(C.dim)
-            love.graphics.printf(tostring(slot), x - 20, c.y + 268, 40, "center")
+-- Balas distintas de la cartuchera con cuántas hay, en orden de aparición.
+function M.bandolier_summary(list)
+    local out, at = {}, {}
+    for _, id in ipairs(list) do
+        if at[id] then
+            out[at[id]].n = out[at[id]].n + 1
+        else
+            out[#out + 1] = { id = id, n = 1 }
+            at[id] = #out
         end
-
-        -- Qué hace cada bala distinta del tambor
-        local seen, y = {}, c.y + 300
-        love.graphics.setFont(f.small)
-        for slot = 1, 6 do
-            local b = ch.bullets[slot]
-            if b and not seen[b] then
-                seen[b] = true
-                Style.color(C.ink)
-                love.graphics.printf(Text.bullet_name(b) .. ": " .. Text.bullet_desc(b), c.x + 30, y, c.w - 60, "left")
-                y = y + 22
-            end
-        end
-
-        love.graphics.setFont(f.mid)
-        Style.color(C.pointer)
-        love.graphics.printf("[" .. c.key .. "] Elegir", c.x, c.y + c.h - 40, c.w, "center")
     end
-    love.graphics.setColor(1, 1, 1, 1)
+    return out
+end
+
+local function draw_card(c, F, hover)
+    local ch = Characters[c.id]
+    local L = Style.LINE
+    Style.card(c, hover and "sello" or "tinta", hover and 2 or 1)
+
+    love.graphics.setFont(F.name)
+    Style.color("tinta")
+    love.graphics.printf(ch.name, c.x, c.y + 6, c.w, "center")
+    love.graphics.setFont(F.body)
+    Style.color("sello")
+    love.graphics.printf("Salud " .. ch.hp, c.x, c.y + 24, c.w, "center")
+    Style.color("tinta")
+    love.graphics.print("Regla propia:", c.x + 10, c.y + 38)
+    Style.color("tinta_suave")
+    Style.wrap(ch.trait_text .. ".", c.x + 10, c.y + 50, c.w - 20, "left")
+
+    -- Carga inicial: las 6 recámaras en orden con su número
+    Style.color("tinta")
+    love.graphics.print("Carga inicial (tu tambor)", c.x + 10, c.y + 66)
+    for slot = 1, 6 do
+        local x = c.x + 10 + (slot - 1) * 46
+        Style.chamber(x, c.y + 80, 2, ch.bullets[slot] or nil)
+        Style.color(slot == 1 and ch.trait == "double_first_slot" and "sello" or "tinta_suave")
+        local label = tostring(slot)
+        if slot == 1 and ch.trait == "double_first_slot" then label = "1 x2" end
+        love.graphics.printf(label, x - 4, c.y + 118, 46, "center")
+    end
+
+    -- Cartuchera: cuántas de cada bala y qué hace
+    Style.color("tinta")
+    love.graphics.print("Cartuchera (todas tus balas): " .. #ch.bandolier .. " de " .. Balance.bandolier_max,
+        c.x + 10, c.y + 134)
+    local y = c.y + 148
+    for _, e in ipairs(M.bandolier_summary(ch.bandolier)) do
+        Sprites.draw("icon_" .. Sprites.ICON_OF[e.id], c.x + 10, y + 2, 1)
+        Style.color("tinta")
+        y = y + Style.wrap(e.n .. " x " .. Text.bullet_name(e.id) .. ": " .. Text.bullet_desc(e.id),
+            c.x + 24, y, c.w - 34, "left") * L
+    end
+
+    local b = { label = "[" .. c.key .. "] Jugar con " .. ch.name, x = c.x + (c.w - 180) / 2,
+        y = c.y + c.h - 28, w = 180, h = 20 }
+    Style.button(b, F.body, hover)
+end
+
+function M:draw()
+    Canvas.init()
+    local F = Fonts.load()
+    Canvas.begin()
+    Style.poster()
+
+    love.graphics.setFont(F.name)
+    Style.color("tinta_suave")
+    love.graphics.printf("REVOLVER", 0, 16, Canvas.W, "center")
+    love.graphics.setFont(F.title)
+    Style.color("sello")
+    love.graphics.printf("ELIGE PERSONAJE", 0, 32, Canvas.W, "center")
+    love.graphics.setFont(F.body)
+    Style.color("tinta")
+    love.graphics.printf(M.run_line(), 16, 58, Canvas.W - 32, "center")
+
+    for _, c in ipairs(self:cards()) do
+        draw_card(c, F, Style.inside(c, self.mx, self.my))
+    end
+
+    Style.color("blanco")
+    Canvas.finish()
 end
 
 return M

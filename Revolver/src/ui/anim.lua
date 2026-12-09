@@ -9,8 +9,12 @@
 --   a:push(eventos, lineas, inicios)            -- lineas/inicios de Text.describe
 --   a:update(dt); if not a:busy() then a:sync(duelo) end
 -- a.on_line(linea) se llama cuando empieza el evento de esa línea del registro.
+-- a.on_step(evento) se llama al empezar cada evento (tras sus líneas), también al saltar con finish().
+-- a.on_spin(tipo, lado, recámara) se llama durante un giro de ruleta: tipo "tick" por cada
+-- recámara que pasa bajo el puntero y "stop" cuando para en la recámara de las reglas.
 local Cylinder = require("src.rules.cylinder")
 local Text = require("src.ui.text")
+local SpinData = require("src.data.spin")
 
 local M = {}
 M.__index = M
@@ -18,10 +22,11 @@ M.__index = M
 local SIZE = Cylinder.SIZE
 
 -- Duración de cada paso de la cola, en segundos. Presentación, no balance.
+-- Los giros salen de src/data/spin.lua (duración y vueltas).
 M.STEP = {
-    spin = 0.75,         -- giro con vuelta completa hasta la recámara
-    spin_start = 0.55,   -- giro automático al empezar el duelo
-    spin_chosen = 0.45,  -- El Tahúr coloca el tambor en la opción elegida
+    spin = SpinData.voluntary.dur,
+    spin_start = SpinData.start.dur,
+    spin_chosen = SpinData.chosen.dur,
     spin_options = 0.30,
     turn_player = 0.15,
     turn_rival = 0.35,
@@ -66,9 +71,10 @@ local function wrap(i)
     return (i - 1) % SIZE + 1
 end
 
-local function ease_out_cubic(x)
-    local u = 1 - x
-    return 1 - u * u * u
+-- Curva de frenado de la ruleta: 0 -> 0, 1 -> 1, creciente y con velocidad decreciente.
+function M.ease_out(x)
+    if x <= 0 then return 0 elseif x >= 1 then return 1 end
+    return 1 - (1 - x) ^ SpinData.ease_power
 end
 
 function M.new()
@@ -89,9 +95,11 @@ function M:reset(duel)
     self.shown = { player = snapshot(duel.player), rival = snapshot(duel.rival) }
     self.rot, self.tween, self.spinning, self.flash, self.muzzle = {}, {}, {}, {}, {}
     self.bar, self.ghost, self.ghost_hold, self.fuse_cursor = {}, {}, {}, {}
+    self.kick, self.ticks = {}, {}
     for _, side in ipairs({ "player", "rival" }) do
         self.shown[side].pointer = 1
         self.rot[side] = 1
+        self.kick[side], self.ticks[side] = 0, 0
         self.flash[side], self.muzzle[side] = 0, 0
         self.bar[side] = self.shown[side].hp
         self.ghost[side] = self.shown[side].hp
@@ -173,14 +181,41 @@ function M:shake(max_x, max_y)
     return max_x * s * math.sin(self.time * 51), max_y * s * math.sin(self.time * 69 + 1.3)
 end
 
--- Gira el tambor de `side` hasta `slot`; laps vueltas completas extra.
-function M:rotate(side, slot, dur, laps, delay)
+-- Gira el tambor de `side` hasta `slot`; laps vueltas completas extra. roulette = true para los
+-- giros de ruleta: avisan por on_spin de cada recámara que pasa y de la parada.
+function M:rotate(side, slot, dur, laps, delay, roulette)
     local old = self.tween[side]
     if old then self.rot[side] = old.to end -- termina el giro anterior
     local from = self.rot[side]
     local delta = (slot - wrap(from)) % SIZE + SIZE * (laps or 0)
-    self.tween[side] = { from = from, to = from + delta, t = 0, dur = dur, delay = delay or 0, spin = (laps or 0) > 0 }
+    self.tween[side] = {
+        from = from, to = from + delta, t = 0, dur = dur, delay = delay or 0,
+        spin = (laps or 0) > 0, roulette = roulette, passed = math.floor(from),
+    }
     self.spinning[side] = (laps or 0) > 0
+end
+
+-- Giro de ruleta hasta `slot` con la duración y las vueltas de src/data/spin.lua.
+function M:roulette(side, slot, kind)
+    local cfg = SpinData[kind]
+    self:rotate(side, slot, cfg.dur, cfg.laps, 0, true)
+end
+
+local function spin_signal(self, kind, side, slot)
+    if kind == "tick" then
+        self.ticks[side] = self.ticks[side] + 1
+        self.kick[side] = 1
+    end
+    if self.on_spin and not self.silent then self.on_spin(kind, side, slot) end
+end
+
+-- Avisa de las recámaras que han pasado bajo el puntero hasta `upto` (sin contar la final).
+local function emit_ticks(self, side, tw, upto)
+    local last = math.min(upto, tw.to - 1)
+    while tw.passed < last do
+        tw.passed = tw.passed + 1
+        spin_signal(self, "tick", side, wrap(tw.passed))
+    end
 end
 
 -- Puntero que decide qué recámaras se ven: el anterior mientras el tambor se mueve.
@@ -202,9 +237,9 @@ function M:apply(ev)
     if t == "spin" then
         sh[ev.who].pointer = ev.slot
         if ev.chosen then
-            self:rotate(ev.who, ev.slot, M.STEP.spin_chosen, 0)
+            self:roulette(ev.who, ev.slot, "chosen")
         else
-            self:rotate(ev.who, ev.slot, ev.spins_left and M.STEP.spin or M.STEP.spin_start, 1)
+            self:roulette(ev.who, ev.slot, ev.spins_left and "voluntary" or "start")
         end
     elseif t == "turn" then
         self.actor = ev.who
@@ -277,6 +312,7 @@ local function start_next(self)
     if item.lines and self.on_line then
         for _, line in ipairs(item.lines) do self.on_line(line) end
     end
+    if self.on_step then self.on_step(item.ev) end -- también al saltar la animación
 end
 
 -- Avanza efectos y cola.
@@ -295,14 +331,20 @@ function M:update(dt)
                     self.rot[side] = wrap(tw.to)
                     self.tween[side] = false
                     self.spinning[side] = false
+                    if tw.roulette then
+                        emit_ticks(self, side, tw, tw.to)
+                        spin_signal(self, "stop", side, wrap(tw.to))
+                    end
                 else
-                    self.rot[side] = tw.from + (tw.to - tw.from) * ease_out_cubic(tw.t / tw.dur)
+                    self.rot[side] = tw.from + (tw.to - tw.from) * M.ease_out(tw.t / tw.dur)
+                    if tw.roulette then emit_ticks(self, side, tw, math.floor(self.rot[side])) end
                 end
             end
         end
     end
 
     for _, side in ipairs({ "player", "rival" }) do
+        self.kick[side] = math.max(0, self.kick[side] - dt * SpinData.kick_decay)
         self.flash[side] = math.max(0, self.flash[side] - dt * 4)
         self.muzzle[side] = math.max(0, self.muzzle[side] - dt * 5)
         local target = self.shown[side].hp
@@ -351,7 +393,7 @@ function M:finish()
     for _, side in ipairs({ "player", "rival" }) do
         self.bar[side] = self.shown[side].hp
         self.ghost[side] = self.shown[side].hp
-        self.flash[side], self.muzzle[side] = 0, 0
+        self.flash[side], self.muzzle[side], self.kick[side] = 0, 0, 0
     end
     self.floaters = {}
     self.trauma = 0

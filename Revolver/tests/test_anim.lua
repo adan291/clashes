@@ -8,6 +8,7 @@ local Run = require("src.rules.run")
 local Bot = require("src.rules.bot")
 local Characters = require("src.data.characters")
 local Rivals = require("src.data.rivals")
+local Cylinder = require("src.rules.cylinder")
 
 local S = {}
 
@@ -94,7 +95,8 @@ function S.test_exchange_takes_a_readable_time()
 end
 
 function S.test_log_lines_arrive_in_order_with_their_event()
-    local run, ev = Run.new("chico", 7)
+    local run = Run.new("chico", 7)
+    local ev = run:close_and_spin()
     local d = run.duel
     local names = { player = run.character.name, rival = d.rival.name }
     local a = Anim.new()
@@ -188,6 +190,127 @@ function S.test_spin_turns_forward_and_hides_until_it_stops()
     drain(a)
     t.truthy(not a.spinning.player, "parado")
     t.eq(a.rot.player, d.player.cylinder.pointer)
+end
+
+-- Giro de ruleta (Spec 002 R6) ------------------------------------------------------------------
+
+local SpinData = require("src.data.spin")
+
+function S.test_curva_de_frenado_monotona()
+    t.eq(Anim.ease_out(0), 0)
+    t.eq(Anim.ease_out(1), 1)
+    local N = 200
+    local prev, prev_v = 0, math.huge
+    for i = 1, N do
+        local y = Anim.ease_out(i / N)
+        local v = y - prev
+        t.truthy(v >= 0, "la curva no retrocede en " .. i)
+        t.truthy(v <= prev_v + 1e-12, "la velocidad no crece en " .. i)
+        prev, prev_v = y, v
+    end
+    local v0 = Anim.ease_out(1 / N) * N
+    t.truthy(v0 > 2, "arranca rápido: " .. v0 .. " veces la velocidad media")
+    t.truthy((1 - Anim.ease_out(1 - 1 / N)) * N < 0.01, "llega casi parado")
+end
+
+-- Reproduce frame a frame y registra los avisos del giro de cada lado.
+local function record(a)
+    local log = { player = {}, rival = {} }
+    a.on_spin = function(kind, side, slot) table.insert(log[side], { kind = kind, slot = slot }) end
+    return log
+end
+
+-- Comprueba un giro: n-1 clics por las recámaras que pasan (en orden) y un golpe en ev.slot.
+local function check_spin(log, from, ev, laps, msg)
+    local delta = (ev.slot - from) % Cylinder.SIZE + Cylinder.SIZE * laps
+    t.eq(#log, delta, msg .. " avisos")
+    for k = 1, delta - 1 do
+        t.eq(log[k].kind, "tick", msg .. " clic " .. k)
+        t.eq(log[k].slot, (from + k - 1) % Cylinder.SIZE + 1, msg .. " recámara del clic " .. k)
+    end
+    t.eq(log[delta].kind, "stop", msg .. " golpe al final")
+    t.eq(log[delta].slot, ev.slot, msg .. " para en la recámara de las reglas")
+end
+
+function S.test_ruleta_termina_en_la_recamara_de_las_reglas_con_un_clic_por_recamara()
+    local spins = 0
+    for _, cid in ipairs(Characters.order) do
+        for seed = 1, 30 do
+            local d, ev = Duel.new(Characters[cid], Rivals.forastero, seed)
+            local a = Anim.new()
+            a:reset(d)
+            local log = record(a)
+            a:push(ev)
+            drain(a)
+            check_spin(log.player, 1, ev[1], SpinData.start.laps, cid .. "/" .. seed .. " inicio jugador")
+            check_spin(log.rival, 1, ev[2], SpinData.start.laps, cid .. "/" .. seed .. " inicio rival")
+            t.eq(a.rot.player, d.player.cylinder.pointer, "tambor del jugador en la recámara de las reglas")
+            t.eq(a.rot.rival, d.rival.cylinder.pointer, "tambor del rival en la recámara de las reglas")
+            spins = spins + 2
+
+            -- Giro voluntario (El Chico) o elegido (El Tahúr).
+            local from = d.player.cylinder.pointer
+            log = record(a)
+            local sev = d:player_spin()
+            local kind = "voluntary"
+            if d:can_choose_spin() then
+                a:push(sev)
+                sev = d:player_choose_spin(1 + seed % 2)
+                kind = "chosen"
+            end
+            a:push(sev)
+            drain(a)
+            local spin_ev
+            for _, e in ipairs(sev) do if e.type == "spin" then spin_ev = e end end
+            check_spin(log.player, from, spin_ev, SpinData[kind].laps, cid .. "/" .. seed .. " " .. kind)
+            t.eq(#log.rival, 0, "el rival no gira")
+            t.eq(a.rot.player, d.player.cylinder.pointer, "para donde dicen las reglas tras " .. kind)
+            spins = spins + 1
+        end
+    end
+    t.truthy(spins >= 180, "giros comprobados: " .. spins)
+end
+
+function S.test_ruleta_frena_frame_a_frame()
+    local d, ev = Duel.new(Characters.chico, Rivals.forastero, 9)
+    local a = Anim.new()
+    a:reset(d)
+    a:push(ev)
+    a:finish()
+    a:push(d:player_spin())
+    a:update(DT) -- empieza el paso del giro
+    local prev, prev_v = a.rot.player, math.huge
+    local frames = 0
+    while a.spinning.player do
+        a:update(DT)
+        local v = a.rot.player - prev
+        if a.spinning.player then
+            t.truthy(v >= 0, "no retrocede")
+            t.truthy(v <= prev_v + 1e-9, "frena: " .. v .. " > " .. prev_v)
+            prev_v = v
+        end
+        prev = a.rot.player
+        frames = frames + 1
+        if frames > 600 then error("el giro no para") end
+    end
+    t.truthy(frames >= SpinData.voluntary.dur * 60 - 2, "dura lo configurado: " .. frames .. " frames")
+end
+
+function S.test_ruleta_no_cambia_el_resultado_y_saltar_no_suena()
+    local d, ev = Duel.new(Characters.chico, Rivals.cuatrero, 13)
+    local a = Anim.new()
+    a:reset(d)
+    local log = record(a)
+    a:push(ev)
+    a:finish()
+    t.eq(#log.player + #log.rival, 0, "finish() no emite clics")
+    local pointer, hp = d.player.cylinder.pointer, d.player.hp
+    a:push(d:player_spin())
+    pointer = d.player.cylinder.pointer
+    drain(a)
+    t.eq(d.player.cylinder.pointer, pointer, "la animación no mueve el tambor real")
+    t.eq(d.player.hp, hp)
+    t.eq(a.ticks.player, #log.player - 1, "contador de clics")
 end
 
 return S

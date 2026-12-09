@@ -3,11 +3,15 @@
 --   --test                    pruebas, exit 1 si alguna falla
 --   --sim N                   simulación con bot
 --   --frames N [--shot F]     arranca, captura en el fotograma N y sale con 0
---   --char ID --seed N        salta la selección y empieza con ese personaje; --seed fija la semilla (1 con --frames)
+--   --char ID --seed N        salta la selección: pantalla de carga de ese personaje (Espacio la
+--                             cierra y empieza el duelo); --seed fija la semilla (1 con --frames)
 --   --keys a,b,c              teclas que se pulsan al empezar (para capturas de estados concretos);
 --                             "wait" termina la animación pendiente sin pulsar nada
+--   --add a,b,c               con --char, añade esas balas a la cartuchera (capturas con la
+--                             cartuchera llena)
+--   --sprites                 hoja de prueba del estilo pixel (lienzo, paleta, sprites, fuentes)
 
-local mode = { kind = "game", frames = nil, shot = nil, sims = 0, count = 0, char = nil, seed = nil, keys = {} }
+local mode = { kind = "game", frames = nil, shot = nil, sims = 0, count = 0, char = nil, seed = nil, keys = {}, add = {} }
 
 local function parse(args)
     for i, a in ipairs(args) do
@@ -16,7 +20,11 @@ local function parse(args)
         if a == "--frames" then mode.frames = tonumber(args[i + 1]) end
         if a == "--shot" then mode.shot = args[i + 1] end
         if a == "--char" then mode.char = args[i + 1] end
+        if a == "--sprites" then mode.sheet = true end
         if a == "--seed" then mode.seed = tonumber(args[i + 1]) end
+        if a == "--add" then
+            for k in (args[i + 1] or ""):gmatch("[^,]+") do mode.add[#mode.add + 1] = k end
+        end
         if a == "--keys" then
             for k in (args[i + 1] or ""):gmatch("[^,]+") do mode.keys[#mode.keys + 1] = k end
         end
@@ -24,9 +32,19 @@ local function parse(args)
 end
 
 local Screens
+local Canvas, Sheet
 
 function love.load(args)
     parse(args)
+
+    if mode.sheet then
+        -- Las pantallas aún no usan el lienzo (tareas 5 a 7); de momento solo la hoja de prueba.
+        Canvas = require("src.ui.canvas")
+        Canvas.init()
+        Sheet = require("src.ui.sprite_sheet")
+        Sheet.report()
+        return
+    end
 
     if mode.kind == "test" then
         local failed = require("tests.run").run_all()
@@ -43,8 +61,9 @@ function love.load(args)
     local seed = mode.seed or (mode.frames and 1) or os.time()
     Screens = require("src.ui.screens")
     if mode.char then
-        local run, events = require("src.rules.run").new(mode.char, seed)
-        Screens.push(require("src.ui.duel_view"), run, events, seed)
+        local run = require("src.rules.run").new(mode.char, seed)
+        for _, id in ipairs(mode.add) do run.bandolier:add(id) end
+        Screens.push(require("src.ui.load_view"), run, seed)
     else
         Screens.push(require("src.ui.select"), seed)
     end
@@ -73,6 +92,12 @@ function love.update(dt)
 end
 
 function love.draw()
+    if Sheet then
+        Canvas.begin()
+        Sheet.draw()
+        Canvas.finish()
+        return
+    end
     if Screens then Screens.draw() end
 end
 
@@ -83,4 +108,12 @@ end
 
 function love.mousepressed(x, y, button)
     if Screens then Screens.mousepressed(x, y, button) end
+end
+
+function love.mousereleased(x, y, button)
+    if Screens then Screens.mousereleased(x, y, button) end
+end
+
+function love.mousemoved(x, y)
+    if Screens then Screens.mousemoved(x, y) end
 end

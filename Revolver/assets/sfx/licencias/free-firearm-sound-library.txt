@@ -1,0 +1,23 @@
+The Free Firearm Sound Library (Prepared SFX Library)
+Autores: Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney
+Página: https://opengameart.org/content/the-free-firearm-sound-library
+Archivo descargado: https://opengameart.org/sites/default/files/Prepared%20SFX%20Library.7z (193.954.738 bytes)
+Descargado: 2026-12-08
+
+Licencia: CC0 1.0 Universal (campo "License(s)" de la página de OpenGameArt).
+https://creativecommons.org/publicdomain/zero/1.0/
+
+El 7z no incluye archivo de licencia. La descripción de la página cita la web original del
+proyecto (freefirearmsfx.com, después stillnorthmedia.com) con esta declaración de los autores:
+
+  "Our team holds CC0 NO RIGHTS RESERVED for this library. It may be used without royalty or
+  credit (though we would love to hear how you've used our sounds) for any application,
+  personal or professional."
+
+La web original ya no responde (comprobado el 2026-12-08); la declaración se ha leído en la
+copia de OpenGameArt.
+
+Archivo usado: "Smith & Wesson 642/V_22P.wav" (hoja "Prepared Master Sheet.csv": "Smith & Wesson
+642, handgun, pistol, revolver, double action, .38 Special, gunshot, mid distance"). Copiado sin
+modificar como assets/sfx/shot.wav. El juego solo reproduce el primer disparo (recorte en memoria
+al cargar, src/ui/sfx.lua).

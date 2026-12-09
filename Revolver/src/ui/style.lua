@@ -1,85 +1,127 @@
--- Colores, fuentes y piezas de dibujo compartidas por las pantallas de selección, recompensa y
--- final. Las fuentes se crean al primer dibujo: el resto del módulo no usa love.graphics, así
--- que las pantallas se pueden crear en pruebas sin ventana.
-local BulletData = require("src.data.bullets")
+-- Piezas de dibujo compartidas por selección, recompensa y final, en el lienzo de 640x360.
+-- Colores solo de src/data/palette.lua (por nombre), fuentes de src/ui/fonts.lua.
+-- inside y to_canvas no usan love.graphics: las pantallas se prueban sin ventana.
+local Canvas = require("src.ui.canvas")
+local Palette = require("src.data.palette")
+local Sprites = require("src.ui.sprites")
 
 local M = {}
 
-M.C = {
-    bg = { 0.16, 0.10, 0.07 },
-    panel = { 0.24, 0.16, 0.11 },
-    ink = { 0.96, 0.88, 0.70 },
-    dim = { 0.70, 0.60, 0.48 },
-    faint = { 0.45, 0.37, 0.30 },
-    pointer = { 1.00, 0.85, 0.25 },
-    dark = { 0.10, 0.07, 0.05 },
-    empty = { 0.12, 0.08, 0.06 },
-    button = { 0.55, 0.32, 0.14 },
-    button_edge = { 0.95, 0.75, 0.40 },
-    hp = { 0.80, 0.22, 0.20 },
-}
+M.LINE = 12 -- separación entre líneas de Monogram
 
-local fonts
-function M.fonts()
-    if not fonts then
-        fonts = {
-            small = love.graphics.newFont(16),
-            body = love.graphics.newFont(19),
-            mid = love.graphics.newFont(24),
-            big = love.graphics.newFont(32),
-            title = love.graphics.newFont(40),
-            huge = love.graphics.newFont(56),
-        }
-    end
-    return fonts
+function M.inside(b, x, y)
+    return x ~= nil and x >= b.x and x < b.x + b.w and y >= b.y and y < b.y + b.h
 end
 
-function M.color(c, a)
+-- Ventana -> lienzo. Sin gráficos (pruebas) se supone la ventana de 1280x720.
+function M.to_canvas(x, y)
+    local w, h = 1280, 720
+    if love.graphics then w, h = love.graphics.getDimensions() end
+    return Canvas.to_canvas(x, y, w, h)
+end
+
+function M.color(name, a)
+    local c = Palette[name]
+    if not c then error("color desconocido: " .. tostring(name)) end
     love.graphics.setColor(c[1], c[2], c[3], a or 1)
 end
 
-function M.inside(b, x, y)
-    return x >= b.x and x <= b.x + b.w and y >= b.y and y <= b.y + b.h
+-- Fondo de madera y cartel de papel, como la carga y el duelo.
+function M.poster()
+    M.color("madera_osc")
+    love.graphics.rectangle("fill", 0, 0, Canvas.W, Canvas.H)
+    M.color("sombra")
+    love.graphics.rectangle("fill", 12, 12, 620, 340)
+    M.color("papel")
+    love.graphics.rectangle("fill", 8, 8, 620, 340)
+    love.graphics.setLineStyle("rough")
+    M.color("papel_osc")
+    love.graphics.rectangle("line", 12.5, 12.5, 611, 331)
 end
 
--- Botón o tarjeta pulsable: { label, x, y, w, h }. selected la resalta.
-function M.draw_button(b, selected)
-    local C, f = M.C, M.fonts()
-    M.color(C.button)
-    love.graphics.rectangle("fill", b.x, b.y, b.w, b.h, 8)
-    M.color(selected and C.pointer or C.button_edge)
-    love.graphics.setLineWidth(selected and 5 or 2)
-    love.graphics.rectangle("line", b.x, b.y, b.w, b.h, 8)
+-- Tarjeta de papel claro con borde. edge = nombre de color del borde; width 1 o 2.
+function M.card(r, edge, width)
+    M.color("papel_osc")
+    love.graphics.rectangle("fill", r.x + 2, r.y + 2, r.w, r.h)
+    M.color("papel_claro")
+    love.graphics.rectangle("fill", r.x, r.y, r.w, r.h)
+    love.graphics.setLineStyle("rough")
+    M.color(edge or "tinta")
+    love.graphics.setLineWidth(width or 1)
+    local o = (width or 1) / 2
+    love.graphics.rectangle("line", r.x + o, r.y + o, r.w - 2 * o, r.h - 2 * o)
     love.graphics.setLineWidth(1)
-    love.graphics.setFont(f.mid)
-    M.color(C.ink)
-    love.graphics.printf(b.label, b.x, b.y + (b.h - f.mid:getHeight()) / 2, b.w, "center")
 end
 
--- Recámara como círculo con la letra de la bala (o hueco si está vacía).
-function M.draw_chamber(x, y, r, bullet, ring)
-    local C, f = M.C, M.fonts()
-    if bullet then
-        M.color(BulletData[bullet].color)
-        love.graphics.circle("fill", x, y, r)
-        love.graphics.setFont(f.mid)
-        M.color(C.dark)
-        love.graphics.printf(BulletData[bullet].letter, x - r, y - f.mid:getHeight() / 2, r * 2, "center")
-    else
-        M.color(C.empty)
-        love.graphics.circle("fill", x, y, r)
-        M.color(C.faint)
-        love.graphics.setLineWidth(2)
-        love.graphics.circle("line", x, y, r)
-        love.graphics.setFont(f.small)
-        love.graphics.printf("vacía", x - r, y - f.small:getHeight() / 2, r * 2, "center")
+-- Botón como el del duelo: rojo de sello, texto de papel. enabled = false lo apaga.
+function M.button(b, font, hover, enabled)
+    if enabled == nil then enabled = true end
+    M.color("sombra")
+    love.graphics.rectangle("fill", b.x + 2, b.y + 2, b.w, b.h)
+    M.color(enabled and (hover and "sello_claro" or "sello") or "papel_osc")
+    love.graphics.rectangle("fill", b.x, b.y, b.w, b.h)
+    love.graphics.setFont(font)
+    M.color(enabled and "papel_claro" or "papel_quemado")
+    love.graphics.printf(b.label, b.x, b.y + math.floor((b.h - font:getHeight()) / 2), b.w, "center")
+end
+
+-- Barra de salud como la del duelo: rojo de sello sobre tinta y "Salud hp / max" encima.
+-- hp puede ser decimal mientras se anima (el texto lo redondea). from (opcional): salud antes
+-- de curar; el tramo de from a hp se pinta con el color de cura.
+function M.health_bar(r, hp, max, font, from)
+    M.color("sombra")
+    love.graphics.rectangle("fill", r.x + 2, r.y + 2, r.w, r.h)
+    M.color("tinta")
+    love.graphics.rectangle("fill", r.x, r.y, r.w, r.h)
+    local inner = r.w - 2
+    local function px(v) return math.floor(inner * math.max(0, math.min(1, v / max))) end
+    local base = from and math.min(from, hp) or hp
+    if base > 0.05 then
+        M.color("sello")
+        love.graphics.rectangle("fill", r.x + 1, r.y + 1, math.max(1, px(base)), r.h - 2)
     end
-    if ring then
-        M.color(ring)
-        love.graphics.setLineWidth(5)
-        love.graphics.circle("line", x, y, r + 5)
+    if from and px(hp) > px(base) then
+        M.color("cura")
+        love.graphics.rectangle("fill", r.x + 1 + px(base), r.y + 1, px(hp) - px(base), r.h - 2)
     end
+    love.graphics.setFont(font)
+    local text = "Salud " .. math.floor(hp + 0.5) .. " / " .. max
+    local ty = r.y + math.floor((r.h - font:getHeight()) / 2)
+    M.color("sombra")
+    love.graphics.printf(text, r.x + 1, ty + 1, r.w, "center")
+    M.color("papel_claro")
+    love.graphics.printf(text, r.x, ty, r.w, "center")
+end
+
+-- Recámara (19x19 de arte) con la bala o vacía, a escala s.
+function M.chamber(x, y, s, bullet)
+    Sprites.draw(bullet and ("chamber_" .. bullet) or "chamber_empty", x, y, s)
+end
+
+-- Texto con salto de línea a M.LINE. Devuelve el número de líneas.
+function M.wrap(text, x, y, w, align)
+    local font = love.graphics.getFont()
+    local _, lines = font:getWrap(text, w)
+    for i, line in ipairs(lines) do
+        love.graphics.printf(line, x, y + (i - 1) * M.LINE, w, align or "left")
+    end
+    return #lines
+end
+
+-- Sello con Silkscreen: texto en un recuadro de papel con borde de color ink, centrado en
+-- [x, x + w]. Devuelve la y de debajo del sello.
+function M.stamp(text, x, w, y, font, ink)
+    love.graphics.setFont(font)
+    local tw, th = font:getWidth(text) + 16, font:getHeight() + 6
+    local bx = math.floor(x + (w - tw) / 2)
+    M.color("papel_claro")
+    love.graphics.rectangle("fill", bx, y, tw, th)
+    M.color(ink)
+    love.graphics.setLineWidth(2)
+    love.graphics.rectangle("line", bx + 1, y + 1, tw - 2, th - 2)
     love.graphics.setLineWidth(1)
+    love.graphics.printf(text, bx, y + 4, tw, "center")
+    return y + th
 end
 
 return M

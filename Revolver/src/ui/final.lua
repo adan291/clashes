@@ -1,15 +1,21 @@
--- Pantalla final de la partida: resultado, resumen y "Otra partida".
+-- Pantalla final de la partida en el lienzo de 640x360: sello de resultado, resumen, tu tambor y
+-- "Otra partida" (Intro o clic).
 local Screens = require("src.ui.screens")
 local Style = require("src.ui.style")
+local Canvas = require("src.ui.canvas")
+local Fonts = require("src.ui.fonts")
+local Text = require("src.ui.text")
 local Rivals = require("src.data.rivals")
+local Sfx = require("src.ui.sfx")
 
 local M = {}
 
-local BUTTON = { x = 470, y = 560, w = 340, h = 70 }
+M.BUTTON = { x = 220, y = 294, w = 200, h = 22 }
 
 function M:enter(run, seed)
     self.run = run
     self.seed = seed
+    self.mx, self.my = nil, nil
 end
 
 -- Texto del resultado, sin dibujar (se prueba en tests/test_flow.lua).
@@ -26,10 +32,12 @@ function M:summary()
 end
 
 function M:buttons()
-    return { { key = "return", label = "[Intro] Otra partida", x = BUTTON.x, y = BUTTON.y, w = BUTTON.w, h = BUTTON.h } }
+    local B = M.BUTTON
+    return { { key = "return", label = "[Intro] Otra partida", x = B.x, y = B.y, w = B.w, h = B.h } }
 end
 
 function M:again()
+    Sfx.play("ui")
     Screens.switch(require("src.ui.select"), self.seed + 1)
 end
 
@@ -38,38 +46,60 @@ function M:keypressed(key)
     if key == "return" then self:again() end
 end
 
+function M:pointer_down(x, y)
+    if Style.inside(self:buttons()[1], x, y) then self:again() end
+end
+
 function M:mousepressed(x, y, button)
-    if button == 1 and Style.inside(self:buttons()[1], x, y) then self:again() end
+    if button ~= 1 then return end
+    self:pointer_down(Style.to_canvas(x, y))
+end
+
+function M:mousemoved(x, y)
+    self.mx, self.my = Style.to_canvas(x, y)
 end
 
 function M:draw()
-    local C, f = Style.C, Style.fonts()
+    Canvas.init()
+    local F = Fonts.load()
+    Canvas.begin()
     local run = self.run
     local headline, detail = self:summary()
-    love.graphics.clear(C.bg[1], C.bg[2], C.bg[3])
-    love.graphics.setFont(f.huge)
-    Style.color(run.result == "won" and C.pointer or C.hp)
-    love.graphics.printf(headline, 0, 110, 1280, "center")
-    love.graphics.setFont(f.mid)
-    Style.color(C.ink)
-    love.graphics.printf(detail, 140, 200, 1000, "center")
+    Style.poster()
 
-    love.graphics.setFont(f.body)
-    Style.color(C.dim)
-    love.graphics.printf(run.character.name .. ": tu tambor al final de la partida", 0, 300, 1280, "center")
+    -- Sello: Silkscreen x4 si cabe, si no x3.
+    local font = F.banner:getWidth(headline) + 16 <= 600 and F.banner or F.title
+    local y = Style.stamp(headline, 20, 600, 28, font, run.result == "won" and "sello" or "tinta")
+    love.graphics.setFont(F.body)
+    Style.color("tinta")
+    local n = Style.wrap(detail, 60, y + 12, 520, "center")
+
+    -- Tu tambor al final
+    love.graphics.setFont(F.name)
+    Style.color("tinta")
+    local ty = math.max(y + 12 + n * Style.LINE + 14, 132)
+    love.graphics.printf(run.character.name, 0, ty, Canvas.W, "center")
+    love.graphics.setFont(F.body)
+    Style.color("tinta_suave")
+    love.graphics.printf("Tu tambor al final de la partida", 0, ty + 20, Canvas.W, "center")
+    local cy = ty + 38
     for slot = 1, 6 do
-        local x = 260 + (slot - 1) * 152
-        Style.draw_chamber(x, 390, 40, run.bullets[slot] or nil)
-        love.graphics.setFont(f.small)
-        Style.color(C.dim)
-        love.graphics.printf(tostring(slot), x - 20, 438, 40, "center")
+        local x = 114 + (slot - 1) * 71
+        local bullet = run.bullets[slot] or nil
+        Style.chamber(x, cy, 3, bullet)
+        Style.color("tinta_suave")
+        love.graphics.printf(slot .. ". " .. Text.bullet_name(bullet), x - 14, cy + 60, 85, "center")
     end
+    Style.color("tinta_suave")
+    love.graphics.printf("Cartuchera: " .. run.bandolier:size() .. " balas.", 0, cy + 76, Canvas.W, "center")
 
-    Style.draw_button(self:buttons()[1], true)
-    love.graphics.setFont(f.small)
-    Style.color(C.faint)
-    love.graphics.printf("Esc para salir", 0, 650, 1280, "center")
-    love.graphics.setColor(1, 1, 1, 1)
+    local b = self:buttons()[1]
+    Style.button(b, F.body, Style.inside(b, self.mx, self.my))
+    Style.color("tinta_suave")
+    love.graphics.printf("Esc para salir", 0, 326, Canvas.W, "center")
+
+    Style.color("blanco")
+    Canvas.finish()
 end
 
 return M

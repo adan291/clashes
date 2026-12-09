@@ -3,7 +3,9 @@
 -- Heurística (provisional, no es balance del juego):
 --   * Gira si queda algún giro y la recámara actual vale poco (vacía o Fogueo).
 --   * Con el rasgo choose_spin elige la opción cuya bala vale más.
---   * Recompensa: coge la mejor bala ofrecida si supera a la peor recámara; si no, pasa.
+--   * Carga: las 6 mejores balas de la cartuchera, de más a menos valor (M.load).
+--   * Recompensa: coge la mejor bala ofrecida; con la cartuchera llena descarta la peor si la
+--     nueva vale más, si no pasa (M.pick_reward).
 local Run = require("src.rules.run")
 
 local M = {}
@@ -70,28 +72,79 @@ function M.play_duel(duel)
     return all
 end
 
--- Elige la recompensa. Devuelve los eventos del duelo siguiente.
-function M.choose_reward(run)
+-- Decide la recompensa sin tocar la partida. Devuelve (id, descarte) o nil para pasar.
+-- Coge la mejor bala ofrecida. Con la cartuchera llena descarta la peor bala de la cartuchera
+-- (la última si hay empate) solo si la nueva vale más; si no, pasa.
+function M.pick_reward(options, bandolier)
     local best, best_value = nil, -1
-    for _, id in ipairs(run:reward_options()) do
+    for _, id in ipairs(options) do
         local v = M.value(id)
         if v > best_value then best, best_value = id, v end
     end
-    local worst_slot, worst_value = 1, math.huge
+    if not best then return nil end
+    if not bandolier:is_full() then return best, nil end
+    local list = bandolier:list()
+    local worst_i, worst_value = nil, math.huge
+    for i, id in ipairs(list) do
+        local v = M.value(id)
+        if v <= worst_value then worst_i, worst_value = i, v end
+    end
+    if worst_i and best_value > worst_value then return best, worst_i end
+    return nil
+end
+
+-- Elige la recompensa para la cartuchera; la partida queda en fase "load".
+function M.choose_reward(run)
+    local id, discard = M.pick_reward(run:reward_options(), run.bandolier)
+    if id then
+        run:choose_reward(id, discard)
+    else
+        run:skip_reward()
+    end
+end
+
+-- Carga del bot (R3.1): las mejores balas de la cartuchera, de más a menos valor en las
+-- recámaras 1 a 6 (empates en el orden de la cartuchera). Así la mejor queda en la recámara 1,
+-- la que El Chico dispara dos veces. Si hay menos de 6 balas, el resto queda vacío.
+-- Devuelve una lista de 6 (false = vacía). No modifica la cartuchera.
+function M.load(bandolier, character)
+    local _ = character -- la regla vale igual para todos; con El Chico importa la recámara 1
+    local list = bandolier:list()
+    local idx = {}
+    for i = 1, #list do idx[i] = i end
+    table.sort(idx, function(a, b)
+        local va, vb = M.value(list[a]), M.value(list[b])
+        if va ~= vb then return va > vb end
+        return a < b
+    end)
+    local out = {}
     for slot = 1, 6 do
-        local v = M.value(run.bullets[slot])
-        if v < worst_value then worst_slot, worst_value = slot, v end
+        local i = idx[slot]
+        out[slot] = i and list[i] or false
     end
-    if best_value > worst_value then
-        return run:choose_reward(best, worst_slot)
+    return out
+end
+
+-- Pone la carga del bot en la partida (fase "load") y cierra. Devuelve los eventos del duelo.
+function M.load_and_spin(run)
+    local lo = run:loadout()
+    local want = M.load(run.bandolier, run.character)
+    for slot = 1, 6 do lo:clear(slot) end
+    for slot = 1, 6 do
+        if want[slot] then
+            assert(lo:place(slot, want[slot]), "carga del bot no válida")
+        end
     end
-    return run:skip_reward()
+    local events, why = run:close_and_spin()
+    assert(events, why)
+    return events
 end
 
 -- Juega una partida entera. Devuelve estadísticas:
 -- { result, duels_won, player_turns, damage_dealt, damage_taken }
 function M.play_run(character_id, seed)
-    local run, events = Run.new(character_id, seed)
+    local run = Run.new(character_id, seed)
+    local events = M.load_and_spin(run)
     local stats = { result = nil, duels_won = 0, player_turns = 0, damage_dealt = 0, damage_taken = 0 }
     local function count(list)
         for _, e in ipairs(list) do
@@ -115,7 +168,8 @@ function M.play_run(character_id, seed)
         run:finish_duel()
         if run.phase == "reward" then
             stats.duels_won = stats.duels_won + 1
-            count(M.choose_reward(run))
+            M.choose_reward(run)
+            count(M.load_and_spin(run))
         elseif run.result == "won" then
             stats.duels_won = stats.duels_won + 1
         end

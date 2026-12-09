@@ -76,6 +76,6 @@ Si una tarea en Auto falla dos veces seguidas en lo mismo, repetirla en Opus en 
   - `select.lua`, `reward.lua`, `final.lua`. Partida completa de principio a fin con "Otra partida".
   - _R6, R8_
 
-- [ ] 12. Prueba del usuario
+- [x] 12. Prueba del usuario
   - El usuario juega dos partidas. Registrar en `ESTADO.md` sus respuestas: qué no entendió, qué le gustó, si quiere otra. `revolver-designer` propone ajustes con la simulación.
   - _Criterio de éxito_

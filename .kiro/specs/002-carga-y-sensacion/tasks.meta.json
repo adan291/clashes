@@ -1,0 +1,161 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1. Cartuchera y carga (reglas)": [
+      {
+        "executionId": "44576859-8338-46df-9891-652f0969839b",
+        "chatSessionId": "sess_19bd4848-3156-4a92-b72e-a3bf34b22bf3",
+        "timestamp": 1796760090380
+      },
+      {
+        "executionId": "44576859-8338-46df-9891-652f0969839b",
+        "chatSessionId": "sess_19bd4848-3156-4a92-b72e-a3bf34b22bf3",
+        "timestamp": 1796760214371
+      }
+    ],
+    "2. Partida con fase de carga": [
+      {
+        "executionId": "931c2d03-d001-4602-9818-9956c20e5452",
+        "chatSessionId": "sess_7685ca8e-9950-465b-9242-3d169d828c05",
+        "timestamp": 1796760964292
+      },
+      {
+        "executionId": "931c2d03-d001-4602-9818-9956c20e5452",
+        "chatSessionId": "sess_7685ca8e-9950-465b-9242-3d169d828c05",
+        "timestamp": 1796761245961
+      }
+    ],
+    "3. Bot de carga y equilibrio": [
+      {
+        "executionId": "71952bdd-13c4-454f-8f1b-52b9c1474d5e",
+        "chatSessionId": "sess_a1368cab-8b4c-4cff-803f-ae7194f5e77b",
+        "timestamp": 1796761401542
+      },
+      {
+        "executionId": "71952bdd-13c4-454f-8f1b-52b9c1474d5e",
+        "chatSessionId": "sess_a1368cab-8b4c-4cff-803f-ae7194f5e77b",
+        "timestamp": 1796761515622
+      }
+    ],
+    "4. Lienzo, paleta, fuente y sprites": [
+      {
+        "executionId": "3bf3222e-038f-4b29-bd0c-d09e03106b7f",
+        "chatSessionId": "sess_f0dbe7e9-c13c-4cd7-9742-66bd8f48edc3",
+        "timestamp": 1796763500758
+      },
+      {
+        "executionId": "3bf3222e-038f-4b29-bd0c-d09e03106b7f",
+        "chatSessionId": "sess_f0dbe7e9-c13c-4cd7-9742-66bd8f48edc3",
+        "timestamp": 1796764078353
+      }
+    ],
+    "5. Pantalla de carga": [
+      {
+        "executionId": "4cb3508b-2f4e-4fb4-96fc-ae8b86d32006",
+        "chatSessionId": "sess_d58af1e8-eb34-4a09-82d6-d9aa56eb8648",
+        "timestamp": 1796765028136
+      },
+      {
+        "executionId": "4cb3508b-2f4e-4fb4-96fc-ae8b86d32006",
+        "chatSessionId": "sess_d58af1e8-eb34-4a09-82d6-d9aa56eb8648",
+        "timestamp": 1796767267076
+      }
+    ],
+    "6. Duelo con el estilo nuevo": [
+      {
+        "executionId": "9f091ad2-c094-47b7-b4fc-7502588e30c6",
+        "chatSessionId": "sess_41caed14-948f-4e7d-91b6-d328b915a68d",
+        "timestamp": 1796767289580
+      },
+      {
+        "executionId": "9f091ad2-c094-47b7-b4fc-7502588e30c6",
+        "chatSessionId": "sess_41caed14-948f-4e7d-91b6-d328b915a68d",
+        "timestamp": 1796769359008
+      }
+    ],
+    "7. Selección, recompensa y final con el estilo": [
+      {
+        "executionId": "582a14ee-eb23-4a16-90ff-4b83607ebd93",
+        "chatSessionId": "sess_db43221b-39b9-4ee1-beea-5be5efe8d04e",
+        "timestamp": 1796769476981
+      },
+      {
+        "executionId": "582a14ee-eb23-4a16-90ff-4b83607ebd93",
+        "chatSessionId": "sess_db43221b-39b9-4ee1-beea-5be5efe8d04e",
+        "timestamp": 1796770039602
+      }
+    ],
+    "8. Giro de ruleta": [
+      {
+        "executionId": "1eb2de8f-2617-45eb-b52f-c785189a157d",
+        "chatSessionId": "sess_6b2929a2-4d96-40b4-a233-6335bd4f31f1",
+        "timestamp": 1796770174843
+      },
+      {
+        "executionId": "1eb2de8f-2617-45eb-b52f-c785189a157d",
+        "chatSessionId": "sess_6b2929a2-4d96-40b4-a233-6335bd4f31f1",
+        "timestamp": 1796770679533
+      }
+    ],
+    "9. Sonidos CC0": [
+      {
+        "executionId": "e23f385e-7c03-42d8-a89c-746d4cf2b4f6",
+        "chatSessionId": "sess_1d859b56-7540-4058-98db-6e5119f7ea3d",
+        "timestamp": 1796770704508
+      },
+      {
+        "executionId": "e23f385e-7c03-42d8-a89c-746d4cf2b4f6",
+        "chatSessionId": "sess_1d859b56-7540-4058-98db-6e5119f7ea3d",
+        "timestamp": 1796771425852
+      }
+    ],
+    "10. Prueba del usuario": [
+      {
+        "executionId": "41919908-5148-4f4c-be09-73977f1ab7e1",
+        "chatSessionId": "sess_90954569-9edd-4d1a-a3ef-aabaf1496b82",
+        "timestamp": 1796771923473
+      },
+      {
+        "executionId": "9a797c1b-2c31-442c-bc78-99f8a22e5e4b",
+        "chatSessionId": "sess_90954569-9edd-4d1a-a3ef-aabaf1496b82",
+        "timestamp": 1796772210701
+      }
+    ],
+    "11. Selección legible": [
+      {
+        "executionId": "9a797c1b-2c31-442c-bc78-99f8a22e5e4b",
+        "chatSessionId": "sess_90954569-9edd-4d1a-a3ef-aabaf1496b82",
+        "timestamp": 1796772210756
+      },
+      {
+        "executionId": "9a797c1b-2c31-442c-bc78-99f8a22e5e4b",
+        "chatSessionId": "sess_90954569-9edd-4d1a-a3ef-aabaf1496b82",
+        "timestamp": 1796772352865
+      }
+    ],
+    "12. Balas que vuelven, visibles": [
+      {
+        "executionId": "9a797c1b-2c31-442c-bc78-99f8a22e5e4b",
+        "chatSessionId": "sess_90954569-9edd-4d1a-a3ef-aabaf1496b82",
+        "timestamp": 1796772353059
+      },
+      {
+        "executionId": "9a797c1b-2c31-442c-bc78-99f8a22e5e4b",
+        "chatSessionId": "sess_90954569-9edd-4d1a-a3ef-aabaf1496b82",
+        "timestamp": 1796772698184
+      }
+    ],
+    "13. Curación visible": [
+      {
+        "executionId": "9a797c1b-2c31-442c-bc78-99f8a22e5e4b",
+        "chatSessionId": "sess_90954569-9edd-4d1a-a3ef-aabaf1496b82",
+        "timestamp": 1796772698360
+      },
+      {
+        "executionId": "9a797c1b-2c31-442c-bc78-99f8a22e5e4b",
+        "chatSessionId": "sess_90954569-9edd-4d1a-a3ef-aabaf1496b82",
+        "timestamp": 1796772961757
+      }
+    ]
+  }
+}

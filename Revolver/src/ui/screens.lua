@@ -1,5 +1,6 @@
 -- Pila de pantallas mínima. Cada pantalla es una tabla con métodos opcionales:
--- enter(...), leave(), update(dt), draw(), keypressed(key), mousepressed(x, y, button).
+-- enter(...), leave(), update(dt), draw(), keypressed(key), mousepressed(x, y, button),
+-- mousereleased(x, y, button), mousemoved(x, y).
 -- Solo la pantalla de arriba recibe update y entrada; se dibuja solo la de arriba.
 local M = {}
 
@@ -35,5 +36,7 @@ function M.update(dt) forward("update", dt) end
 function M.draw() forward("draw") end
 function M.keypressed(key) forward("keypressed", key) end
 function M.mousepressed(x, y, button) forward("mousepressed", x, y, button) end
+function M.mousereleased(x, y, button) forward("mousereleased", x, y, button) end
+function M.mousemoved(x, y) forward("mousemoved", x, y) end
 
 return M
