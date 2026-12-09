@@ -19,6 +19,7 @@
 --   --savefile F              usa F (carpeta de guardado) para la mejor racha en vez de best.txt
 --                             (capturas sin tocar la marca real)
 --   --sprites                 hoja de prueba del estilo pixel (lienzo, paleta, sprites, fuentes)
+--   --figures                 hoja de prueba del pistolero (Spec 006, tarea 2)
 
 local mode = { kind = "game", frames = nil, shot = nil, sims = 0, count = 0, char = nil, seed = nil, keys = {}, add = {} }
 
@@ -30,6 +31,7 @@ local function parse(args)
         if a == "--shot" then mode.shot = args[i + 1] end
         if a == "--char" then mode.char = args[i + 1] end
         if a == "--sprites" then mode.sheet = true end
+        if a == "--figures" then mode.sheet = "figures" end
         if a == "--seed" then mode.seed = tonumber(args[i + 1]) end
         if a == "--event" then mode.event = args[i + 1] end
         if a == "--duel" then mode.duel = tonumber(args[i + 1]) end
@@ -56,8 +58,8 @@ function love.load(args)
         -- Las pantallas aún no usan el lienzo (tareas 5 a 7); de momento solo la hoja de prueba.
         Canvas = require("src.ui.canvas")
         Canvas.init()
-        Sheet = require("src.ui.sprite_sheet")
-        Sheet.report()
+        Sheet = require(mode.sheet == "figures" and "src.ui.figure_sheet" or "src.ui.sprite_sheet")
+        if Sheet.report then Sheet.report() end
         return
     end
 
@@ -156,6 +158,7 @@ function love.update(dt)
     -- momento de la animación, vaya la máquina a los fotogramas que vaya.
     if mode.frames then dt = 1 / 60 end
     if Screens then Screens.update(dt) end
+    if Sheet and Sheet.update then Sheet.update(dt) end
     if not mode.frames then return end
     mode.count = mode.count + 1
     if mode.count == mode.frames and mode.shot then

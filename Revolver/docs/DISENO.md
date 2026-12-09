@@ -1,6 +1,6 @@
 # Revolver: diseño
 
-Estado: v0.4. Hitos 1 y 2 implementados (Specs `001-primer-duelo` y `002-carga-y-sensacion`). Gasto de balas, recarga y los 4 personajes implementados (Spec `003-recarga-y-personajes`, falta la prueba del usuario). La racha, los rivales por tramos y jefes, las condiciones del duelo, los eventos del camino y las balas Esquiva, Whisky y Lazo (propuesta 004, D-032 a D-035) están aprobados y pendientes de la Spec `004-racha-y-eventos`: hasta entonces el juego sigue con 2 duelos. Todos los números son provisionales y viven en `src/data/`.
+Estado: v0.5. Hitos 1 y 2 implementados (Specs `001-primer-duelo` y `002-carga-y-sensacion`). Gasto de balas, recarga y los 4 personajes implementados (Spec `003-recarga-y-personajes`, falta la prueba del usuario). La racha, los rivales por tramos y jefes, las condiciones del duelo, los eventos del camino y las balas Esquiva, Whisky y Lazo (propuesta 004, D-032 a D-035) están aprobados y pendientes de la Spec `004-racha-y-eventos`: hasta entonces el juego sigue con 2 duelos. Pistoleros por capas, 4 armas, aspectos y música (Spec `006-pistoleros-armas-musica`, D-057 a D-060): diseñados, no implementados. Todos los números son provisionales y viven en `src/data/`.
 
 ## Gancho
 
@@ -41,7 +41,7 @@ La partida no tiene número fijo de duelos. Cada victoria suma 1 a la racha y si
 
 ## El arma
 
-El revólver es un arma descrita con datos (`src/data/weapons.lua`). Las reglas leen estos parámetros y no suponen 6 recámaras ni 2 giros. No hay más armas jugables (ideas futuras en la propuesta 003, sección 5).
+El revólver es un arma descrita con datos (`src/data/weapons.lua`). Las reglas leen estos parámetros y no suponen 6 recámaras ni 2 giros. Hoy solo el revólver es jugable; las otras tres armas son de la Spec 006 (ver "Armas", no implementadas).
 
 | Parámetro | Revólver |
 | --- | --- |
@@ -50,6 +50,35 @@ El revólver es un arma descrita con datos (`src/data/weapons.lua`). Las reglas 
 | Gira tras recargar | Sí |
 | Giros voluntarios por duelo | 2 |
 | Turnos que cuesta recargar | 1 |
+
+## Armas (Spec 006, D-058, no implementadas)
+
+El jugador elige arma en la selección, junto al personaje. Cada arma tiene una ventaja y un inconveniente claros.
+
+| Arma | Ventaja | Inconveniente |
+| --- | --- | --- |
+| Revólver | Equilibrado: 6 recámaras en círculo, 2 giros, recarga 1 turno | Ninguno especial |
+| Recortada | 2 caños; en tu turno eliges disparar uno o los dos a la vez (las dos balas se resuelven seguidas) | Recarga cada 1 o 2 disparos; 0 giros |
+| Carabina | 8 recámaras en fila, no gira: control total del orden | No vuelve de la última a la primera: al llegar al final hay que recargar; 0 giros |
+| Trilladora | 12 recámaras; cada disparo resuelve 3 seguidas | Recargar cuesta 2 turnos; 0 giros; -2 de salud máxima por el peso |
+
+Parámetros nuevos en `src/data/weapons.lua` (valores exactos en la tarea 7 de la Spec 006):
+
+| Parámetro | Qué hace |
+| --- | --- |
+| `circular` | Si es falso, el puntero no vuelve de la última recámara a la primera. Sin balas por delante, la recarga es obligatoria |
+| `shots_per_fire` | Recámaras que resuelve cada disparo, seguidas (3 en la trilladora) |
+| `can_fire_all` | Puede elegir disparar todas sus recámaras de una vez (los 2 caños de la recortada) |
+| `reload_turns` | Turnos que cuesta recargar; con más de 1, el rival dispara en cada uno |
+| `max_hp_mod` | Suma o resta a la salud máxima del personaje |
+| `layout` | `circle` o `row`: cómo se dibuja el tambor en la carga y el duelo |
+| `unlock_streak` | Mejor racha que la desbloquea (0 = desde el principio) |
+
+- Ninguna regla menciona un arma por su nombre.
+- Los rasgos de personaje se aplican por recámara resuelta: El Chico dobla la recámara 1 aunque salga dentro de un disparo de varias; la cadena de El Predicador compara cada resolución con la anterior.
+- Por decidir en la tarea 7 (casos abiertos): si el rival usa el arma del jugador o sigue con revólver (hoy ambos usan la misma, D-036); si las armas con 0 giros voluntarios giran al empezar y al recargar (`spin_on_start`, `spin_on_reload`), y qué hace entonces el rasgo de El Tahúr; cómo cuentan Plata y la recarga obligatoria con un tambor que no es circular.
+- **Desbloqueo:** el revólver desde el principio; recortada, carabina y trilladora al alcanzar una mejor racha de 3, 6 y 10 con cualquier personaje (provisional). Las bloqueadas se ven en la selección con su condición.
+- **Equilibrio:** con el bot, ninguna combinación de personaje y arma tiene una racha mediana de más del doble que la peor. Ajustes en datos, con decisión registrada.
 
 ## Cartuchera y carga
 
@@ -207,6 +236,33 @@ Tras ganar un duelo: 3 balas distintas al azar entre Rebote, Doble, Fuego, Dinam
 - **Ruleta:** el giro arranca rápido y frena con suavidad; un clic por cada recámara que pasa y un golpe seco al parar. También al cerrar una recarga.
 - **Sonido:** packs CC0 de armas (disparo, clic, giro, carga de bala) y de interfaz (D-027).
 
+## Pistoleros (Spec 006, D-057, no implementados)
+
+- Cada personaje y cada rival tiene un monigote pixel art de pie junto a su tambor en el duelo, mirando al otro. En pequeño en la selección y en la carga.
+- **Capas** en orden fijo: cuerpo, ropa, cara, sombrero y arma en la mano. Todas sobre la misma silueta base (40x56 en el lienzo de 640x360, proporciones cabezonas de unas 2,5 cabezas y sombrero grande; en el duelo se dibuja x3, 168 de alto, al menos tan alto como el tambor, D-061), así que cualquier sombrero o ropa encaja en cualquier cuerpo. El arma en la mano es la elegida.
+- **Poses:** quieto (respira), disparar (retroceso y fogonazo), recibir daño (sacudida y destello), recargar, morir y celebrar al ganar. De 2 a 4 fotogramas cada una. La cara cambia de gesto con la pose: ceño quieto, ojos entornados y dientes al disparar, ojos cerrados y boca abierta al recibir daño.
+- Las poses salen de los eventos de las reglas, como el tambor, y no cambian el resultado.
+- Definiciones de capas y de cada pistolero en datos (`src/data/figures.lua`), no en el código de dibujo.
+- **Arte:** por defecto, sprites propios con la técnica de `src/ui/sprites.lua` (rejillas con la paleta). Se decide con la captura de un solo pistolero (Spec 006, tarea 2) antes de dibujar el resto. Si no convence, se propone un pack con licencia comercial revisada y se adapta a la paleta; con un pack, los aspectos serían recolores y no piezas. Candidatos por verificar: "Free Cowboy Character Sprites Pixel Art" (craftpix.net), "Cowboy (Animated Pixel Art)" de SamuelLee (itch.io) y "Free CC0 2D & Pixel Character Sprite Sheets" de spritecanvas (itch.io, CC0, no western).
+- La pantalla del duelo se reordena para hacerles sitio; el tambor puede encoger si sigue legible.
+
+## Aspectos (Spec 006, D-059, no implementados)
+
+- Aspectos de personaje (sombrero, ropa) y de arma (acabado de cada arma). Solo cambian el dibujo: ninguna regla los lee.
+- Al menos 3 aspectos por capa además del base, definidos en datos (`src/data/cosmetics.lua`).
+- Se desbloquean con logros sencillos y visibles: alcanzar una racha, derrotar a un jefe, ganar con cada personaje. La condición de cada uno se ve en la pantalla de aspectos.
+- Pantalla de aspectos desde la selección, con el pistolero y el arma en grande. Al terminar una partida, aviso de lo desbloqueado.
+- Lo desbloqueado, lo equipado y el silencio de música y efectos se guardan con `love.filesystem` en una versión nueva del guardado que lee la anterior sin perder la mejor racha.
+- Sin tienda ni dinero real.
+
+## Música (Spec 006, D-060, no implementada)
+
+- Pista de fondo distinta para selección, carga, duelo, jefe, recompensa y eventos, y remates cortos de victoria y derrota. Si no hay pista adecuada para una pantalla, se reutiliza la de otra.
+- Estilo: western tranquilo e instrumental ("lofi western"): guitarra, bajo y percusión suave. El duelo con más tensión, sin agudos que tapen los clics del tambor ni los disparos.
+- Origen: pistas CC0 o CC-BY (con atribución), con la licencia completa leída y guardada en `assets/LICENSES.md`. El usuario las escucha y aprueba antes de entrar. Nada generado con planes que no permitan uso comercial (como el plan gratuito de Suno, descartado en la Spec 002).
+- Fundido corto entre pantallas, bucle sin corte audible, volumen por debajo de los efectos.
+- M silencia la música; otra tecla, los efectos. La preferencia se guarda. En `--test` y `--sim` no se carga audio.
+
 ## Legibilidad (obligatorio)
 
 Cada disparo debe verse sin leer texto:
@@ -223,3 +279,4 @@ Cada disparo debe verse sin leer texto:
 - Hito 2: ¿cargar tu propio tambor y verlo girar es satisfactorio? ¿Apetece otra partida?
 - Spec 003: ¿recargar es una decisión? ¿Se hacen combos a propósito? ¿Se nota la diferencia entre personajes?
 - Spec 004 (hito 3): ¿una racha engancha? ¿Apetece superar la mejor racha? ¿Eventos y condiciones hacen cargar distinto? ¿Algo parece injusto? Objetivo provisional con el bot: mediana de racha entre 4 y 8 por personaje y menos del 5 % de rachas por encima de 20.
+- Spec 006: ¿el duelo se siente como un enfrentamiento entre pistoleros? ¿Las armas se juegan distinto? ¿Apetece desbloquear algún aspecto? ¿La música acompaña?

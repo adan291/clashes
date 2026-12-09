@@ -13,6 +13,6 @@ Diseño completo: `Revolver/docs/DISENO.md`. Si hay conflicto, gana ese document
 
 ## Alcance
 
-Se trabaja por hitos de `Revolver/docs/ROADMAP.md`. Fuera de alcance hasta que se apruebe: multijugador, meta-progresión, tienda de cosméticos, 3D, idiomas además del español.
+Se trabaja por hitos de `Revolver/docs/ROADMAP.md`. Dentro de alcance por petición del usuario (D-059): una meta-progresión mínima, solo desbloqueos de aspectos y armas por logros visibles. Fuera de alcance hasta que se apruebe: multijugador, cualquier otra meta-progresión, tienda de cosméticos o dinero real, 3D, idiomas además del español.
 
 La pregunta que decide si el proyecto sigue: tras el hito 1, ¿el usuario quiere jugar otra partida sin que se lo pidan?

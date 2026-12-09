@@ -4,7 +4,7 @@
 
 ## Fase
 
-Hito 1, Spec `001-primer-duelo` aprobada. Tareas 1 a 11 hechas y revisadas, con una corrección de equilibrio y pantalla (ver "Revisión y corrección"). El usuario jugó (ver "Primera prueba"). Spec `002-carga-y-sensacion`: tareas 1 (reglas de cartuchera y carga), 2 (partida con fase de carga), 3 (bot de carga y equilibrio), 4 (lienzo, paleta, fuentes y sprites), 5 (pantalla de carga) y 6 (duelo con el estilo nuevo) y 7 (selección, recompensa y final con el estilo), 8 (giro de ruleta) y 9 (sonidos CC0) hechas. Tareas 10 a 13 hechas (12 y 13 en el commit `1d8b508`). **Spec 002 cerrada** (ver "Cierre de la Spec 002"). Spec `003-recarga-y-personajes` aprobada: tareas 1 (diseño al día) y 2 (arma como datos) hechas, sin commit. Tareas 3 (gasto de balas), 4 (recarga del jugador), 5 (recarga del rival) y 6 (cargas llenas y rasgos existentes) hechas, sin commit; `check.ps1` en verde (ver "Spec 003, tarea 6"). Tarea 7 (La Viuda y El Predicador) hecha, sin commit (ver "Spec 003, tarea 7"). Tarea 8 (bot y equilibrio) hecha, sin commit (ver "Spec 003, tarea 8"). Tarea 9 (duelo: gastadas, contador y botones) hecha, sin commit (ver "Spec 003, tarea 9"). Tarea 10 (pantalla de recarga) hecha, sin commit (ver "Spec 003, tarea 10"). Tarea 11 (selección con 4 personajes) hecha, sin commit (ver "Spec 003, tarea 11"). Siguiente: tarea 12 (prueba del usuario). Spec `004-racha-y-eventos`: tarea 1 (diseño al día) hecha, sin commit (ver "Spec 004, tarea 1"). Tarea 2 (racha) hecha, sin commit (ver "Spec 004, tarea 2"). Tarea 3 (rivales por tramos y jefes) hecha, sin commit (ver "Spec 004, tarea 3"). Tarea 4 (Esquiva, Whisky y Lazo) hecha, sin commit (ver "Spec 004, tarea 4"). Tarea 5 (condiciones del duelo, reglas) hecha, sin commit (ver "Spec 004, tarea 5"). Tarea 6 (eventos del camino, reglas) hecha, sin commit (ver "Spec 004, tarea 6"). Tarea 7 (mejor racha guardada, módulo y pruebas) hecha, sin commit (ver "Spec 004, tarea 7"). Tarea 8 (bot y simulación de rachas) hecha, sin commit. Tarea 9 (pantalla de eventos) hecha, sin commit (ver "Spec 004, tarea 9"). Tarea 10 (racha, jefe y condición en pantalla) hecha, sin commit. Tarea 11 (final de racha y selección) hecha, sin commit (ver "Spec 004, tarea 11"). Siguiente: tarea 12 (prueba del usuario). Spec `005-bonos-visibles`: tareas 1 a 3.9 hechas, sin commit; tarea 4 (checkpoint) en verde (ver "Spec 005, tarea 4"). Siguiente: tarea 5 (prueba del usuario).
+Hito 1, Spec `001-primer-duelo` aprobada. Tareas 1 a 11 hechas y revisadas, con una corrección de equilibrio y pantalla (ver "Revisión y corrección"). El usuario jugó (ver "Primera prueba"). Spec `002-carga-y-sensacion`: tareas 1 (reglas de cartuchera y carga), 2 (partida con fase de carga), 3 (bot de carga y equilibrio), 4 (lienzo, paleta, fuentes y sprites), 5 (pantalla de carga) y 6 (duelo con el estilo nuevo) y 7 (selección, recompensa y final con el estilo), 8 (giro de ruleta) y 9 (sonidos CC0) hechas. Tareas 10 a 13 hechas (12 y 13 en el commit `1d8b508`). **Spec 002 cerrada** (ver "Cierre de la Spec 002"). Spec `003-recarga-y-personajes` aprobada: tareas 1 (diseño al día) y 2 (arma como datos) hechas, sin commit. Tareas 3 (gasto de balas), 4 (recarga del jugador), 5 (recarga del rival) y 6 (cargas llenas y rasgos existentes) hechas, sin commit; `check.ps1` en verde (ver "Spec 003, tarea 6"). Tarea 7 (La Viuda y El Predicador) hecha, sin commit (ver "Spec 003, tarea 7"). Tarea 8 (bot y equilibrio) hecha, sin commit (ver "Spec 003, tarea 8"). Tarea 9 (duelo: gastadas, contador y botones) hecha, sin commit (ver "Spec 003, tarea 9"). Tarea 10 (pantalla de recarga) hecha, sin commit (ver "Spec 003, tarea 10"). Tarea 11 (selección con 4 personajes) hecha, sin commit (ver "Spec 003, tarea 11"). Siguiente: tarea 12 (prueba del usuario). Spec `004-racha-y-eventos`: tarea 1 (diseño al día) hecha, sin commit (ver "Spec 004, tarea 1"). Tarea 2 (racha) hecha, sin commit (ver "Spec 004, tarea 2"). Tarea 3 (rivales por tramos y jefes) hecha, sin commit (ver "Spec 004, tarea 3"). Tarea 4 (Esquiva, Whisky y Lazo) hecha, sin commit (ver "Spec 004, tarea 4"). Tarea 5 (condiciones del duelo, reglas) hecha, sin commit (ver "Spec 004, tarea 5"). Tarea 6 (eventos del camino, reglas) hecha, sin commit (ver "Spec 004, tarea 6"). Tarea 7 (mejor racha guardada, módulo y pruebas) hecha, sin commit (ver "Spec 004, tarea 7"). Tarea 8 (bot y simulación de rachas) hecha, sin commit. Tarea 9 (pantalla de eventos) hecha, sin commit (ver "Spec 004, tarea 9"). Tarea 10 (racha, jefe y condición en pantalla) hecha, sin commit. Tarea 11 (final de racha y selección) hecha, sin commit (ver "Spec 004, tarea 11"). Siguiente: tarea 12 (prueba del usuario). Spec `005-bonos-visibles`: tareas 1 a 3.9 hechas, sin commit; tarea 4 (checkpoint) en verde (ver "Spec 005, tarea 4"). Siguiente: tarea 5 (prueba del usuario). Spec `006-pistoleros-armas-musica` aprobada (D-057 a D-060): tarea 1 (diseño al día) hecha, sin commit (ver "Spec 006, tarea 1"). Tarea 2 (primer pistolero): estilo propio aprobado con ajuste; El Chico rehecho, sin commit, esperando que el usuario vea la captura (ver "Spec 006, tarea 2, ajuste").
 
 ## Tarea 1: esqueleto y comprobaciones
 
@@ -1075,7 +1075,51 @@ Hecho, sin commit. Sin cambios de código ni pruebas.
 
 Falta: tarea 5 (prueba del usuario).
 
+## Spec 006, tarea 1: diseño al día
+
+Hecha, sin commit. Solo documentos, sin código. Archivos: `docs/DISENO.md` (v0.5: secciones nuevas "Armas", "Pistoleros", "Aspectos" y "Música", estado y pregunta de la Spec 006), `docs/ROADMAP.md` (hito 3b; la música sale del hito 7; fuera de alcance pasa a "tienda de cosméticos o dinero real"), `docs/DECISIONES.md` (D-057 a D-060, en estado "Propuesta" porque la Spec es borrador).
+
+| Comando | Resultado |
+| --- | --- |
+| `powershell -File Revolver\tools\check.ps1` | TODO CORRECTO, exit 0 (sin cambios de código; `--sim 200` igual que en la tarea 4 de la Spec 005) |
+
+Sin pantalla: no hay captura. Casos abiertos anotados en `DISENO.md` para la tarea 7: arma del rival (hoy la misma que el jugador, D-036), giros al empezar y al recargar con armas de 0 giros y El Tahúr con ellas, Plata y recarga obligatoria con tambor no circular. Siguiente: tarea 2 (primer pistolero, Opus), tras aprobar la Spec.
+
+## Spec 006, tarea 2: primer pistolero (prueba de estilo)
+
+Hecha a falta de la aprobación del usuario, sin commit. Archivos: `src/data/figures.lua` (nuevo), `src/ui/figure.lua` (nuevo), `src/ui/figure_sheet.lua` (nuevo, hoja de prueba), `src/data/palette.lua` (4 colores: `piel`, `piel_osc`, `tela_azul`, `tela_azul_osc`), `main.lua` (modo `--figures`), `tests/test_figures.lua` (nuevo). Sin cambios en reglas ni en pantallas del juego.
+
+- Silueta de 32x48 mirando a la derecha; el rival se dibuja volteado. Capas en orden fijo (body, outfit, face, hat, weapon). Cada pieza es una lista de partes pequeñas `{x, y, rows, group, arm}` con sus propios colores, para que los aspectos de la tarea 10 sean piezas o recolores.
+- Poses: `idle` (2 fotogramas: cabeza y brazo bajan 1 píxel) y `fire` (3: fogonazo, retroceso del brazo, vuelta). Las poses mueven grupos enteros (`head`, `torso`, `legs`, `arm`) y eligen el brazo (`down` o `aim`).
+- `Figure.compose` (pura) da la rejilla, el fogonazo y la boca del cañón; `frame_at` y `duration` para el tiempo; `draw(fig, pose, t, x, y, escala, flip)` guarda cada fotograma como Image.
+
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` | 418 correctas, 0 fallidas, 32 archivos (9 nuevas: todas las poses y fotogramas al tamaño base, una pieza por capa, cualquier combinación de piezas, orden de capas, brazo por pose y fogonazo, respiración, retroceso, `frame_at`, datos malos) |
+| `lovec Revolver --figures --frames 10 --shot fig.png` | RUN OK; captura revisada: El Chico a x1, x2 y x4, quieto y disparando, volteado y junto al tambor x2 y x1 |
+| `powershell -File Revolver\tools\check.ps1` | TODO CORRECTO, exit 0 (`--sim 200` igual que antes) |
+
+Lectura de la captura: a x2 (64x96) se reconoce sombrero, pañuelo, chaleco y revólver; a x1 se ve la silueta pero no los detalles. Sobre la madera oscura el contorno de tinta se pierde algo; el relleno de colores lo compensa. Junto al tambor x2 el pistolero ocupa 96 de alto frente a 162 del tambor.
+
+Pendiente: **el usuario decide si el estilo convence** (captura con `--figures`). Si no, se proponen packs con licencia (candidatos en `DISENO.md`). No se pasa a la tarea 3 sin esa respuesta.
+
+## Spec 006, tarea 2, ajuste
+Respuesta del usuario: estilo propio aprobado, con proporciones cabezonas (unas 2,5 cabezas) y sombrero grande, cara más expresiva (ceño y gesto propio al disparar y al recibir daño) y, en el duelo, el pistolero al menos tan alto como el tambor. Spec 006 aprobada con D-057 a D-060; D-059 amplía el alcance de `product.md` (actualizado). Nueva D-061. Borrados los archivos vacíos `main.lua`, `ROADMAP.md` y `test_rival_reload.lua` de la raíz (petición del usuario). Quitada la marca `[~]` de la tarea 3.
+Archivos: `src/data/figures.lua` (rehecho), `src/ui/figure.lua` (gesto por fotograma y tinte de daño), `src/ui/figure_sheet.lua` (rehecha), `tests/test_figures.lua`, `docs/DISENO.md`, `docs/DECISIONES.md`, `.kiro/steering/product.md`, `tasks.md` de la Spec 006.
+- Silueta 40x56: cabeza x 10-29, y 9-27 (la parte de arriba bajo el sombrero); sombrero x 4-37, y 1-11; tronco y 28-42; piernas y 43-56. `Figures.DUEL_SCALE = 3`.
+- Gestos: las partes de cara llevan `face` y solo se dibujan si el fotograma o la pose lo pone (`neutral`, `fire`, `hit`). Pose nueva `hit` (3 fotogramas: tinte rojo y cabeza 2 píxeles atrás, vuelta, gesto neutral).
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` (1er intento) | 418 correctas, 3 fallidas: color suelto en `figure.lua` y dos coordenadas de prueba mal calculadas. Corregido |
+| `lovec Revolver --test` | 421 correctas, 0 fallidas, 32 archivos (3 nuevas: gesto propio por pose, pose de daño, pistolero del duelo al menos tan alto como el tambor) |
+| `lovec Revolver --figures --frames 10 --shot fig.png` | RUN OK; captura revisada: 7 fotogramas x1, quieto/disparar/daño x2, caras x3 y maqueta del duelo (168 frente a 162) |
+| `powershell -File Revolver\tools\check.ps1` | TODO CORRECTO, exit 0 (421 correctas; `--sim 200` igual que antes) |
+Lectura de la captura: los tres gestos se distinguen a x2 y x3; a x1 se distinguen el disparo y el daño (por el tinte), el ceño casi no. Pistolero x3 y tambor x2 tienen píxeles de distinto tamaño, se nota algo.
+Pendiente: que el usuario vea la captura. Después, tarea 3.
 ## Pendiente del usuario
+- Ver la captura de El Chico rehecho (`lovec Revolver --figures`) y decir si se pasa a la tarea 3.
+
+- Aprobar la Spec 006 (D-057 a D-060). D-059 abre una meta-progresión mínima (desbloqueos), que `product.md` deja fuera de alcance hasta aprobarla.
 
 - Confirmar D-009 a D-011, D-013, D-014, D-015, D-019, D-023, D-025, D-026 y D-027.
 - Confirmar D-030 (tope de Plata +3) y D-031 (Recargar R, Girar G).
@@ -1088,3 +1132,7 @@ Falta: tarea 5 (prueba del usuario).
 - Los agentes nuevos no se han invocado todavía.
 - Sonidos CC0 elegidos sin escucharlos (D-027); los juzga el usuario.
 
+
+## Spec 006, tarea 2: cerrada (2026-12-09)
+
+El usuario aprobó el estilo de El Chico (40x56, cabezón, gestos de ceño, disparo y daño). Oreja simplificada tras revisar la captura. Pendiente para la tarea 4: tambor a x3 (D-062). Siguiente: tarea 3.

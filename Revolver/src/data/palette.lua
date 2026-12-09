@@ -22,6 +22,11 @@ local M = {
     acero = { 0.46, 0.47, 0.50 },
     acero_claro = { 0.72, 0.73, 0.74 },
     acero_osc = { 0.25, 0.25, 0.28 },
+    -- pistoleros (Spec 006): piel y telas
+    piel = { 0.87, 0.64, 0.46 },
+    piel_osc = { 0.66, 0.43, 0.29 },
+    tela_azul = { 0.38, 0.49, 0.64 },
+    tela_azul_osc = { 0.23, 0.29, 0.43 },
     -- destellos
     fogonazo = { 1.00, 0.84, 0.30 },
     blanco = { 1.00, 1.00, 1.00 },
