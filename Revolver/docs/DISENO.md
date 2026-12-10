@@ -1,6 +1,6 @@
 # Revolver: diseño
 
-Estado: v0.6 (2026-12-10). Describe el juego tal como está en el código tras las Specs 001 a 007 y las tareas 1 a 6 de la Spec 008. Lo diseñado y sin construir se marca **(no hecho)**. Todos los números son provisionales y viven en `src/data/`. Las decisiones detalladas están en `DECISIONES.md`; el registro de trabajo, en `BITACORA.md`.
+Estado: v0.6 (2026-12-10). Describe el juego tal como está en el código tras las Specs 001 a 007 y las tareas 1 a 8 de la Spec 008. Lo diseñado y sin construir se marca **(no hecho)**. Todos los números son provisionales y viven en `src/data/`. Las decisiones detalladas están en `DECISIONES.md`; el registro de trabajo, en `BITACORA.md`.
 
 ## Gancho
 
@@ -43,7 +43,7 @@ Tu revólver es tu mazo. Seis recámaras, seis balas con efectos. Tú eliges qu�
 5. **Carga** -> **duelo** -> si ganas: curación, posible evento, recompensa y vuelta a la carga. Si pierdes: **final**.
 6. **Final:** racha, nueva mejor racha, rival que te ganó, mejor bala, desbloqueos nuevos. "Otra partida" repite el modo.
 
-- **Esc:** en partida (carga, duelo, recarga, evento, recompensa) pregunta "¿Abandonar la partida?"; abandonar vuelve al Polvorín (a La Horca en PvP) y no guarda racha, números ni desbloqueos de esa partida. En la calle pregunta "¿Salir del juego?". En el resto de menús vuelve atrás (D-089).
+- **Esc:** en partida (carga, duelo, recarga, evento, recompensa) pregunta "¿Abandonar la partida?"; abandonar vuelve al Polvorín (a La Horca en PvP) y no guarda racha, números ni desbloqueos de esa partida. En La Horca, con una racha PvP en curso, pregunta lo mismo y Sí la deja (guardando su mejor racha). En la calle pregunta "¿Salir del juego?". En el final hace lo mismo que el botón. En el resto de menús vuelve atrás (D-089). Con el diálogo abierto, M y N no silencian nada y N responde "No".
 - **M** silencia la música y **N** los efectos, en cualquier pantalla.
 - No hechos: teclas directas 1 a 5 en la calle y un atajo de "jugar otra vez" desde la calle.
 
@@ -68,7 +68,7 @@ La partida no tiene número fijo de duelos. Cada victoria suma 1 a la racha y si
 | Modo | Dónde | Qué cambia |
 | --- | --- | --- |
 | `pve` | Barra del Polvorín | La racha descrita arriba |
-| `daily` | Tablón del Polvorín | Racha PvE con semilla de la fecha (año*10000+mes*100+día); personaje, arma y condición del duelo 1 salen de esa semilla (el arma puede estar bloqueada: es un reto fijo). Un intento al día: se gasta al terminar el primer duelo (D-089). Cuenta para la mejor racha, la pizarra y los desbloqueos |
+| `daily` | Tablón del Polvorín | Racha PvE con semilla de la fecha (año*10000+mes*100+día); personaje, arma y condición del duelo 1 salen de esa semilla (el arma puede estar bloqueada: es un reto fijo). Un intento al día: se gasta al cerrar la primera carga, cuando el tambor gira; abandonar antes no lo gasta y, después, el diálogo de Esc avisa de que ya cuenta (D-092). Cuenta para la mejor racha, la pizarra y los desbloqueos |
 | `practice` | Mesa del Polvorín | Un duelo contra el rival que elijas (los 7, jefes incluidos con su condición), salud sin escalar. No guarda nada: ni números, ni desbloqueos, ni fotos |
 | `pvp` | La Horca | Ver "La Horca". Sin jefes ni eventos, con condiciones y curación; empieza siempre con la cartuchera inicial del personaje |
 
@@ -260,7 +260,7 @@ Se guardan al momento y se aplican al arrancar. La escala no cambia el lienzo de
 | Accesibilidad | Reducir destellos (al 30 %) |
 | Controles | Lista de teclas, solo consulta |
 
-No hecho: "texto más grande" (D-081) y reasignar teclas. La lista de teclas de `src/data/options.lua` está desfasada: dice "R girar el tambor" (es G; R recarga) y "Esc salir del juego" (ahora confirma).
+No hecho: "texto más grande" (D-081) y reasignar teclas.
 
 ### El Polvorín
 

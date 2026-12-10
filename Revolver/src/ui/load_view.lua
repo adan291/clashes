@@ -29,6 +29,8 @@ local Figure = require("src.ui.figure")
 local Figures = require("src.data.figures")
 local Weapons = require("src.data.weapons")
 local Looks = require("src.ui.looks")
+local Save = require("src.save")
+local Daily = require("src.rules.daily")
 
 local M = {}
 
@@ -278,6 +280,18 @@ function M:quick_put(p)
     return self:put(slot, p)
 end
 
+-- El intento del desafío del día se gasta al cerrar la primera carga, cuando el tambor gira y el
+-- azar del día queda a la vista (Spec 008 R2.3, D-092): abandonar antes no lo gasta; después, sí.
+-- El resultado final lo guarda la pantalla final.
+function M.spend_daily(run)
+    if run.mode ~= "daily" or run:duel_number() ~= 1 then return end
+    local progress = Save.load_progress()
+    if Daily.can_play(progress.daily, run.seed) then
+        progress.daily = Daily.start(run.seed)
+        Save.save_progress(progress)
+    end
+end
+
 function M:close()
     if self.reload then
         local events, why = self.run.duel:player_reload_close(self.load)
@@ -296,6 +310,7 @@ function M:close()
         return
     end
     Sfx.play("ui")
+    M.spend_daily(self.run)
     Screens.switch(require("src.ui.duel_view"), self.run, events, self.seed)
 end
 

@@ -58,6 +58,7 @@ end
 
 local Screens, Music
 local Canvas, Sheet
+local Confirm
 
 function love.load(args)
     parse(args)
@@ -75,6 +76,11 @@ function love.load(args)
     end
 
     if mode.kind == "test" then
+        -- Las pruebas de entrada pasan por love.keypressed (tests/test_salir.lua): mismas pantallas
+        -- y música que el juego, sin arrancar el audio.
+        Screens = require("src.ui.screens")
+        Music = require("src.ui.music")
+        Confirm = require("src.ui.confirm")
         local failed = require("tests.run").run_all()
         love.event.quit(failed > 0 and 1 or 0)
         return
@@ -96,6 +102,7 @@ function love.load(args)
     local seed = mode.seed or (mode.frames and 1) or os.time()
     Screens = require("src.ui.screens")
     Music = require("src.ui.music")
+    Confirm = require("src.ui.confirm")
     -- Música solo al jugar: no en --test, --sim ni en capturas (--frames).
     if not mode.frames then Music.start() end
     Screens.on_change = Music.on_screen
@@ -228,6 +235,12 @@ end
 function love.keypressed(key)
     -- Mientras se escribe (el nombre en Opciones), Esc, M y N son de la pantalla.
     if Screens and Screens.captures_text() then
+        Screens.keypressed(key)
+        return
+    end
+    -- Con la confirmación Sí/No abierta, toda tecla es suya: M y N no silencian nada y N es "No"
+    -- (Spec 008 R7.1).
+    if Screens and Confirm.active() then
         Screens.keypressed(key)
         return
     end

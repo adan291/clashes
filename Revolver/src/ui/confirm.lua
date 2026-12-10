@@ -12,15 +12,17 @@ M.BOX = { x = 160, y = 120, w = 320, h = 110 }
 M.YES = { x = 190, y = 190, w = 120, h = 24, label = "[S] Sí" }
 M.NO = { x = 330, y = 190, w = 120, h = 24, label = "[N] No" }
 
-local state = nil -- { text, on_yes, sel = "yes"|"no", mx, my }
+local state = nil -- { text, note, on_yes, sel = "yes"|"no", mx, my }
 
-function M.open(text, on_yes)
-    state = { text = text, on_yes = on_yes, sel = "no" }
+-- note (opcional): una línea pequeña bajo la pregunta, p. ej. el aviso del desafío del día.
+function M.open(text, on_yes, note)
+    state = { text = text, note = note, on_yes = on_yes, sel = "no" }
     Sfx.play("ui")
 end
 
 function M.active() return state ~= nil end
 function M.text() return state and state.text end
+function M.note() return state and state.note end
 function M.selected() return state and state.sel end
 function M.close() state = nil end
 
@@ -68,7 +70,12 @@ function M.draw()
     Style.card(B, "sello", 2)
     love.graphics.setFont(F.name)
     Style.color("sello")
-    love.graphics.printf(state.text, B.x, B.y + 24, B.w, "center")
+    love.graphics.printf(state.text, B.x, B.y + (state.note and 18 or 24), B.w, "center")
+    if state.note then
+        love.graphics.setFont(F.body)
+        Style.color("tinta")
+        love.graphics.printf(state.note, B.x + 10, B.y + 44, B.w - 20, "center")
+    end
     Style.button(M.YES, F.body, state.sel == "yes" or Style.inside(M.YES, state.mx, state.my))
     Style.button(M.NO, F.body, state.sel == "no" or Style.inside(M.NO, state.mx, state.my))
     Style.color("blanco")

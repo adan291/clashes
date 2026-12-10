@@ -337,6 +337,14 @@ local function draw_belt(self, F)
     end
 end
 
+-- Línea de ayuda al elegir. En PvP lo siguiente es La Horca, no la carga (D-087, Spec 008 R7.5).
+function M.info_text(run)
+    if run.mode == "pvp" then
+        return "La bala nueva va a la cartuchera. Vuelves a La Horca; al cargar el próximo reto decides si entra en el tambor."
+    end
+    return "La bala nueva va a la cartuchera. En la pantalla siguiente decides si entra en el tambor."
+end
+
 local function draw_info(self, F)
     local I = M.L.info
     local text, ink
@@ -352,7 +360,7 @@ local function draw_info(self, F)
             ink = "sello"
         end
     else
-        text = "La bala nueva va a la cartuchera. En la pantalla siguiente decides si entra en el tambor."
+        text = M.info_text(self.run)
         ink = "tinta_suave"
     end
     Style.card(I, "tinta", 1)

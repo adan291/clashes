@@ -8,7 +8,7 @@ Lección de FrontierGame: muchas pruebas verdes y un juego que nadie entendía. 
 2. Antes de editar, decir en dos o tres líneas qué archivos se tocan y qué riesgo hay.
 3. Implementar solo esa tarea.
 4. Ejecutar `Revolver/tools/check.ps1`. Si la tarea toca pantalla, generar una captura con `--frames` y `--shot` y mirarla (leer el PNG) antes de darla por buena.
-5. Actualizar `ESTADO.md` con qué se hizo, comandos con su resultado real y qué falta. Decisiones nuevas, en `DECISIONES.md`.
+5. Añadir al final de `Revolver/docs/BITACORA.md` la entrada de la tarea: qué se hizo, archivos, comandos con su resultado real y qué falta. En `ESTADO.md`, que es un estado corto de una pantalla (fase, qué falta, riesgos, pendiente del usuario), cambiar solo lo que deje de ser cierto. Decisiones nuevas, en `DECISIONES.md`.
 6. Proponer el commit y parar. Si la tarea cambia algo visible, pedir al usuario que juegue un par de minutos.
 
 ## Ahorro de créditos

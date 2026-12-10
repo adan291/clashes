@@ -139,7 +139,7 @@ function M:start_daily()
         return
     end
     Sfx.play("ui")
-    -- El intento no se gasta aquí sino al terminar el primer duelo (duel_view.spend_daily, R2.3).
+    -- El intento no se gasta aquí sino al cerrar la primera carga (load_view.spend_daily, R2.3).
     local run = Run.new(d.character, d.weapon, d.seed, "daily")
     Screens.switch(require("src.ui.load_view"), run, self.seed)
 end

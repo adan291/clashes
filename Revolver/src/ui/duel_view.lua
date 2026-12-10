@@ -25,7 +25,6 @@ local Figures = require("src.data.figures")
 local Looks = require("src.ui.looks")
 local Settings = require("src.settings")
 local Save = require("src.save")
-local Daily = require("src.rules.daily")
 local Photos = require("src.photos")
 
 local M = {}
@@ -240,22 +239,10 @@ function M:escape()
     require("src.ui.abandon").ask(self.run, self.seed)
 end
 
--- El intento del desafío del día se gasta al terminar su primer duelo (Spec 008 R2.3), no al
--- empezar: abandonar antes no lo gasta. El resultado final lo guarda la pantalla final.
-function M.spend_daily(run)
-    if run.mode ~= "daily" or run:duel_number() ~= 1 then return end
-    local progress = Save.load_progress()
-    if Daily.can_play(progress.daily, run.seed) then
-        progress.daily = Daily.start(run.seed)
-        Save.save_progress(progress)
-    end
-end
-
 function M:continue()
     local run = self.run
     if not run.duel:is_over() then return end
     Sfx.play("ui")
-    M.spend_daily(run)
     run:finish_duel()
     M.save_photo(run)
     if run.phase == "event" then

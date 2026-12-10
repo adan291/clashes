@@ -54,7 +54,7 @@ Si una tarea en Auto falla dos veces en lo mismo, repetirla en Opus.
   - `DISENO.md`, `DECISIONES.md`, `ROADMAP.md`, `product.md`, `LICENSES.md`, `ESTADO.md` corto y `BITACORA.md`. Presentar al usuario en un bloque las decisiones en "Propuesta" para que las cierre. Va al final para describir el juego ya corregido.
   - _R3_
 
-- [ ] 8. Restos de la segunda auditoría
+- [x] 8. Restos de la segunda auditoría
   - N1 (prioridad del diálogo sobre M y N), N2 (intento del desafío al cerrar la primera carga, con aviso en el diálogo), M-a, M-b, M-g, M-h, y `workflow.md` con `BITACORA.md` (M-l). Pruebas que pasen por `love.keypressed`. Capturas del diálogo, del final y de la recompensa PvP revisadas.
   - Fuera: N3 y N4 (Specs 009 y 010), M-i (decisión del usuario sobre abandonar en PvE), resto de mejoras de la auditoría.
   - _R2.3, R7_

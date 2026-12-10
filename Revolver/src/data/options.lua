@@ -51,10 +51,12 @@ M.keys = {
     { "Carga", "Retroceso", "vaciar la recámara" },
     { "Carga", "Espacio o Intro", "cerrar y girar" },
     { "Duelo", "Espacio", "disparar" },
-    { "Duelo", "R", "girar el tambor" },
+    { "Duelo", "D", "disparar los dos caños" },
+    { "Duelo", "G / R", "girar / recargar" },
     { "Duelo", "1 / 2", "elegir giro (El Tahúr)" },
-    { "Siempre", "M / N", "silenciar música / efectos" },
-    { "Siempre", "Esc", "salir del juego" },
+    { "Siempre", "M / N", "sin música / efectos" },
+    -- Esc pregunta antes de salir del juego o de abandonar una partida (Spec 008 R2).
+    { "Siempre", "Esc", "abandonar o volver" },
 }
 
 return M

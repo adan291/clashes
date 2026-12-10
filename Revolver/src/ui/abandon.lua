@@ -20,8 +20,17 @@ function M.go(run, seed)
     Screens.reset(screen, next_seed)
 end
 
+-- Desafío del día (R2.3, D-092): el intento se gasta al cerrar la primera carga. Antes no cuenta;
+-- después, el diálogo lo avisa.
+M.DAILY_NOTE = "El intento de hoy ya cuenta: no podrás repetirlo."
+
+function M.daily_spent(run)
+    if not run or run.mode ~= "daily" then return false end
+    return not (run.phase == "load" and run:duel_number() == 1)
+end
+
 function M.ask(run, seed)
-    Confirm.open(M.TEXT, function() M.go(run, seed) end)
+    Confirm.open(M.TEXT, function() M.go(run, seed) end, M.daily_spent(run) and M.DAILY_NOTE or nil)
 end
 
 return M

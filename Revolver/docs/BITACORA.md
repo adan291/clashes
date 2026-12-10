@@ -1,6 +1,6 @@
 # Bitácora
 
-Registro de trabajo de Revolver, tarea a tarea, desde la Spec 001 hasta la Spec 008, tarea 6. Movido íntegro desde `ESTADO.md` el 2026-12-10 (Spec 008, tarea 7). Solo se han restaurado los caracteres de control que habían sustituido a una letra (`reset`, `reward.lua`, `final.lua`, `tests/test_salir.lua`, `tests/test_numeros.lua`, `victoria.wav`, `tests/test_music.lua`, `test_music.lua` y `tools/check.ps1`). Las entradas nuevas se añaden al final.
+Registro de trabajo de Revolver, tarea a tarea, desde la Spec 001 hasta la Spec 008, tarea 8. Movido íntegro desde `ESTADO.md` el 2026-12-10 (Spec 008, tarea 7). Solo se han restaurado los caracteres de control que habían sustituido a una letra (`reset`, `reward.lua`, `final.lua`, `tests/test_salir.lua`, `tests/test_numeros.lua`, `victoria.wav`, `tests/test_music.lua`, `test_music.lua` y `tools/check.ps1`). Las entradas nuevas se añaden al final.
 
 Última actualización: 2026-12-08.
 
@@ -1717,3 +1717,25 @@ Archivos: `docs/DISENO.md` (v0.6, reescrito contra `src/data/` y `src/rules/`), 
 Hallazgo sin corregir (código, fuera de la tarea): la lista de teclas de `src/data/options.lua` dice "R girar el tambor" (es G) y "Esc salir del juego" (ahora confirma).
 No comprobado: que cada frase de `DISENO.md` coincida con lo que se ve en pantalla (contrastado con datos y reglas, no jugando).
 Commit propuesto: `Spec 008 tarea 7: DISENO v0.6, estados de DECISIONES, ROADMAP, product, LICENSES, ESTADO corto y BITACORA`.
+
+## Spec 008, tarea 8: restos de la segunda auditoría
+
+Hecho (R2.3 nuevo y R7):
+- N1: `main.lua` da la tecla al diálogo Sí/No antes que a la música, así que con el diálogo abierto M y N no silencian nada y N responde "No". En `--test` se cargan `Screens`, `Music` y `Confirm` para que las pruebas pasen por `love.keypressed`.
+- N2 (D-092): el intento del desafío se gasta al cerrar la primera carga (`load_view.spend_daily`, antes en `duel_view.continue`). `Abandon.daily_spent` decide el aviso y `confirm.lua` admite una nota bajo la pregunta: "El intento de hoy ya cuenta: no podrás repetirlo.".
+- M-a: el final dice "Esc hace lo mismo que el botón" (`final.lua`, `M.ESC_LINE`).
+- M-b: en La Horca, Esc con racha PvP en curso abre "¿Abandonar la partida?"; Sí guarda la mejor racha y va a la calle (`horca_view.lua`, `M:leave`). Retroceso sigue pidiendo dos pulsaciones.
+- M-g: la recompensa PvP dice "Vuelves a La Horca; al cargar el próximo reto decides si entra en el tambor" (`reward.lua`, `M.info_text`).
+- M-h: lista de teclas de Opciones con D, "G / R girar / recargar" y "Esc abandonar o volver" (`src/data/options.lua`). Acortada para que quepa en su recuadro (la primera versión se salía; vista en la captura).
+- M-l: `.kiro/steering/workflow.md`, paso 5, manda escribir el registro aquí y dejar `ESTADO.md` corto. D-091 pasa a Aprobada. D-089 anota que D-092 sustituye la parte del intento. `DISENO.md` y `ROADMAP.md` al día.
+
+Archivos: `main.lua`, `src/ui/confirm.lua`, `src/ui/abandon.lua`, `src/ui/load_view.lua`, `src/ui/duel_view.lua`, `src/ui/select.lua` (comentario), `src/ui/final.lua`, `src/ui/horca_view.lua`, `src/ui/reward.lua`, `src/data/options.lua`, `tests/test_salir.lua` (7 pruebas nuevas), `tests/test_numeros.lua` (el intento se gasta al cerrar la carga), `.kiro/steering/workflow.md`, `docs/DISENO.md`, `docs/DECISIONES.md`, `docs/ROADMAP.md`, `docs/ESTADO.md`.
+
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` | 625 correctas, 0 fallidas, 47 archivos, exit 0 |
+| `powershell -File Revolver\tools\check.ps1` | TODO CORRECTO, exit 0. 625 pruebas, 5 RUN OK. Aviso FUERA DE RANGO de la simulación, ya conocido |
+| Capturas `--savefile t8_save.txt`: `t8_dialogo` (Esc en el duelo 1 del desafío), `t8_dialogo_carga` (Esc en la primera carga), `t8_pvp`, `t8_final`, `t8_opciones2` | RUN OK. Revisadas: el aviso sale solo tras cerrar la carga; textos sin solapes. La línea de Esc del final queda cerca del marco inferior, como la anterior |
+
+No comprobado: M y N con música real (en `--frames` no suena; cubierto por la prueba con `love.keypressed`), ratón en ventana real. Fuera de la tarea: N3, N4 (Specs 009 y 010) y M-i (decisión del usuario).
+Commit propuesto: `Spec 008 tarea 8: N y M con el dialogo abierto, intento del desafio al cerrar la carga, Esc en La Horca, textos del final, la recompensa PvP y Opciones, workflow con BITACORA`.

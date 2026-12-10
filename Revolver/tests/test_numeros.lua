@@ -192,11 +192,11 @@ function S.test_final_guarda_numeros_y_desafio_y_la_practica_no_cuenta()
         t.eq(Save.load_progress().daily.date, nil, "empezar no gasta el intento (Spec 008 R2.3)")
         local daily = go.args[1]
         t.eq(daily.seed, key)
-        Bot.load_and_spin(daily)
+        capture(function() view(LoadView, daily, 1):close() end)
+        local d = Save.load_progress().daily
+        t.eq(d.date, key); t.eq(d.done, 0, "cerrar la primera carga gasta el intento (D-092)")
         Bot.play_duel(daily.duel)
         capture(function() DuelView.continue({ run = daily, seed = 1 }) end)
-        local d = Save.load_progress().daily
-        t.eq(d.date, key); t.eq(d.done, 0, "terminar el primer duelo gasta el intento")
         daily.phase, daily.result, daily.streak, daily.rival_id = "over", "lost", 3, "cuatrero"
         Final:enter(daily, 1)
         d = Save.load_progress().daily
@@ -218,7 +218,7 @@ function S.test_intento_a_medias_cuenta()
         local sel = view(Select, 1, nil, "daily", { date = { 2026, 1, 2 } })
         local go = capture(function() sel:keypressed("return") end)
         local run = go.args[1]
-        Bot.load_and_spin(run)
+        capture(function() view(LoadView, run, 1):close() end)
         Bot.play_duel(run.duel)
         capture(function() DuelView.continue({ run = run, seed = 1 }) end)
         sel = view(Select, 1, nil, "daily", { date = { 2026, 1, 2 } })

@@ -151,7 +151,8 @@ function M:again()
     Screens.switch(require("src.ui.select"), self.seed + 1, nil, mode ~= "pve" and mode or nil)
 end
 
--- Esc en el final: la partida ya está guardada, así que sale como el botón.
+-- Esc en el final: la partida ya está guardada, así que sale como el botón (Spec 008 R7.3).
+M.ESC_LINE = "Esc hace lo mismo que el botón"
 function M:escape() self:again() end
 
 function M:keypressed(key)
@@ -234,7 +235,7 @@ function M:draw()
     local b = self:buttons()[1]
     Style.button(b, F.body, Style.inside(b, self.mx, self.my))
     Style.color("tinta_suave")
-    love.graphics.printf("Esc para salir", 0, b.y + (unlock and 25 or 32), Canvas.W, "center")
+    love.graphics.printf(M.ESC_LINE, 0, b.y + (unlock and 25 or 32), Canvas.W, "center")
 
     Style.color("blanco")
     Canvas.finish()

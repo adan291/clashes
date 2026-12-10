@@ -193,6 +193,11 @@ function M:back()
         self.msg_t = 3
         return
     end
+    self:leave()
+end
+
+-- Sale a la calle; si había racha PvP, guarda su marca.
+function M:leave()
     if self.run then require("src.ui.final").save_pvp_best(self.run.streak) end
     Screens.switch(require("src.ui.street_view"), self.seed)
 end
@@ -213,9 +218,14 @@ function M:move(dx, dy)
     end
 end
 
--- Esc: cierra la ficha abierta o vuelve atrás (a la calle).
+-- Esc: cierra la ficha abierta o vuelve atrás (a la calle). Con una racha PvP en curso pregunta
+-- con el mismo diálogo Sí/No que el resto de la partida (Spec 008 R7.4); Sí la deja como back().
 function M:escape()
     if self.view == "ficha" then return self:close_sheet() end
+    if self.run then
+        self.quit_armed = false
+        return require("src.ui.confirm").open(require("src.ui.abandon").TEXT, function() self:leave() end)
+    end
     self:back()
 end
 
