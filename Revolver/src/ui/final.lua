@@ -151,6 +151,9 @@ function M:again()
     Screens.switch(require("src.ui.select"), self.seed + 1, nil, mode ~= "pve" and mode or nil)
 end
 
+-- Esc en el final: la partida ya está guardada, así que sale como el botón.
+function M:escape() self:again() end
+
 function M:keypressed(key)
     if key == "space" or key == "return" or key == "kpenter" then self:again() end
 end
@@ -206,12 +209,13 @@ function M:draw()
     Style.color("tinta_suave")
     love.graphics.printf("Tu tambor al final de la partida", 0, ty, Canvas.W, "center")
     local cy = ty + 16
+    -- Separación de 92: con 71 las etiquetas se tocaban ("1. Dinamita2. Dinamita", M1).
     for slot = 1, 6 do
-        local x = 114 + (slot - 1) * 71
+        local x = 62 + (slot - 1) * 92
         local bullet = run.bullets[slot] or nil
         Style.chamber(x, cy, 3, bullet)
         Style.color("tinta_suave")
-        love.graphics.printf(slot .. ". " .. Text.bullet_name(bullet), x - 14, cy + 60, 85, "center")
+        love.graphics.printf(slot .. ". " .. Text.bullet_name(bullet), x - 17, cy + 60, 91, "center")
     end
     Style.color("tinta_suave")
     love.graphics.printf("Cartuchera: " .. run.bandolier:size() .. " balas.", 0, cy + 76, Canvas.W, "center")

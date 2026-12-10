@@ -1,4 +1,4 @@
--- El Polvorín por dentro (Spec 007 R3.1): todo el juego contra el pueblo. Cinco elementos del
+-- El Polvorín por dentro (Spec 007 R3.1): la racha y lo que la rodea. Cinco elementos del
 -- saloon que son opciones, con tecla directa 1 a 5 o clic: barra (jugar racha), pizarra (tus
 -- números), tablón (desafío del día), mesa (práctica) y pared (trofeos). Izquierda/Derecha mueven
 -- la marca e Intro entra; Retroceso vuelve a la calle. Solo presentación: los modos los crea
@@ -27,7 +27,7 @@ M.MSG_TIME = 3.5 -- segundos que dura un aviso en el rótulo
 -- Zonas en el orden de las teclas. mode: modo de select.lua; screen: pantalla propia (módulo).
 M.ZONES = {
     { id = "barra", key = "1", name = "BARRA", what = "Jugar racha", mode = "pve",
-        caption = "Barra: una racha contra el pueblo hasta perder",
+        caption = "Barra: la racha, duelos hasta perder",
         rect = { x = 272, y = 40, w = 192, h = 196 } },
     { id = "pizarra", key = "2", name = "PIZARRA", what = "Tus números", screen = "src.ui.stats_view",
         caption = "Pizarra: tus mejores rachas y tus números",

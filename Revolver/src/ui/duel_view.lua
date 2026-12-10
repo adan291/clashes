@@ -25,6 +25,7 @@ local Figures = require("src.data.figures")
 local Looks = require("src.ui.looks")
 local Settings = require("src.settings")
 local Save = require("src.save")
+local Daily = require("src.rules.daily")
 local Photos = require("src.photos")
 
 local M = {}
@@ -67,6 +68,7 @@ M.L = {
 }
 
 local SHAKE = { x = 7, y = 4 }
+local FLOAT_Y = 203 -- referencia vertical de los textos flotantes (columna central, bajo el titular)
 
 -- Color de cada tipo de texto flotante (nombres de la paleta).
 local FLOAT_COLOR = {
@@ -147,11 +149,46 @@ end
 
 -- Acciones -----------------------------------------------------------------------------------
 
-function M:fire()
+-- n: recámaras que se disparan. Solo se pasa con un arma que deja elegir (can_fire_all); con las
+-- demás se dispara como siempre (las del arma).
+function M:fire(n)
     local d = self.run.duel
     if not d:can_fire() then return end
-    self:absorb(d:player_fire())
+    self:absorb(d:player_fire(n))
     if d.phase == "rival" then self:absorb(d:rival_turn()) end
+end
+
+-- Nombres de las k recámaras que resolvería un disparo (las k siguientes al puntero), para los
+-- botones de arma con can_fire_all: "Plomo", "gastada" o "vacía".
+function M.shot_names(d, k)
+    local cyl = d.player.cylinder
+    local names = {}
+    for i = 0, k - 1 do
+        local slot = cyl:index_ahead(i)
+        if slot and cyl:is_spent(slot) then names[#names + 1] = "gastada"
+        elseif slot and cyl:get(slot) then names[#names + 1] = Text.bullet_name(cyl:get(slot))
+        else names[#names + 1] = "vacía" end
+    end
+    return table.concat(names, " + ")
+end
+
+-- Balas que resuelve un disparo del arma cuando no se elige cuántas (Trilladora: 3); 1 en el resto.
+function M.volley_size(d)
+    local w = d.weapon
+    if w.can_fire_all then return 1 end
+    return w.shots_per_fire or 1
+end
+
+-- "Un disparo de N: A + B + C" con las N primeras entradas visibles (gastada/vacía incluidas).
+function M.volley_text(pvis, per)
+    local names = {}
+    for i = 1, math.min(per, #pvis) do
+        local v = pvis[i]
+        if v.spent then names[#names + 1] = "gastada"
+        elseif v.bullet then names[#names + 1] = Text.bullet_name(v.bullet)
+        else names[#names + 1] = "vacía" end
+    end
+    return "Un disparo de " .. per .. ": " .. table.concat(names, " + ")
 end
 
 function M:spin()
@@ -199,10 +236,26 @@ function M.save_photo(run)
     Photos.save(run:to_data())
 end
 
+function M:escape()
+    require("src.ui.abandon").ask(self.run, self.seed)
+end
+
+-- El intento del desafío del día se gasta al terminar su primer duelo (Spec 008 R2.3), no al
+-- empezar: abandonar antes no lo gasta. El resultado final lo guarda la pantalla final.
+function M.spend_daily(run)
+    if run.mode ~= "daily" or run:duel_number() ~= 1 then return end
+    local progress = Save.load_progress()
+    if Daily.can_play(progress.daily, run.seed) then
+        progress.daily = Daily.start(run.seed)
+        Save.save_progress(progress)
+    end
+end
+
 function M:continue()
     local run = self.run
     if not run.duel:is_over() then return end
     Sfx.play("ui")
+    M.spend_daily(run)
     run:finish_duel()
     M.save_photo(run)
     if run.phase == "event" then
@@ -233,7 +286,16 @@ function M:buttons()
             add("[" .. i .. "] Recámara " .. slot .. ": " .. name, tostring(i), function() self:choose(i) end)
         end
     elseif d.phase == "player" then
-        if d:can_fire() then
+        local multi = d.weapon.can_fire_all and d:can_fire()
+        if multi then
+            -- Arma de varios caños: uno o todos los que quedan (los dos con la Recortada).
+            add("[Espacio] Disparar uno: " .. M.shot_names(d, 1), "space", function() self:fire(1) end)
+            if d:can_fire_all() then
+                local n = d:max_shots()
+                add("[D] Disparar " .. (n == 2 and "los dos" or "los " .. n) .. ": " .. M.shot_names(d, n),
+                    "d", function() self:fire(n) end)
+            end
+        elseif d:can_fire() then
             add("[Espacio] Disparar", "space", function() self:fire() end)
         end
         if d:can_spin() then
@@ -243,7 +305,9 @@ function M:buttons()
         -- La Viuda no tiene recarga voluntaria: el botón solo sale cuando es obligatoria (R7.1).
         if d:can_reload() then
             local keeps = d.player.trait == "free_forced_reload"
-            add(keeps and "[R] Recargar (sigue tu turno)" or "[R] Recargar (pierdes el turno)", "r", function() self:reload() end)
+            local label = keeps and "[R] Recargar (sigue tu turno)" or "[R] Recargar (pierdes el turno)"
+            if multi then label = "[R] Recargar" end -- con los botones de disparo largos no cabe el resto
+            add(label, "r", function() self:reload() end)
         end
     elseif d:is_over() then
         local more = d.winner == "player" -- la racha sigue tras cada victoria
@@ -538,17 +602,23 @@ local function draw_drum(f, D, rot, seen, marks, show_x2, muzzle, kick, geo)
         -- Número de recámara: entre el eje y la recámara (circular), encima (fila) o al lado de la columna
         local text = tostring(slot)
         local nx, ny
+        local ink = Palette.papel_claro -- sobre el acero del tambor
         if kind == "drum6" then
             nx = cx + (x - cx) * 0.4
             ny = cy + (y - cy) * 0.4
         elseif kind == "disk" then
-            nx, ny = cx + (x - cx) * 0.63, cy + (y - cy) * 0.63
+            -- Radios alternos (0,44 y 0,56 del de la recámara) para que los de dos cifras no se pisen
+            -- entre sí ni toquen las recámaras ni el eje.
+            local k = (slot % 2 == 0) and 0.56 or 0.44
+            nx, ny = cx + (x - cx) * k, cy + (y - cy) * k
         elseif kind == "hrow" then
             nx, ny = x, y - h - 8
-        else
+            ink = Palette.tinta -- sobre el papel, no sobre el acero
+        elseif kind == "col" then
             nx, ny = x + inward * (h + 8), y
+            ink = Palette.tinta
         end
-        number(text, nx - number_width(text, 2) / 2, ny - 5, 2, Palette.papel_claro)
+        number(text, nx - number_width(text, 2) / 2, ny - 5, 2, ink)
     end
 
     -- Distintivos encima de todas las recámaras (si no, el anillo de la vecina los tapa).
@@ -612,8 +682,11 @@ end
 -- quien dispara; daño, escudo y estados subiendo y apagándose.
 local function draw_floaters(a)
     for _, f in ipairs(a.floaters) do
-        local D = M.L[f.side].drum
-        local cx, cy = D.x + DRUM_HALF, D.y + DRUM_HALF
+        -- Columna central, entre los dos pistoleros y fuera de los tambores, algo inclinada hacia
+        -- el lado de quien dispara o recibe. Los botones no se dibujan mientras hay animación.
+        local C = M.L.center
+        local cx = C.x + C.w / 2 + (f.side == "player" and -22 or 22)
+        local cy = FLOAT_Y
         local fade = math.min(1, (f.life - f.age) / 0.3)
         if f.kind == "name" then
             love.graphics.setFont(F.name)
@@ -633,7 +706,7 @@ local function draw_floaters(a)
         else
             local rise = math.floor(14 * (1 - (1 - math.min(1, f.age / 0.6)) ^ 2))
             -- Nombre arriba del centro y los números debajo, todo dentro del tambor (D-075).
-            local base = f.under_name and (cy + 12) or (cy - 8)
+            local base = cy + 24 -- siempre bajo el cartel del nombre
             local y = base + f.stack * 26 - rise
             local ink = FLOAT_COLOR[f.kind] or "tinta"
             local num, rest = f.text:match("^([%+%-]%d+)(.*)$")
@@ -766,9 +839,16 @@ function M.panel_texts(view, e)
         for i, v in ipairs(e.options) do t.options[i] = shot_text(d, "player", v, busy, player) end
     elseif not view.anim.spinning.player and not e.winner and #e.pvis > 0 then
         local plan = not busy and live_plan(d.player) or nil
-        t.now = shot_text(d, "player", e.pvis[1], busy, player)
-        if e.pvis[2] then t.later = short_text(e.pvis[2], plan) end
-        if e.pvis[3] then t.after = short_text(e.pvis[3], plan) end
+        local per = M.volley_size(d)
+        if per > 1 then
+            -- Un disparo de varias balas (Trilladora): "Ahora" las describe juntas; sin Luego/Después,
+            -- que repetirían las mismas recámaras.
+            t.now = M.volley_text(e.pvis, per)
+        else
+            t.now = shot_text(d, "player", e.pvis[1], busy, player)
+            if e.pvis[2] then t.later = short_text(e.pvis[2], plan) end
+            if e.pvis[3] then t.after = short_text(e.pvis[3], plan) end
+        end
     end
     if #e.rvis > 0 and not e.winner then
         t.intent = shot_text(d, "rival", e.rvis[1], busy, { target = "player", both_values = true })
@@ -923,8 +1003,9 @@ function M:draw()
     elseif not winner and #pvis > 0 then
         local _, n = bullet_item(R.x, R.y, R.w, "Ahora:", pvis[1], true, texts.now)
         local y = R.y + n * LINE
-        local x2 = bullet_item(R.x, y, R.w, "Luego:", pvis[2], false, texts.later)
-        if pvis[3] then bullet_item(x2 + 12, y, R.w - (x2 + 12 - R.x), "Después:", pvis[3], false, texts.after) end
+        local x2 = R.x - 12
+        if texts.later then x2 = bullet_item(R.x, y, R.w, "Luego:", pvis[2], false, texts.later) end
+        if texts.after and pvis[3] then bullet_item(x2 + 12, y, R.w - (x2 + 12 - R.x), "Después:", pvis[3], false, texts.after) end
     end
 
     -- Debajo del tambor rival: su intención y la siguiente.
@@ -985,7 +1066,7 @@ function M:draw()
             or "No te queda ninguna bala sin gastar. Pulsa R para recargar."
     else
         headline = "TU TURNO"
-        local keys = { "Espacio dispara" }
+        local keys = { d:can_fire_all() and "Espacio dispara uno, D los dos" or "Espacio dispara" }
         if d:can_spin() then keys[#keys + 1] = "G gira" end
         if d:can_reload() then keys[#keys + 1] = "R recarga" end
         sub = table.concat(keys, ", ") .. "."

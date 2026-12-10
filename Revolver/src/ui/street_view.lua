@@ -34,7 +34,7 @@ M.GROUND = 300        -- base de las fachadas
 
 -- Fachadas: x, ancho y puerta (centro) de cada saloon, en el orden de la selección.
 M.BUILDINGS = {
-    { id = "polvorin", name = "EL POLVORÍN", caption = "El Polvorín: la racha contra el pueblo", x = 20, w = 264 },
+    { id = "polvorin", name = "EL POLVORÍN", caption = "El Polvorín: la racha hasta perder", x = 20, w = 264 },
     { id = "horca", name = "LA HORCA", caption = "La Horca: retos a pistoleros", x = 356, w = 264 },
 }
 for _, b in ipairs(M.BUILDINGS) do b.cx = b.x + b.w / 2 end
@@ -193,6 +193,12 @@ function M:building_at(x, y)
     return nil
 end
 
+-- Esc en la calle (Spec 008 R2.2): pregunta antes de cerrar el juego.
+M.QUIT_TEXT = "¿Salir del juego?"
+function M:escape()
+    require("src.ui.confirm").open(M.QUIT_TEXT, function() love.event.quit(0) end)
+end
+
 function M:keypressed(key)
     if key == "left" then self:move(-1)
     elseif key == "right" then self:move(1)
@@ -345,6 +351,24 @@ local function draw_building(i, F, open, t, wanted)
         for k, photo in ipairs(wanted) do
             local tilt = ((k * 3) % 4) - 1 -- algo torcidos, como clavados a mano
             Horca.draw_poster(photo, { x = slots[k], y = 208 + tilt, w = 34, h = 50 }, t, F, true)
+        end
+        -- M10: bajo cada par de carteles, si son pistoleros del pueblo (de prueba) se dice; si solo
+        -- lo es uno, se marca ese.
+        love.graphics.setFont(F.body)
+        for _, pair in ipairs({ { 2, 1 }, { 3, 4 } }) do
+            local a, b = wanted[pair[1]], wanted[pair[2]]
+            local function plate(x0, x1, label)
+                rect("madera_osc", x0, 263, x1 - x0, 12)
+                Style.color("papel_claro")
+                love.graphics.printf(label, x0, 261, x1 - x0, "center")
+            end
+            if a and a.town and (not b or b.town) then
+                plate(slots[pair[1]], slots[b and pair[2] or pair[1]] + 34, b and "Del pueblo" or "Pueblo")
+            else
+                for _, k in ipairs(pair) do
+                    if wanted[k] and wanted[k].town then plate(slots[k] - 2, slots[k] + 36, "Pueblo") end
+                end
+            end
         end
     else
         draw_window(cx + 62, 204, 36, 48)

@@ -234,4 +234,8 @@ function S.test_plan_desc_numbers_come_from_entry()
     t.eq(Text.plan_tag(e), "+7")
 end
 
+-- Spec 008 R5.5: la Plata dice que cuentan también las gastadas y su tope (números de datos).
+function S.test_texto_de_plata_con_gastadas_y_tope()
+    t.eq(Text.bullet_desc("plata"), "1 de daño +1 por recámara vacía o gastada (máx. +3)")
+end
 return S

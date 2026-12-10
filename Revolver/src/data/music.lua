@@ -16,6 +16,7 @@ M.tracks = {
     jefe       = { file = "jefe.mp3",       volume = 0.25 },
     recompensa = { file = "recompensa.wav", volume = 0.35 },
     eventos    = { file = "eventos.ogg",    volume = 0.35 },
+    -- Reservada (D-066): ninguna pantalla declara music_key = "win"; hoy no suena.
     victoria   = { file = "victoria.wav",   volume = 0.40, loop = false, fade = 0.2 },
     derrota    = { file = "derrota.mp3",    volume = 0.35, loop = false, fade = 0.3 },
 }
@@ -28,7 +29,7 @@ M.screens = {
     boss   = "jefe",
     reward = "recompensa",
     event  = "eventos",
-    win    = "victoria",
+    win    = "victoria", -- reservada, sin uso hoy (D-066)
     lose   = "derrota",
 }
 

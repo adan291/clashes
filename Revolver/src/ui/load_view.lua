@@ -52,6 +52,7 @@ M.L = {
     button = { x = 432, y = 312, w = 190, h = 26 },
     health = { y = 45, w = 140, h = 15 },    -- barra de salud tras "Duelo N contra ..."
     rival = { x = 300, y = 256, w = 322, h = 50 }, -- panel del rival en la recarga (R10.5)
+    help_y = 320, -- ayuda de abajo a la izquierda: más baja que el número de la recámara 4 (M1)
     figure = { x = 252, y = 62 },                   -- pistolero x1 (40x56), arriba a la derecha del tambor
 }
 
@@ -346,6 +347,10 @@ function M:pointer_up(x, y)
 end
 
 -- Teclado -----------------------------------------------------------------------------------
+
+function M:escape()
+    require("src.ui.abandon").ask(self.run, self.seed)
+end
 
 function M:keypressed(key)
     if self.banner then
@@ -855,11 +860,14 @@ local function draw_condition(self, F, c)
     love.graphics.setFont(F.name)
     color("sello")
     local name = c.name:upper()
-    if F.name:getWidth(name) > R.w - 40 then love.graphics.setFont(F.body) end
+    if F.name:getWidth(name) > R.w - 40 - F.body:getWidth("condición del duelo") - 8 then love.graphics.setFont(F.body) end
     love.graphics.print(name, R.x + 32, R.y + 5)
     love.graphics.setFont(F.body)
+    -- "Condición del duelo" va en la fila del nombre para que la frase quepa en una línea (M1).
+    color("tinta_suave")
+    love.graphics.printf("condición del duelo", R.x + 8, R.y + 8, R.w - 16, "right")
     color("tinta")
-    love.graphics.printf("Condición del duelo: " .. c.desc .. ".", R.x + 8, R.y + 24, R.w - 16, "left")
+    love.graphics.printf(c.desc:sub(1, 1):upper() .. c.desc:sub(2) .. ".", R.x + 8, R.y + 28, R.w - 16, "left")
 end
 
 -- Cartel de jefe (R2.5) sobre la pantalla de carga.
@@ -962,16 +970,16 @@ function M:draw()
     if self.reload then
         -- En la recarga, el panel del rival ocupa el sitio de la ayuda larga.
         draw_rival(self, F)
-        love.graphics.print("Teclado: 1-9/0 bala, " .. self.hint_slots .. " recámara, Retroceso vacía.", 20, 316)
+        love.graphics.print("Teclado: 1-9/0 bala, " .. self.hint_slots .. " recámara, Retroceso vacía.", 20, M.L.help_y)
         color("tinta")
-        love.graphics.print(self:reload_note() .. " El orden se conserva.", 20, 328)
+        love.graphics.print(self:reload_note() .. " El orden se conserva.", 20, M.L.help_y + 12)
     else
         local c = self:condition_info()
         if c then
             -- La condición ocupa el sitio de la ayuda larga; la del teclado baja como en la recarga.
             draw_condition(self, F, c)
             color("tinta_suave")
-            love.graphics.print("Teclado: 1-9/0 bala, " .. self.hint_slots .. " recámara, Retroceso vacía.", 20, 316)
+            love.graphics.print("Teclado: 1-9/0 bala, " .. self.hint_slots .. " recámara, Retroceso vacía.", 20, M.L.help_y)
         else
             love.graphics.printf("Arrastra una bala a una recámara o haz clic en ella. Clic en una recámara cargada: vuelve a la cartuchera.",
                 304, 256, 318, "left")
@@ -979,7 +987,7 @@ function M:draw()
         end
         color("tinta_suave")
         love.graphics.print(self.weapon.spin_on_start and "Al empezar gira al azar; el orden se conserva."
-            or "Este arma no gira: dispara en el orden que cargues.", 20, 328)
+            or "Este arma no gira: dispara en el orden que cargues.", 20, M.L.help_y + 12)
     end
 
     -- botón

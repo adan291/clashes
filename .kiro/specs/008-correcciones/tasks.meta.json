@@ -1,0 +1,84 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1. Check con capturas en pleno juego": [
+      {
+        "executionId": "f883f12f-9d78-4b89-a186-483b3c88156f",
+        "chatSessionId": "sess_e03bde29-5a3a-46e6-ab2d-05d12b302dc7",
+        "timestamp": 1796902628205
+      },
+      {
+        "executionId": "f883f12f-9d78-4b89-a186-483b3c88156f",
+        "chatSessionId": "sess_e03bde29-5a3a-46e6-ab2d-05d12b302dc7",
+        "timestamp": 1796902848397
+      }
+    ],
+    "2. Los dos caños de la Recortada": [
+      {
+        "executionId": "e1608e04-f6ca-4361-8398-6a752584ed8c",
+        "chatSessionId": "sess_7247be96-445b-4f1c-bdc9-dbce0ad2dbc3",
+        "timestamp": 1796902859561
+      },
+      {
+        "executionId": "e1608e04-f6ca-4361-8398-6a752584ed8c",
+        "chatSessionId": "sess_7247be96-445b-4f1c-bdc9-dbce0ad2dbc3",
+        "timestamp": 1796903006316
+      }
+    ],
+    "3. Salir sin perder la partida": [
+      {
+        "executionId": "469a4ed2-2be1-45fc-bda6-7a1b265eec9e",
+        "chatSessionId": "sess_04feac72-1252-4e7b-804f-530654b6a193",
+        "timestamp": 1796903013345
+      },
+      {
+        "executionId": "469a4ed2-2be1-45fc-bda6-7a1b265eec9e",
+        "chatSessionId": "sess_04feac72-1252-4e7b-804f-530654b6a193",
+        "timestamp": 1796903966471
+      }
+    ],
+    "4. Legibilidad del duelo": [
+      {
+        "executionId": "2d742a3a-ed32-46e2-a853-0115694e6246",
+        "chatSessionId": "sess_46ae72d8-ea99-4fa2-8600-5df7f18a4679",
+        "timestamp": 1796904012046
+      }
+    ],
+    "5. Solapes y textos de las demás pantallas": [
+      {
+        "executionId": "a571eb39-3e70-4a3c-bb81-f3168c5f16e8",
+        "chatSessionId": "sess_2c14e972-cd1b-4161-86cb-8fca3dba8b8f",
+        "timestamp": 1796905080142
+      },
+      {
+        "executionId": "a571eb39-3e70-4a3c-bb81-f3168c5f16e8",
+        "chatSessionId": "sess_2c14e972-cd1b-4161-86cb-8fca3dba8b8f",
+        "timestamp": 1796905825375
+      }
+    ],
+    "6. Limpieza": [
+      {
+        "executionId": "7145cb6b-9f77-4d4a-ae4f-0a31cdbbf9a4",
+        "chatSessionId": "sess_6273ce42-be59-46d5-9dba-2e7dbc0a0cda",
+        "timestamp": 1796905866812
+      },
+      {
+        "executionId": "7145cb6b-9f77-4d4a-ae4f-0a31cdbbf9a4",
+        "chatSessionId": "sess_6273ce42-be59-46d5-9dba-2e7dbc0a0cda",
+        "timestamp": 1796905996013
+      }
+    ],
+    "7. Documentos al día": [
+      {
+        "executionId": "17efeab6-23ad-42a8-a345-f391dc007fb9",
+        "chatSessionId": "sess_e627fc4d-7b85-487d-bb00-422c99f655da",
+        "timestamp": 1796906010291
+      },
+      {
+        "executionId": "17efeab6-23ad-42a8-a345-f391dc007fb9",
+        "chatSessionId": "sess_e627fc4d-7b85-487d-bb00-422c99f655da",
+        "timestamp": 1796906599540
+      }
+    ]
+  }
+}

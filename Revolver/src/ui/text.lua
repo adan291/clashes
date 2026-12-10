@@ -18,7 +18,9 @@ local desc = {
     fuego = function(d) return d.damage .. " de daño y quema " .. d.burn_turns .. " turnos" end,
     dinamita = function(d) return "mecha: " .. d.fuse_damage .. " de daño en " .. d.fuse_turns .. " turnos" end,
     punta_hueca = function(d) return d.damage_no_shield .. " de daño, " .. d.damage .. " si hay escudo" end,
-    plata = function(d) return d.damage .. " de daño +" .. d.per_empty .. " por recámara vacía" end,
+    plata = function(d)
+        return d.damage .. " de daño +" .. d.per_empty .. " por recámara vacía o gastada (máx. +" .. d.max_bonus .. ")"
+    end,
     esquiva = function() return "anula el siguiente daño que recibas" end,
     whisky = function(d) return "cura " .. d.heal .. " de salud" end,
     lazo = function(d) return d.damage .. " de daño; su siguiente disparo es clic" end,

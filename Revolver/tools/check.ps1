@@ -23,7 +23,41 @@ Step "Arranque y captura" { & $lovec $root --frames 30 --shot $shot }
 if (-not (Test-Path $shotPath)) { $failures += "Captura no generada en $shotPath" }
 else { Write-Output "Captura: $shotPath" }
 
-Step "Simulacion" { & $lovec $root --sim 200 }
+# Arranques en pleno juego (Spec 008 R4.1): cada uno debe imprimir RUN OK y dejar su captura.
+# Usan su propio archivo de guardado (se borra antes) para no tocar el progreso real.
+$saveDir = Join-Path $env:APPDATA "LOVE\revolver"
+$checkSave = "check-save.txt"
+if (Test-Path (Join-Path $saveDir $checkSave)) { Remove-Item (Join-Path $saveDir $checkSave) }
+function Play($name, $file, [string[]]$extra) {
+    Write-Output "== $name"
+    $path = Join-Path $saveDir $file
+    if (Test-Path $path) { Remove-Item $path }
+    $out = & $lovec $root --frames 20 --shot $file --savefile $checkSave @extra 2>&1 | ForEach-Object { "$_" }
+    $code = $LASTEXITCODE
+    $out | Where-Object { $_ -notmatch "^Sonidos:" } | ForEach-Object { Write-Output $_ }
+    if ($code -ne 0) { $script:failures += "$name (exit $code)" }
+    elseif (-not ($out -match "^RUN OK")) { $script:failures += "$name (sin RUN OK)" }
+    elseif (-not (Test-Path $path)) { $script:failures += "$name (captura no generada)" }
+    else { Write-Output "Captura: $path" }
+}
+Play "Duelo en pleno disparo" "check_disparo.png" @("--char", "chico", "--seed", "1", "--keys", "space,space")
+Play "Recarga" "check_recarga.png" @("--char", "chico", "--seed", "1", "--keys", "space,space,r")
+Play "Evento del camino" "check_evento.png" @("--char", "chico", "--seed", "1", "--event", "saloon", "--keys", "wait")
+Play "Pantalla final" "check_final.png" @("--char", "chico", "--seed", "1", "--final", "--keys", "wait")
+
+# Simulacion: el aviso FUERA DE RANGO se repite al final, sin hacer fallar el check (R4.2).
+Write-Output "== Simulacion"
+$simOut = & $lovec $root --sim 200 2>&1 | ForEach-Object { "$_" }
+if ($LASTEXITCODE -ne 0) { $failures += "Simulacion (exit $LASTEXITCODE)" }
+$simOut | ForEach-Object { Write-Output $_ }
+$outOfRange = @($simOut | Where-Object { $_ -match "FUERA DE RANGO" })
+
+if ($outOfRange.Count -gt 0) {
+    Write-Output ""
+    Write-Output "AVISO: la simulacion da FUERA DE RANGO (no hace fallar el check; se revisa en la Spec 010):"
+    $outOfRange | ForEach-Object { Write-Output "  $($_.Trim())" }
+    Write-Output ""
+}
 
 if ($failures.Count -gt 0) {
     Write-Output "FALLOS:"; $failures | ForEach-Object { Write-Output " - $_" }

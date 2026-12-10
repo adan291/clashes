@@ -44,7 +44,9 @@ function M.begin()
     clear_black()
 end
 
+-- M.overlay (opcional): función que dibuja encima de la pantalla, aún dentro del lienzo.
 function M.finish()
+    if M.overlay then M.overlay() end
     love.graphics.setCanvas()
     local scale, ox, oy = M.layout(love.graphics.getDimensions())
     clear_black()

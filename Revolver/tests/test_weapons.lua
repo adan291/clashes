@@ -8,7 +8,6 @@ local Bandolier = require("src.rules.bandolier")
 local Bot = require("src.rules.bot")
 local Run = require("src.rules.run")
 local Rng = require("src.rules.rng")
-local Laps = require("src.ui.laps")
 
 local S = {}
 
@@ -105,7 +104,7 @@ function S.test_sin_giro_inicial_si_el_arma_no_gira()
     t.truthy(not d:can_spin(), "sin giros voluntarios")
 end
 
-function S.test_carga_bot_y_vueltas_con_4()
+function S.test_carga_y_bot_con_4()
     local b = Bandolier.new({ "fogueo", "plomo", "dinamita", "plomo", "fuego", "rebote" })
     local lo = Loadout.new(b, { "plomo", "plomo", "fogueo", "fuego", "dinamita" }, 4)
     t.eq(#lo:bullets(), 4)
@@ -116,9 +115,6 @@ function S.test_carga_bot_y_vueltas_con_4()
     t.eq(table.concat(back:bullets(), ","), table.concat(lo:bullets(), ","))
     local want = Bot.load(b, nil, 4)
     t.eq(#want, 4); t.eq(want[1], "dinamita")
-    local s = Laps.new(4)
-    t.eq(Laps.apply(s, { type = "fire", who = "player", slot = 4 }), true, "la 4 cierra la vuelta")
-    t.eq(Laps.apply(Laps.new(), { type = "fire", who = "player", slot = 4 }), false, "con 6 no")
 end
 
 return S

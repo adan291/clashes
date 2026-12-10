@@ -231,4 +231,27 @@ function S.test_sin_colores_sueltos_en_ui()
     t.truthy(n >= 10, "se han revisado los archivos de src/ui/ (" .. n .. ")")
 end
 
+-- R5.3: con la Trilladora, "Ahora" describe las 3 balas como un solo disparo; sin Luego/Después.
+function S.test_ahora_de_la_trilladora_es_un_disparo()
+    local run = Run.new("chico", "gatling", 3)
+    run:close_and_spin()
+    local v = setmetatable({}, { __index = DuelView })
+    v:enter(run, {}, 3)
+    v:skip()
+    local d = run.duel
+    t.eq(DuelView.volley_size(d), 3)
+    local texts = DuelView.panel_texts(v)
+    t.truthy(texts.now:find("^Un disparo de 3: .+ %+ .+ %+ .+$"), texts.now)
+    t.eq(texts.later, nil)
+    t.eq(texts.after, nil)
+end
+
+function S.test_ahora_del_revolver_sigue_igual()
+    local v = open("chico", 3)
+    t.eq(DuelView.volley_size(v.run.duel), 1)
+    local texts = DuelView.panel_texts(v)
+    t.truthy(not texts.now:find("^Un disparo"), texts.now)
+    t.truthy(texts.later ~= nil)
+end
+
 return S

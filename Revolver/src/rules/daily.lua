@@ -56,8 +56,9 @@ end
 
 -- Un intento al día (R3.3). El registro guardado (src/save.lua, daily.<clave>=N) es
 --   { date = semilla de la fecha, streak = racha lograda, done = 1 si terminó }
--- El intento cuenta al empezar: salir a medias también lo gasta (si no, bastaría con salir para
--- repetir). Funciones puras: devuelven un registro nuevo.
+-- El intento cuenta al terminar el primer duelo (Spec 008 R2.3): abandonar antes no lo gasta;
+-- dejarlo después lo gasta (si no, bastaría con salir para repetir). Funciones puras: devuelven un
+-- registro nuevo.
 
 -- ¿Se puede jugar hoy? (no hay intento con esa fecha)
 function M.can_play(record, seed)

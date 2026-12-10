@@ -139,11 +139,7 @@ function M:start_daily()
         return
     end
     Sfx.play("ui")
-    -- El intento se gasta al empezar (Daily.start); el resultado lo guarda el final.
-    local p = Save.load_progress()
-    p.daily = Daily.start(d.seed)
-    Save.save_progress(p)
-    self.daily_open = false
+    -- El intento no se gasta aquí sino al terminar el primer duelo (duel_view.spend_daily, R2.3).
     local run = Run.new(d.character, d.weapon, d.seed, "daily")
     Screens.switch(require("src.ui.load_view"), run, self.seed)
 end
@@ -330,7 +326,8 @@ local function draw_card(c, F, hover, best, t, weapon)
     -- Cartuchera (derecha): cuántas de cada bala, con su icono
     local bx = c.x + 156
     Style.color("tinta_suave")
-    love.graphics.print("Cartuchera: " .. #ch.bandolier .. " de " .. Balance.bandolier_max, bx, cy)
+    -- Corto: con "7 de 10" el final quedaba bajo el sombrero del pistolero (M1).
+    love.graphics.print("Cartuchera " .. #ch.bandolier .. "/" .. Balance.bandolier_max, bx, cy)
     local y = cy + 14
     for _, e in ipairs(M.bandolier_summary(ch.bandolier)) do
         Sprites.draw("icon_" .. Sprites.ICON_OF[e.id], bx, y + 2, 1)

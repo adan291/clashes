@@ -377,6 +377,10 @@ function M:activate(t)
     end
 end
 
+function M:escape()
+    require("src.ui.abandon").ask(self.run, self.seed)
+end
+
 function M:keypressed(key)
     if key == "kpenter" then key = "return" end
     -- En un modo de cartuchera los números marcan cartuchos, no tarjetas.
@@ -465,18 +469,26 @@ local function draw_card(self, F, c, n)
     local lit = picked or (hover and not dim)
     Style.card(r, lit and "sello" or (dim and "papel_quemado" or "tinta"), lit and 2 or 1)
     local tint = dim and Palette.papel_osc or nil
+    -- Tarjetas estrechas (4): icono pequeño y texto a todo el ancho bajo el título, para que una
+    -- frase de 3 líneas no quede bajo el botón (M1).
+    local narrow = r.w < 160
+    local s, tx = narrow and 1 or 2, narrow and 24 or 36
     if c.id then
-        Sprites.draw("cart_" .. c.id, r.x + 10, r.y + 10, 2, tint)
+        Sprites.draw("cart_" .. c.id, r.x + 10, r.y + 10, s, tint)
     else
-        Sprites.draw("icon_" .. c.icon, r.x + 9, r.y + 12, 2, tint)
+        Sprites.draw("icon_" .. c.icon, r.x + 9, r.y + 12, s, tint)
     end
-    local font = F.name:getWidth(c.title) <= r.w - 46 and F.name or F.body
+    local font = F.name:getWidth(c.title) <= r.w - tx - 10 and F.name or F.body
     love.graphics.setFont(font)
     Style.color(dim and "papel_quemado" or "tinta")
-    love.graphics.print(c.title, r.x + 36, r.y + 10)
+    love.graphics.print(c.title, r.x + tx, r.y + 10)
     love.graphics.setFont(F.body)
     Style.color(dim and "papel_quemado" or "tinta_suave")
-    Style.wrap(c.text, r.x + 36, r.y + 30, r.w - 46, "left")
+    if narrow then
+        Style.wrap(c.text, r.x + 8, r.y + 32, r.w - 16, "left")
+    else
+        Style.wrap(c.text, r.x + 36, r.y + 30, r.w - 46, "left")
+    end
     -- botón bajo: deja 4 líneas de texto (las tarjetas de 4 son estrechas)
     local b = { label = c.label, x = r.x + (r.w - 110) / 2, y = r.y + r.h - 21, w = 110, h = 17 }
     Style.button(b, F.body, hover and not dim and not picked, not dim and not picked)
@@ -492,7 +504,7 @@ local function draw_belt(self, F)
     Style.color("tinta")
     love.graphics.print("Tu cartuchera: " .. #list .. " de " .. run.bandolier.max .. " balas", 20, 192)
     Style.color("tinta_suave")
-    love.graphics.printf("Número gris: está en el tambor", 20, 192, 600, "right")
+    love.graphics.printf("Número gris y subrayado: está en el tambor", 20, 192, 600, "right")
 
     Style.color("madera_osc")
     love.graphics.rectangle("fill", B.x + 2, B.y + 2, B.w, B.h)
@@ -530,6 +542,11 @@ local function draw_belt(self, F)
             love.graphics.setFont(F.body)
             Style.color(sel and "sello" or (in_drum[p] and "papel_quemado" or "tinta"))
             love.graphics.printf(tostring(p % 10), r.x - 6, B.y + B.h + 2, r.w + 12, "center")
+            -- M3: además del gris, subrayado (el gris solo casi no se distingue del negro).
+            if in_drum[p] then
+                Style.color("tinta_suave")
+                love.graphics.rectangle("fill", r.x + r.w / 2 - 5, B.y + B.h + 14, 10, 2)
+            end
         end
     end
 end

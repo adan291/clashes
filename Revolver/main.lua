@@ -231,7 +231,11 @@ function love.keypressed(key)
         Screens.keypressed(key)
         return
     end
-    if key == "escape" then love.event.quit(0) return end
+    -- Esc lo gestiona la pantalla (confirmación o volver); solo la calle cierra el juego.
+    if key == "escape" then
+        if Screens then Screens.keypressed(key) else love.event.quit(0) end
+        return
+    end
     if Sheet and Sheet.keypressed then Sheet.keypressed(key) end
     if Music and Music.enabled and Music.keypressed(key) then return end
     if Screens then Screens.keypressed(key) end

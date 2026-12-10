@@ -213,6 +213,12 @@ function M:move(dx, dy)
     end
 end
 
+-- Esc: cierra la ficha abierta o vuelve atrás (a la calle).
+function M:escape()
+    if self.view == "ficha" then return self:close_sheet() end
+    self:back()
+end
+
 function M:keypressed(key)
     if self.view == "ficha" then
         if key == "return" or key == "kpenter" or key == "space" then return self:challenge() end

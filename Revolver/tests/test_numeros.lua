@@ -10,6 +10,7 @@ local Rng = require("src.rules.rng")
 local Save = require("src.save")
 local Screens = require("src.ui.screens")
 local Final = require("src.ui.final")
+local DuelView = require("src.ui.duel_view")
 local Select = require("src.ui.select")
 local Polvorin = require("src.ui.polvorin_view")
 local StatsView = require("src.ui.stats_view")
@@ -188,10 +189,14 @@ function S.test_final_guarda_numeros_y_desafio_y_la_practica_no_cuenta()
         local go = capture(function() sel:keypressed("return") end)
         t.eq(go.screen, LoadView)
         local key = Daily.seed_of(2026, 12, 10)
-        local d = Save.load_progress().daily
-        t.eq(d.date, key); t.eq(d.done, 0)
+        t.eq(Save.load_progress().daily.date, nil, "empezar no gasta el intento (Spec 008 R2.3)")
         local daily = go.args[1]
         t.eq(daily.seed, key)
+        Bot.load_and_spin(daily)
+        Bot.play_duel(daily.duel)
+        capture(function() DuelView.continue({ run = daily, seed = 1 }) end)
+        local d = Save.load_progress().daily
+        t.eq(d.date, key); t.eq(d.done, 0, "terminar el primer duelo gasta el intento")
         daily.phase, daily.result, daily.streak, daily.rival_id = "over", "lost", 3, "cuatrero"
         Final:enter(daily, 1)
         d = Save.load_progress().daily
@@ -211,7 +216,11 @@ end
 function S.test_intento_a_medias_cuenta()
     with_tmp(function()
         local sel = view(Select, 1, nil, "daily", { date = { 2026, 1, 2 } })
-        capture(function() sel:keypressed("return") end)
+        local go = capture(function() sel:keypressed("return") end)
+        local run = go.args[1]
+        Bot.load_and_spin(run)
+        Bot.play_duel(run.duel)
+        capture(function() DuelView.continue({ run = run, seed = 1 }) end)
         sel = view(Select, 1, nil, "daily", { date = { 2026, 1, 2 } })
         t.eq(sel.daily_open, false)
         t.truthy(sel:daily_done_line():find("a medias", 1, true))

@@ -1,5 +1,6 @@
 -- Números de balance de las balas. Provisionales: se ajustan aquí, no en las reglas.
--- name y letter/color son para la presentación (tarea 8).
+-- name es para la presentación. letter y color están reservados: hoy no los lee nadie (M6 de
+-- la auditoría, Spec 008 tarea 6); las balas se dibujan con sprites y la paleta.
 return {
     plomo = { name = "Plomo", letter = "P", color = { 0.75, 0.75, 0.78 }, damage = 2 },
     fogueo = { name = "Fogueo", letter = "F", color = { 0.35, 0.6, 0.95 }, shield = 3 },
