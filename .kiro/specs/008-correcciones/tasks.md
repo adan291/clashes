@@ -1,6 +1,6 @@
 # Tareas: 008 Correcciones de la auditoría
 
-Estado: borrador, pendiente de aprobación. Cada tarea termina con `Revolver/tools/check.ps1` en verde, `ESTADO.md` actualizado y commit propuesto (no ejecutado). Las tareas con pantalla incluyen revisar la captura. **Una tarea por sesión, y una sola sesión trabajando a la vez en el repositorio.**
+Estado: aprobada por el usuario (2026-12-10). Cada tarea termina con `Revolver/tools/check.ps1` en verde, `ESTADO.md` actualizado y commit propuesto (no ejecutado). Las tareas con pantalla incluyen revisar la captura. **Una tarea por sesión, y una sola sesión trabajando a la vez en el repositorio.**
 
 ## Cómo lanzar una tarea en una sesión nueva
 
@@ -19,7 +19,8 @@ Sigue .kiro/steering/workflow.md. Al terminar, propón el commit y para.
 | 5. Solapes y textos de las demás pantallas | Auto |
 | 6. Limpieza | Auto |
 | 7. Documentos al día | **Opus** |
-| 8. Prueba del usuario | **Opus** |
+| 8. Restos de la segunda auditoría | Auto |
+| 9. Prueba del usuario | **Opus** |
 
 Si una tarea en Auto falla dos veces en lo mismo, repetirla en Opus.
 
@@ -52,3 +53,12 @@ Si una tarea en Auto falla dos veces en lo mismo, repetirla en Opus.
 - [x] 7. Documentos al día
   - `DISENO.md`, `DECISIONES.md`, `ROADMAP.md`, `product.md`, `LICENSES.md`, `ESTADO.md` corto y `BITACORA.md`. Presentar al usuario en un bloque las decisiones en "Propuesta" para que las cierre. Va al final para describir el juego ya corregido.
   - _R3_
+
+- [ ] 8. Restos de la segunda auditoría
+  - N1 (prioridad del diálogo sobre M y N), N2 (intento del desafío al cerrar la primera carga, con aviso en el diálogo), M-a, M-b, M-g, M-h, y `workflow.md` con `BITACORA.md` (M-l). Pruebas que pasen por `love.keypressed`. Capturas del diálogo, del final y de la recompensa PvP revisadas.
+  - Fuera: N3 y N4 (Specs 009 y 010), M-i (decisión del usuario sobre abandonar en PvE), resto de mejoras de la auditoría.
+  - _R2.3, R7_
+
+- [ ] 9. Prueba del usuario
+  - 3 partidas: una racha en El Polvorín, un desafío del día y una racha en La Horca, con al menos un arma distinta del revólver. Notas literales en `ESTADO.md`. Con esas notas se redactan las Specs 009 (un arma por lado) y 010 (curva de la racha y balas).
+  - _Criterio de éxito_

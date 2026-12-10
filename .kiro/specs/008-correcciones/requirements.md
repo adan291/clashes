@@ -1,6 +1,6 @@
 # Requisitos: 008 Correcciones de la auditoría
 
-Estado: borrador, pendiente de aprobación. Fuente: `Revolver/docs/AUDITORIA_2026-12-10.md`. Cubre lo barato y seguro: B1, I4, I5, I8 (parte), I10, M1 a M4, M6, M7 y M10. Lo que depende de la prueba del usuario (B2, B3, I1, I2, I3, I9) queda para las Specs 009 y 010.
+Estado: aprobada por el usuario (2026-12-10). R2.3 cambiado y R7 añadido tras la segunda auditoría (D-092). Fuente: `Revolver/docs/AUDITORIA_2026-12-10.md`. Cubre lo barato y seguro: B1, I4, I5, I8 (parte), I10, M1 a M4, M6, M7 y M10. Lo que depende de la prueba del usuario (B2, B3, I1, I2, I3, I9) queda para las Specs 009 y 010.
 
 ## Objetivo
 
@@ -20,7 +20,7 @@ Curva de la racha, armas de los rivales y de las fotos, equilibrio de balas, reg
 ### R2. Salir sin perder la partida (I4)
 1. Esc durante una partida (carga, duelo, recarga, evento, recompensa) abre una confirmación "¿Abandonar la partida?" con Sí y No. No cierra el juego.
 2. Esc en la calle pregunta "¿Salir del juego?". En el resto de menús, Esc vuelve a la pantalla anterior.
-3. El intento del desafío del día se gasta al terminar el primer duelo, no al pulsar Empezar. Abandonar antes no lo gasta.
+3. El intento del desafío del día se gasta al cerrar la primera carga (cuando el tambor gira y el azar del día queda a la vista). Abandonar antes no lo gasta; después, sí, y el diálogo de Esc lo avisa (D-092).
 
 ### R3. Documentos al día (I5)
 1. `DISENO.md` describe el juego tal como es hoy: racha, rivales por tramos y jefes, 5 personajes, 4 armas, balas, eventos, condiciones, aspectos, música, calle y saloones. Lo no hecho se marca como tal.
@@ -45,6 +45,15 @@ Curva de la racha, armas de los rivales y de las fotos, equilibrio de balas, reg
 ### R6. Limpieza (M6, M7)
 1. Se quitan `src/ui/laps.lua`, `tests/test_laps.lua`, `.kiro/specs/002-carga-y-sensacion/aplazado-14-musica.txt` y `test_weapons_rules.lua` de la raíz, tras comprobar que nada los usa. Los campos sin uso de `bullets.lua` y la pista `victoria` se quitan o se documentan como reservados.
 2. `.gitattributes` con finales de línea para `*.lua`, `*.md`, `*.ps1` y binarios para audio, imágenes y fuentes.
+
+### R7. Restos de la segunda auditoría (`AUDITORIA_2_2026-12-10.md`)
+1. N1: con el diálogo de confirmación abierto, ninguna tecla de música o efectos (M, N) actúa; la N responde "No". Prueba que pase por `love.keypressed`.
+2. N2: R2.3 nuevo, con prueba de "perder el duelo 1 y abandonar" que gasta el intento, y de "abandonar en la carga" que no lo gasta.
+3. M-a: el final no dice "Esc para salir"; el texto describe lo que hace Esc.
+4. M-b: en La Horca, Esc con racha PvP en curso usa el diálogo Sí/No de R2.1.
+5. M-g: la recompensa PvP tiene texto propio (la pantalla siguiente es La Horca).
+6. M-h: la lista de teclas de Opciones está al día (R recargar, G girar, D dos caños, Esc según R2).
+7. M-k y M-l: la tarea de prueba del usuario figura en la lista de tareas, y `.kiro/steering/workflow.md` manda escribir el registro de cada tarea en `BITACORA.md` y dejar `ESTADO.md` como estado corto (cierra D-091).
 
 ## Criterio de éxito
 
