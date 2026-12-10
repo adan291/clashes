@@ -1,6 +1,6 @@
 # Revolver: diseño
 
-Estado: v0.5. Hitos 1 y 2 implementados (Specs `001-primer-duelo` y `002-carga-y-sensacion`). Gasto de balas, recarga y los 4 personajes implementados (Spec `003-recarga-y-personajes`, falta la prueba del usuario). La racha, los rivales por tramos y jefes, las condiciones del duelo, los eventos del camino y las balas Esquiva, Whisky y Lazo (propuesta 004, D-032 a D-035) están aprobados y pendientes de la Spec `004-racha-y-eventos`: hasta entonces el juego sigue con 2 duelos. Pistoleros por capas, 4 armas, aspectos y música (Spec `006-pistoleros-armas-musica`, D-057 a D-060): diseñados, no implementados. Todos los números son provisionales y viven en `src/data/`.
+Estado: v0.5. Hitos 1 y 2 implementados (Specs `001-primer-duelo` y `002-carga-y-sensacion`). Gasto de balas, recarga y los 4 personajes implementados (Spec `003-recarga-y-personajes`, falta la prueba del usuario). La racha, los rivales por tramos y jefes, las condiciones del duelo, los eventos del camino y las balas Esquiva, Whisky y Lazo (propuesta 004, D-032 a D-035) están aprobados y pendientes de la Spec `004-racha-y-eventos`: hasta entonces el juego sigue con 2 duelos. Pistoleros por capas, 4 armas, aspectos y música (Spec `006-pistoleros-armas-musica`, D-057 a D-060): diseñados, no implementados. La calle con los saloones El Polvorín (PvE) y La Horca (PvP), opciones, desafío del día y práctica (Spec `007-calle-y-saloones`, D-076 a D-080): diseñados, no implementados. Todos los números son provisionales y viven en `src/data/`.
 
 ## Gancho
 
@@ -265,6 +265,61 @@ Tras ganar un duelo: 3 balas distintas al azar entre Rebote, Doble, Fuego, Dinam
 - Origen: pistas CC0 o CC-BY (con atribución), con la licencia completa leída y guardada en `assets/LICENSES.md`. El usuario las escucha y aprueba antes de entrar. Nada generado con planes que no permitan uso comercial (como el plan gratuito de Suno, descartado en la Spec 002).
 - Fundido corto entre pantallas, bucle sin corte audible, volumen por debajo de los efectos.
 - M silencia la música; otra tecla, los efectos. La preferencia se guarda. En `--test` y `--sim` no se carga audio.
+
+## La calle y los dos saloones (Spec 007, D-076 a D-080, no implementados)
+
+La primera pantalla es la calle del pueblo al atardecer, en pixel art con la paleta de cartel. Dos fachadas: **El Polvorín** (PvE, luz cálida) y **La Horca** (PvP, más oscura, con carteles de "Se busca" de los Most Wanted de la semana). Tu pistolero equipado está en la calle; izquierda y derecha (o ratón) eligen saloon, camina hasta la puerta y las puertas batientes se abren con su chirrido. Teclas directas (1 a 5) y un atajo para "jugar otra vez" siempre disponibles. Un letrero colgado da **Opciones**, **Aspectos**, **Créditos** y **Salir**. Si no convence el arte propio, se propone un pack de fondos con licencia comercial (aprobación del usuario).
+
+### Opciones
+
+Se guardan con `love.filesystem`. Cambiar la escala no cambia el lienzo de 640x360, solo cuánto se amplía.
+
+| Grupo | Opciones |
+| --- | --- |
+| Vídeo | Pantalla completa o ventana, escala entera (x1 a x4), sincronía vertical |
+| Audio | Volumen general, música y efectos por separado |
+| Juego | Velocidad de animación (normal, rápida), sacudida de pantalla (0 a 100 %), mostrar ayudas |
+| Accesibilidad | Reducir destellos, texto más grande donde quepa |
+| Controles | Lista de teclas (sin reasignar al principio) |
+
+### El Polvorín (PvE)
+
+Cada elemento del saloon es una opción:
+
+| Elemento | Qué hace |
+| --- | --- |
+| La barra | **Jugar**: empezar una racha, con personaje y arma |
+| La pizarra | **Tus números**: mejor racha por personaje y arma, partidas, jefes vencidos, bala que más daño ha hecho, rival que más te ha ganado |
+| El tablón | **Desafío del día**: misma semilla para todos, con personaje, arma y condiciones fijas, un intento al día. Se juega sin conexión; con conexión la puntuación subirá a la tabla (hito 6) |
+| La mesa del fondo | **Práctica**: duelo suelto contra un rival a elegir, sin racha y sin desbloqueos |
+| La pared de trofeos | Jefes vencidos y aspectos desbloqueados |
+
+Los modos de partida son `pve`, `pvp`, `practice` y `daily`. `pve` no cambia respecto a la racha de la Spec 004.
+
+### La Horca (PvP)
+
+- **En directo primero, fotos de reserva.** Al entrar se busca rival en directo un tiempo corto (provisional 20 s). Si no aparece nadie, se ofrece retar a una foto o seguir esperando. No se cambia en silencio: la foto se marca siempre como "foto" y el rival en directo como "en directo". Las victorias de ambos tipos suman a la misma racha PvP; la ficha distingue cuántas fueron en directo.
+- **Fotos:** el pistolero, aspecto, arma, cartuchera y carga de una partida real guardados al ganar un duelo (`run:to_data()`). La máquina dispara al rival con el bot y su carga guardada. Las fotos van primero (hacen falta como reserva y para construir el saloon sin servidor); después el servidor de fotos y tablas; por último el directo sobre ese servidor (hito 6).
+- **Duelo en directo:** los dos cargan a la vez (tiempo máximo provisional 45 s), después turnos con reloj (provisional 20 s; si se acaba, dispara solo). Abandonar cuenta como derrota. El servidor ejecuta las reglas (puras) y decide; los clientes solo envían decisiones. LÖVE 11.5 trae `enet`, sin librerías nuevas.
+- **Las mesas:** 4 a 6 pistoleros con nombre, personaje, arma, racha y recompensa (crece con su racha). Rachas parecidas a la tuya, uno algo por encima y otro algo por debajo. Botón "renovar" con espera.
+- **El muro de "Se busca":** los 10 Most Wanted de la semana. Retarlos da un botín especial (4 balas) y, si les ganas, tu nombre aparece en el cartel como "el que cazó a X".
+- **Tu ficha:** tu racha PvP, tu posición y cuántas veces te han retado.
+- **Retar:** ves personaje, arma, racha y parte de su tambor (no su cartuchera completa); carga con tu cartuchera; duelo normal. Ganar: racha PvP +1, su recompensa y una foto tuya guardada. Perder: racha PvP a 0 y al rival se le apunta una defensa ganada ("Te retaron 5 veces, ganaste 4").
+- **Racha PvP separada de la PvE:** sin eventos del camino ni jefes (duelo, recompensa, siguiente reto), siempre con la cartuchera inicial del personaje. La tabla ordena por mejor racha de la semana y se reinicia cada semana. Sin dinero real ni ventajas compradas.
+- **Sin servidor** (antes del hito 6): fotos locales (tus partidas) y un conjunto de pistoleros de prueba marcados como "pistolero del pueblo" para no engañar a nadie.
+- **Nombres de jugador:** una pantalla de nombre; la moderación se decide en la Spec del servidor.
+
+### Orden de construcción
+
+| Pieza | Depende de | Cuándo |
+| --- | --- | --- |
+| Calle, puertas, menú y opciones | Pistoleros (Spec 006) | Spec 007 |
+| El Polvorín: jugar, números, práctica, trofeos | Estadísticas guardadas | Spec 007 |
+| Desafío del día local | Semilla por fecha | Spec 007 |
+| La Horca con fotos locales | `run:to_data()` | Spec 007 |
+| Servidor (fotos de otros, tabla semanal, Most Wanted global, verificación) y PvP en directo | Decidir servicio y coste | Specs futuras, hito 6 |
+
+Riesgos: la calle y los interiores son las imágenes más grandes del juego; los pistoleros del pueblo han de parecer jugadores; una combinación de personaje y arma dominante se notaría en el muro, así que la simulación debe medirlo antes.
 
 ## Legibilidad (obligatorio)
 

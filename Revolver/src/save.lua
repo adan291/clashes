@@ -1,22 +1,31 @@
 -- Progreso guardado con love.filesystem (carpeta de guardado de "revolver"): mejor racha por
--- personaje, aspectos desbloqueados y aspectos equipados.
+-- personaje, aspectos desbloqueados y equipados, opciones, nombre del jugador, estadísticas,
+-- desafío del día y mejor racha PvP.
 -- Fuera de src/rules/ porque usa love.filesystem. Las reglas del duelo no lo conocen.
 --
 -- Formato propio de texto, una clave por línea, sin ejecutar nada del archivo.
--- Versión 2 (la que se escribe):
---   version=2
+-- Versión 3 (la que se escribe, Spec 007):
+--   version=3
 --   best.chico=5            mejor racha del personaje
 --   unlocked.hat_bombin=1   aspecto desbloqueado
 --   equipped.hat=hat_bombin aspecto equipado en una capa
--- Versión 1 (solo se lee, se migra al guardar; no pierde la mejor racha):
---   version=1
---   chico=5
+--   name=Billy el Rojo      nombre del jugador (Settings.valid_name)
+--   opt.scale=3             opción distinta de su valor por defecto (src/data/options.lua)
+--   stats.games=12          estadística (entero; las llena la tarea 6)
+--   pvp.best=4              mejor racha PvP (tarea 9)
+--   daily.date=20261209     desafío del día: fecha y resultado (enteros; tarea 6)
+-- Versión 2 (solo se lee y se migra al guardar): best., unlocked. y equipped.
+-- Versión 1 (solo se lee y se migra al guardar): personaje=racha.
 -- Un archivo inexistente, vacío, de otra versión o con cualquier línea no válida se ignora
--- entero: load_best() devuelve una tabla vacía sin error.
--- Las preferencias de sonido siguen en su propio archivo (ver más abajo, D-070).
+-- entero y se lee como vacío, sin error. Excepción: una opción desconocida o fuera de rango
+-- solo pierde esa opción (toma su valor por defecto), para no perder el progreso por una opción.
+-- Las preferencias de silencio (M y N) siguen en su propio archivo (ver más abajo, D-070).
+local Settings = require("src.settings")
+local Options = require("src.data.options")
+
 local M = {}
 
-M.VERSION = 2
+M.VERSION = 3
 M.DEFAULT_FILE = "best.txt"
 
 local file = M.DEFAULT_FILE
@@ -36,15 +45,42 @@ local function valid_id(id)
     return type(id) == "string" and id:match(ID) ~= nil and id ~= "version"
 end
 
-local function valid_streak(n)
+local function valid_count(n)
     return type(n) == "number" and n >= 0 and n == math.floor(n) and n < 1e9
 end
 
 local function empty_progress()
-    return { best = {}, unlocked = {}, equipped = {} }
+    return { best = {}, unlocked = {}, equipped = {}, name = nil, options = Settings.defaults(),
+        stats = {}, pvp_best = 0, daily = {} }
+end
+M.empty_progress = empty_progress
+
+local function parse_count(value)
+    if not value:match("^%d+$") or #value > 9 then return nil end
+    return tonumber(value)
 end
 
--- Lee el texto y devuelve el progreso {best, unlocked, equipped} o nil si no es válido.
+-- Valor de una opción tal como se escribe ("1"/"0", número o identificador).
+local function parse_option(id, value)
+    local o = Options.by_id[id]
+    local kind = o and o.kind
+    if kind == "bool" then
+        if value == "1" then return true elseif value == "0" then return false end
+        return nil
+    elseif kind == "int" then
+        return Settings.check(id, parse_count(value))
+    elseif kind == "choice" then
+        return Settings.check(id, value)
+    end
+    return nil
+end
+
+local function option_text(v)
+    if v == true then return "1" elseif v == false then return "0" end
+    return tostring(v)
+end
+
+-- Lee el texto y devuelve el progreso o nil si no es válido.
 local function parse(text)
     if type(text) ~= "string" or text == "" then return nil end
     local progress, version = empty_progress(), nil
@@ -52,33 +88,52 @@ local function parse(text)
     for line in (text .. "\n"):gmatch("([^\n]*)\n") do
         line = line:gsub("\r$", "")
         if line ~= "" then
-            local key, value = line:match("^([%a_][%w_%.]*)=([%w_]+)$")
-            if not key or #value > 40 then return nil end
-            if not version then
-                if key ~= "version" then return nil end
-                version = tonumber(value)
-                if version ~= 1 and version ~= 2 then return nil end
+            local name_value = version == 3 and line:match("^name=(.*)$")
+            if name_value then
+                if seen.name or not Settings.valid_name(name_value) then return nil end
+                seen.name = true
+                progress.name = name_value
             else
-                if key == "version" or seen[key] then return nil end
-                seen[key] = true
-                local group, name
-                if version == 1 then
-                    group, name = "best", key
+                local key, value = line:match("^([%a_][%w_%.]*)=([%w_]+)$")
+                if not key or #value > 40 then return nil end
+                if not version then
+                    if key ~= "version" then return nil end
+                    version = tonumber(value)
+                    if version ~= 1 and version ~= 2 and version ~= 3 then return nil end
                 else
-                    group, name = key:match("^(%a+)%.([%a_][%w_]*)$")
-                end
-                if not name or not name:match(ID) then return nil end
-                if group == "best" then
-                    if not value:match("^%d+$") or #value > 9 then return nil end
-                    progress.best[name] = tonumber(value)
-                elseif group == "unlocked" and version == 2 then
-                    if value ~= "1" then return nil end
-                    progress.unlocked[name] = true
-                elseif group == "equipped" and version == 2 then
-                    if not value:match(ID) then return nil end
-                    progress.equipped[name] = value
-                else
-                    return nil
+                    if key == "version" or seen[key] then return nil end
+                    seen[key] = true
+                    local group, name
+                    if version == 1 then
+                        group, name = "best", key
+                    else
+                        group, name = key:match("^(%a+)%.([%a_][%w_]*)$")
+                    end
+                    if not name or not name:match(ID) then return nil end
+                    if group == "best" then
+                        local n = parse_count(value)
+                        if not n then return nil end
+                        progress.best[name] = n
+                    elseif group == "unlocked" and version >= 2 then
+                        if value ~= "1" then return nil end
+                        progress.unlocked[name] = true
+                    elseif group == "equipped" and version >= 2 then
+                        if not value:match(ID) then return nil end
+                        progress.equipped[name] = value
+                    elseif group == "opt" and version == 3 then
+                        local v = parse_option(name, value)
+                        if v ~= nil then progress.options[name] = v end -- si no, por defecto
+                    elseif (group == "stats" or group == "daily") and version == 3 then
+                        local n = parse_count(value)
+                        if not n then return nil end
+                        progress[group][name] = n
+                    elseif group == "pvp" and name == "best" and version == 3 then
+                        local n = parse_count(value)
+                        if not n then return nil end
+                        progress.pvp_best = n
+                    else
+                        return nil
+                    end
                 end
             end
         end
@@ -94,21 +149,24 @@ local function sorted_keys(t)
     return ids
 end
 
-local function serialize(progress)
+local function serialize(p)
     local lines = { "version=" .. M.VERSION }
-    for _, id in ipairs(sorted_keys(progress.best)) do
-        lines[#lines + 1] = "best." .. id .. "=" .. string.format("%d", progress.best[id])
+    local function add(s) lines[#lines + 1] = s end
+    for _, id in ipairs(sorted_keys(p.best)) do add("best." .. id .. "=" .. string.format("%d", p.best[id])) end
+    for _, id in ipairs(sorted_keys(p.unlocked)) do add("unlocked." .. id .. "=1") end
+    for _, layer in ipairs(sorted_keys(p.equipped)) do add("equipped." .. layer .. "=" .. p.equipped[layer]) end
+    if p.name then add("name=" .. p.name) end
+    local def = Settings.defaults()
+    for _, id in ipairs(sorted_keys(p.options)) do
+        if p.options[id] ~= def[id] then add("opt." .. id .. "=" .. option_text(p.options[id])) end
     end
-    for _, id in ipairs(sorted_keys(progress.unlocked)) do
-        lines[#lines + 1] = "unlocked." .. id .. "=1"
-    end
-    for _, layer in ipairs(sorted_keys(progress.equipped)) do
-        lines[#lines + 1] = "equipped." .. layer .. "=" .. progress.equipped[layer]
-    end
+    for _, id in ipairs(sorted_keys(p.stats)) do add("stats." .. id .. "=" .. string.format("%d", p.stats[id])) end
+    if p.pvp_best > 0 then add("pvp.best=" .. string.format("%d", p.pvp_best)) end
+    for _, id in ipairs(sorted_keys(p.daily)) do add("daily." .. id .. "=" .. string.format("%d", p.daily[id])) end
     return table.concat(lines, "\n") .. "\n"
 end
 
--- Devuelve {best, unlocked, equipped}. Nunca lanza error por el contenido del archivo.
+-- Devuelve el progreso completo. Nunca lanza error por el contenido del archivo.
 function M.load_progress()
     if not love.filesystem.getInfo(file, "file") then return empty_progress() end
     local ok, text = pcall(love.filesystem.read, file)
@@ -116,14 +174,28 @@ function M.load_progress()
     return parse(text) or empty_progress()
 end
 
--- Escribe el progreso completo en versión 2. true si escribió; en fallo, false y motivo.
-function M.save_progress(progress)
-    local p = empty_progress()
-    for id, n in pairs(progress.best or {}) do
-        assert(valid_id(id), "save_progress: personaje no válido: " .. tostring(id))
-        assert(valid_streak(n), "save_progress: racha no válida: " .. tostring(n))
-        p.best[id] = n
+local function check_counts(t, what)
+    local out = {}
+    for id, n in pairs(t or {}) do
+        assert(valid_id(id), "save_progress: " .. what .. " no válido: " .. tostring(id))
+        assert(valid_count(n), "save_progress: valor no válido en " .. what .. ": " .. tostring(n))
+        out[id] = n
     end
+    return out
+end
+
+-- Escribe el progreso completo en versión 3. Los campos que faltan en `progress` (nil) se toman
+-- del archivo actual, así que nadie borra sin querer el nombre o las opciones.
+-- true si escribió; en fallo, false y motivo.
+function M.save_progress(progress)
+    local disk
+    local function from(field)
+        if progress[field] ~= nil then return progress[field] end
+        disk = disk or M.load_progress()
+        return disk[field]
+    end
+    local p = empty_progress()
+    p.best = check_counts(progress.best, "personaje")
     for id, on in pairs(progress.unlocked or {}) do
         assert(valid_id(id), "save_progress: aspecto no válido: " .. tostring(id))
         if on then p.unlocked[id] = true end
@@ -132,6 +204,14 @@ function M.save_progress(progress)
         assert(valid_id(layer) and valid_id(id), "save_progress: equipado no válido: " .. tostring(layer))
         p.equipped[layer] = id
     end
+    local name = from("name")
+    assert(name == nil or Settings.valid_name(name), "save_progress: nombre no válido: " .. tostring(name))
+    p.name = name
+    p.options = Settings.normalize(from("options"))
+    p.stats = check_counts(from("stats"), "estadística")
+    p.daily = check_counts(from("daily"), "desafío")
+    p.pvp_best = from("pvp_best") or 0
+    assert(valid_count(p.pvp_best), "save_progress: racha PvP no válida: " .. tostring(p.pvp_best))
     local ok, err = love.filesystem.write(file, serialize(p))
     if not ok then return false, tostring(err) end
     return true
@@ -142,17 +222,38 @@ function M.load_best()
     return M.load_progress().best
 end
 
--- Guarda la racha si supera la mejor de ese personaje (conserva lo desbloqueado y equipado).
+-- Guarda la racha si supera la mejor de ese personaje (conserva todo lo demás).
 -- Devuelve true si es nueva mejor (y se escribió), false si no; en fallo de escritura, false y motivo.
 function M.save_best(character, streak)
     assert(valid_id(character), "save_best: personaje no válido: " .. tostring(character))
-    assert(valid_streak(streak), "save_best: racha no válida: " .. tostring(streak))
+    assert(valid_count(streak), "save_best: racha no válida: " .. tostring(streak))
     local progress = M.load_progress()
     local best = progress.best
     if best[character] ~= nil and streak <= best[character] then return false end
     if best[character] == nil and streak <= 0 then return false end
     best[character] = streak
     return M.save_progress(progress)
+end
+
+-- Opciones guardadas (normalizadas).
+function M.load_options()
+    return M.load_progress().options
+end
+
+-- Guarda las opciones sin tocar el resto del progreso.
+function M.save_options(opts)
+    local p = M.load_progress()
+    p.options = Settings.normalize(opts)
+    return M.save_progress(p)
+end
+
+-- Guarda el nombre (lo limpia antes). true o false y motivo.
+function M.save_name(raw)
+    local name, why = Settings.clean_name(raw)
+    if not name then return false, why end
+    local p = M.load_progress()
+    p.name = name
+    return M.save_progress(p)
 end
 
 -- Preferencias de sonido (Spec 006 tarea 6), en su propio archivo para no tocar el formato de las

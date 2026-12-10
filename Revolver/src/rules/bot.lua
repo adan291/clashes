@@ -17,6 +17,7 @@ local Weapons = require("src.data.weapons")
 local BulletData = require("src.data.bullets")
 local EventData = require("src.data.run").events
 local Rng = require("src.rules.rng")
+local Matchmaking = require("src.rules.matchmaking")
 
 local M = {}
 
@@ -454,6 +455,14 @@ function M.load_and_spin(run, rng)
     return events
 end
 
+-- Reto que elige el bot en La Horca (Spec 007 R4.3): las mesas de Matchmaking.pick para su racha
+-- y, entre ellas, una al azar con rng (2 tiradas de Matchmaking más 1 por foto, y 1 para elegir).
+-- sorted: fotos ordenadas por racha descendente.
+function M.pick_challenge(sorted, streak, rng)
+    local tables = Matchmaking.pick(sorted, streak, rng)
+    return tables[rng:random(#tables)]
+end
+
 -- Juega una partida entera. Devuelve estadísticas:
 -- { result, duels_won, duels, player_turns, damage_dealt, damage_taken, reloads, max_shot, max_shot_bullet }
 -- result: siempre "lost" (la racha acaba en la primera derrota). duels_won: la racha. duels: duelos jugados. reloads: recargas del jugador. max_shot: mayor daño al rival en un solo
@@ -461,12 +470,30 @@ end
 -- sin quemaduras ni mechas), y la bala que lo hizo.
 -- random: true = bot aleatorio (M.random), con su propio generador de semilla `seed`.
 -- weapon_id: arma de la partida (por defecto, Weapons.default).
-function M.play_run(character_id, seed, random, weapon_id)
-    local run = Run.new(character_id, weapon_id or Weapons.default, seed)
+--
+-- photos (opcional, Spec 007 R4.6 a R4.8): racha de retos PvP contra esas fotos (los pistoleros
+-- del pueblo en la simulación). El bot elige cada reto con M.pick_challenge y un generador propio
+-- (semilla `seed`, aparte del de la partida); los Most Wanted son Matchmaking.wall de las fotos.
+-- Las estadísticas añaden wanted_fought y wanted_won (retos a Most Wanted y cuántos ganó).
+-- max_streak (opcional): la partida se corta al llegar a esa racha (stats.capped = true y
+-- result = nil). Contra fotos fijas, sin salud escalada, una racha puede no acabar nunca.
+function M.play_run(character_id, seed, random, weapon_id, photos, max_streak)
+    local pick_rng, sorted, most
+    local extra
+    if photos then
+        pick_rng = Rng.new(seed + 1)
+        sorted = Matchmaking.by_streak(photos)
+        most = {}
+        for _, p in ipairs(Matchmaking.wall(sorted)) do most[p] = true end
+        local first = M.pick_challenge(sorted, 0, pick_rng)
+        extra = { photo = first, most_wanted = most[first] }
+    end
+    local run = photos and Run.new(character_id, weapon_id or Weapons.default, seed, "pvp", extra)
+        or Run.new(character_id, weapon_id or Weapons.default, seed)
     local rng = random and Rng.new(seed) or nil
     local events = M.load_and_spin(run, rng)
     local stats = { result = nil, duels_won = 0, duels = 1, player_turns = 0, damage_dealt = 0, damage_taken = 0,
-        reloads = 0, max_shot = 0, max_shot_bullet = nil }
+        reloads = 0, max_shot = 0, max_shot_bullet = nil, wanted_fought = 0, wanted_won = 0 }
     local shot, shot_bullet = nil, nil
     local function count(list)
         for _, e in ipairs(list) do
@@ -492,14 +519,27 @@ function M.play_run(character_id, seed, random, weapon_id)
     count(events)
     local guard = 0
     while run.phase ~= "over" do
+        if max_streak and run.streak >= max_streak then -- tope de la simulación PvP
+            stats.capped = true
+            break
+        end
         guard = guard + 1
         if guard > 1000 then error("la partida del bot no termina") end
         count(M.play_duel(run.duel, rng))
         -- play_duel devuelve eventos de las acciones; los de Duel.new ya se contaron.
+        local wanted = run.opponent.most_wanted
         run:finish_duel()
+        if wanted then
+            stats.wanted_fought = stats.wanted_fought + 1
+            if run.phase ~= "over" then stats.wanted_won = stats.wanted_won + 1 end
+        end
         if rng then M.random.choose_event(run, rng) else M.choose_event(run) end
         if run.phase == "reward" then
             if rng then M.random.choose_reward(run, rng) else M.choose_reward(run) end
+            if run.phase == "challenge" then
+                local photo = M.pick_challenge(sorted, run.streak, pick_rng)
+                run:challenge(photo, most[photo])
+            end
             stats.duels = stats.duels + 1
             count(M.load_and_spin(run, rng))
         end

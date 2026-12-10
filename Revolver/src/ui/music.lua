@@ -33,7 +33,15 @@ function M.key_of(screen)
 end
 
 local function apply_volume(v)
-    if v.src then v.src:setVolume(M.muted and 0 or v.level * v.track.volume) end
+    if v.src then v.src:setVolume(M.muted and 0 or v.level * v.track.volume * M.volume) end
+end
+
+-- Volumen de la música de las opciones (0 a 1), encima del de cada pista (Spec 007 R2.2).
+M.volume = 1
+
+function M.set_volume(x)
+    M.volume = math.max(0, math.min(1, x))
+    for _, v in ipairs(voices) do apply_volume(v) end
 end
 
 local function open(id)
@@ -136,6 +144,7 @@ function M.reset()
     for _, v in ipairs(voices) do v.src:stop() end
     voices = {}
     M.enabled, M.muted, M.wanted, M.factory = false, false, nil, nil
+    M.volume = 1
     Sfx.muted = false
 end
 

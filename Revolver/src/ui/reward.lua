@@ -86,6 +86,7 @@ function M.streak_label(run)
 end
 
 function M.next_rival_label(run)
+    if run.challenges then return "Siguiente: en La Horca." end
     local o = run.next_opponent
     return "Siguiente rival: " .. Rivals[run.next_rival_id].name .. ((o and o.boss) and ", jefe." or ".")
 end
@@ -179,7 +180,11 @@ end
 
 -- Acciones ------------------------------------------------------------------------------------
 
+-- Tras elegir: la carga del duelo siguiente o, en la racha de retos PvP, La Horca con la racha en curso.
 local function go_load(self)
+    if self.run.phase == "challenge" then
+        return Screens.switch(require("src.ui.horca_view"), self.seed, self.run)
+    end
     Screens.switch(require("src.ui.load_view"), self.run, self.seed)
 end
 
@@ -375,6 +380,9 @@ function M:draw()
         hint = "Elige una bala o pasa. Tu cartuchera está llena: después eliges cuál sale."
     else
         hint = "Elige una bala para tu cartuchera o pasa."
+    end
+    if self.step ~= "discard" and run.opponent and run.opponent.most_wanted then
+        hint = "Botín de Most Wanted: " .. #self.options .. " balas. " .. hint
     end
     love.graphics.printf(hint, 0, 64, Canvas.W, "center")
 

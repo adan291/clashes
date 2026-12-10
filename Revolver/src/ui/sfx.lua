@@ -7,7 +7,7 @@ local M = {}
 M.RATE = 44100
 M.NAMES = { "shot", "click", "tick", "stop", "shield", "load", "ui" }
 -- Copias de cada sonido que pueden sonar a la vez (los clics del giro se pisan al arrancar).
-M.VOICES = { tick = 4 }
+M.VOICES = { tick = 4, step = 2 }
 
 M.DIR = "assets/sfx/"
 M.EXTS = { ".ogg", ".wav" }
@@ -19,6 +19,9 @@ M.PREROLL = 0.002   -- segundos que se dejan antes del golpe
 
 -- Efectos silenciados (tecla N, preferencia guardada por src/ui/music.lua).
 M.muted = false
+
+-- Volumen de los efectos de las opciones (0 a 1, Spec 007 R2.2; lo pone src/settings.lua).
+M.volume = 1
 
 -- Origen de cada sonido tras generate(): ruta del archivo o "síntesis".
 M.origin = {}
@@ -191,6 +194,35 @@ function recipes.ui()
     end)
 end
 
+-- Puertas batientes (la calle, Spec 007): chirrido de bisagra que sube y un golpe seco de madera.
+function recipes.door()
+    local rnd = noise_source()
+    local lp = 0
+    return render(0.55, function(t)
+        lp = lp + (rnd() - lp) * 0.12
+        local f = 210 + 90 * math.min(1, t / 0.3)
+        local phase = (f * t) % 1
+        local saw = (phase * 2 - 1) * 0.35
+        local creak = (saw * 0.6 + lp * 0.5) * math.min(1, t / 0.03) * math.max(0, 1 - t / 0.34) * (t < 0.34 and 1 or 0)
+        local x = t - 0.36
+        local knock = 0
+        if x >= 0 then
+            knock = (math.sin(2 * math.pi * 120 * x) * 0.8 + lp * 0.6) * math.exp(-x * 26)
+        end
+        return 0.6 * creak + 0.6 * knock
+    end)
+end
+
+-- Paso de bota sobre tablas: golpe grave corto con un poco de ruido.
+function recipes.step()
+    local rnd = noise_source()
+    local lp = 0
+    return render(0.09, function(t)
+        lp = lp + (rnd() - lp) * 0.25
+        return (math.sin(2 * math.pi * 140 * t) * 0.7 + lp * 0.5) * math.exp(-t * 55) * 0.6
+    end)
+end
+
 -- Reproducción -----------------------------------------------------------------------------
 
 local sources = nil
@@ -229,9 +261,15 @@ local function make(name)
     return from_samples(recipes[name](), M.RATE), "síntesis"
 end
 
+-- Sonidos solo de síntesis (sin archivo ni licencia que anotar).
+M.SYNTH = { "door", "step" }
+
 function M.generate()
     sources = {}
-    for _, name in ipairs(M.NAMES) do
+    local all = {}
+    for _, name in ipairs(M.NAMES) do all[#all + 1] = name end
+    for _, name in ipairs(M.SYNTH) do all[#all + 1] = name end
+    for _, name in ipairs(all) do
         local first, origin = make(name)
         M.origin[name] = origin
         local pool = { first, next = 1 }
@@ -239,7 +277,7 @@ function M.generate()
         sources[name] = pool
     end
     local list = {}
-    for _, name in ipairs(M.NAMES) do list[#list + 1] = name .. " = " .. M.origin[name] end
+    for _, name in ipairs(all) do list[#list + 1] = name .. " = " .. M.origin[name] end
     print("Sonidos: " .. table.concat(list, "; "))
 end
 
@@ -257,6 +295,7 @@ function M.play(name)
     local src = pool[pool.next]
     pool.next = pool.next % #pool + 1
     src:stop()
+    src:setVolume(M.volume)
     src:play()
 end
 

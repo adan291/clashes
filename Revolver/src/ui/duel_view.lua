@@ -23,6 +23,9 @@ local Sfx = require("src.ui.sfx")
 local Figure = require("src.ui.figure")
 local Figures = require("src.data.figures")
 local Looks = require("src.ui.looks")
+local Settings = require("src.settings")
+local Save = require("src.save")
+local Photos = require("src.photos")
 
 local M = {}
 
@@ -116,7 +119,9 @@ end
 -- equipped (opcional): aspectos del jugador ({ [capa] = id }); el rival va siempre con los suyos.
 function M.figure_ids(run, equipped)
     local w = run.weapon_id -- los dos pistoleros llevan el arma de la partida (el duelo la usa en ambos tambores)
-    return { player = Looks.dress(run.character.id, w, equipped), rival = Figures.armed(run.rival_id, w) }
+    local photo = run.opponent and run.opponent.photo
+    local rival = photo and Looks.dress(photo.character, w, photo.look) or Figures.armed(run.rival_id, w)
+    return { player = Looks.dress(run.character.id, w, equipped), rival = rival }
 end
 
 -- Encola los eventos; las líneas del registro salen cuando la animación llega a ellas.
@@ -130,7 +135,7 @@ function M:busy()
 end
 
 function M:update(dt)
-    self.anim:update(dt)
+    self.anim:update(dt * Settings.anim_speed())
     if not self.anim:busy() then self.anim:sync(self.run.duel) end
 end
 
@@ -184,11 +189,22 @@ function M:choose(i)
     if d.phase == "rival" then self:absorb(d:rival_turn()) end
 end
 
+-- Foto al ganar un duelo (Spec 007 R4.1), en cualquier modo salvo la práctica (no cuenta, como
+-- las estadísticas). Sin nombre guardado aún (se pide al entrar en La Horca) sale "Forastero".
+M.DEFAULT_NAME = "Forastero"
+function M.save_photo(run)
+    if run.duel.winner ~= "player" or not run.records then return end
+    local progress = Save.load_progress()
+    run:set_profile(progress.name or M.DEFAULT_NAME, progress.equipped)
+    Photos.save(run:to_data())
+end
+
 function M:continue()
     local run = self.run
     if not run.duel:is_over() then return end
     Sfx.play("ui")
     run:finish_duel()
+    M.save_photo(run)
     if run.phase == "event" then
         Screens.switch(require("src.ui.event_view"), run, self.seed)
     elseif run.phase == "reward" then
@@ -426,7 +442,7 @@ local function draw_head(name, f, H, is_player, a, side)
 
     -- Destello rojo al recibir daño
     if a.flash[side] > 0 then
-        color("sello", 0.35 * a.flash[side])
+        color("sello", 0.35 * a.flash[side] * Settings.flash_factor())
         love.graphics.rectangle("fill", x - 4, y - 2, w + 8, 52)
     end
 end
@@ -562,6 +578,7 @@ local function draw_drum(f, D, rot, seen, marks, show_x2, muzzle, kick, geo)
     end
 
     -- Fogonazo en la recámara que dispara: la de arriba o, en fila, la del puntero.
+    muzzle = muzzle * Settings.flash_factor()
     if muzzle > 0 then
         local fx, fy = cx, cy - DS.chamber_r * S
         if kind == "disk" then fy = cy - geo.R end
@@ -824,7 +841,8 @@ function M:draw()
     color("madera_osc")
     love.graphics.rectangle("fill", 0, 0, Canvas.W, Canvas.H)
     love.graphics.push()
-    local sx, sy = a:shake(SHAKE.x, SHAKE.y)
+    local shake_k = Settings.shake_factor()
+    local sx, sy = a:shake(SHAKE.x * shake_k, SHAKE.y * shake_k)
     love.graphics.translate(math.floor(sx + 0.5), math.floor(sy + 0.5))
     color("sombra")
     love.graphics.rectangle("fill", 12, 12, 620, 340)

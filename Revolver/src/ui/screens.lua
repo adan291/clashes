@@ -57,5 +57,12 @@ function M.keypressed(key) forward("keypressed", key) end
 function M.mousepressed(x, y, button) forward("mousepressed", x, y, button) end
 function M.mousereleased(x, y, button) forward("mousereleased", x, y, button) end
 function M.mousemoved(x, y) forward("mousemoved", x, y) end
+function M.textinput(text) forward("textinput", text) end
+
+-- true si la pantalla de arriba está recibiendo texto (no se usan atajos globales).
+function M.captures_text()
+    local s = stack[#stack]
+    return s ~= nil and s.captures_text ~= nil and s:captures_text() == true
+end
 
 return M

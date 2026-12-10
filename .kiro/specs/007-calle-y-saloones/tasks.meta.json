@@ -1,0 +1,108 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1. Diseño al día": [
+      {
+        "executionId": "dda61f52-1ab6-4339-864d-3b94a1377b33",
+        "chatSessionId": "sess_c4c9219d-bd36-49e8-935c-efef499d9d94",
+        "timestamp": 1796889848907
+      },
+      {
+        "executionId": "dda61f52-1ab6-4339-864d-3b94a1377b33",
+        "chatSessionId": "sess_c4c9219d-bd36-49e8-935c-efef499d9d94",
+        "timestamp": 1796889884275
+      },
+      {
+        "executionId": "bdb3ea54-f118-4c93-8e81-9b914ca64507",
+        "chatSessionId": "sess_1d8c671b-a1f6-4a6b-b213-5d3df3ea464c",
+        "timestamp": 1796890136622
+      }
+    ],
+    "2. La calle (prueba de estilo) — pide aprobación": [
+      {
+        "executionId": "f3bf9d85-0347-4fbd-b331-7844f7d1bd0d",
+        "chatSessionId": "sess_86ac1ef8-cf84-4fbb-839e-05bb717c6af4",
+        "timestamp": 1796890213198
+      },
+      {
+        "executionId": "2b3ddb9c-d521-4795-aa19-b1345c974fb3",
+        "chatSessionId": "sess_86ac1ef8-cf84-4fbb-839e-05bb717c6af4",
+        "timestamp": 1796890762652
+      }
+    ],
+    "3. Opciones y guardado v3": [
+      {
+        "executionId": "f0481dc2-e451-46ac-afd3-2d9dbdc81a28",
+        "chatSessionId": "sess_3de3421a-8e4b-4bdc-a727-e200f7c368f2",
+        "timestamp": 1796890947119
+      },
+      {
+        "executionId": "f0481dc2-e451-46ac-afd3-2d9dbdc81a28",
+        "chatSessionId": "sess_3de3421a-8e4b-4bdc-a727-e200f7c368f2",
+        "timestamp": 1796891540071
+      }
+    ],
+    "4. Modos de partida en reglas": [
+      {
+        "executionId": "97210de8-7fb8-433c-8886-3a8cac43b103",
+        "chatSessionId": "sess_29209e51-14d9-4ea9-9d35-ee91fc555090",
+        "timestamp": 1796891552987
+      },
+      {
+        "executionId": "97210de8-7fb8-433c-8886-3a8cac43b103",
+        "chatSessionId": "sess_29209e51-14d9-4ea9-9d35-ee91fc555090",
+        "timestamp": 1796892199331
+      }
+    ],
+    "5. El Polvorín": [
+      {
+        "executionId": "c88bd255-ba90-4784-9e35-c457a296f167",
+        "chatSessionId": "sess_6880fb93-1abf-41c9-a4a6-543c5215247b",
+        "timestamp": 1796892209699
+      },
+      {
+        "executionId": "c88bd255-ba90-4784-9e35-c457a296f167",
+        "chatSessionId": "sess_6880fb93-1abf-41c9-a4a6-543c5215247b",
+        "timestamp": 1796892825070
+      }
+    ],
+    "6. Números, trofeos y desafío del día": [
+      {
+        "executionId": "f0a3e9ed-e731-47da-a441-2fa51c34ff5d",
+        "chatSessionId": "sess_c3dbfaf1-15f9-4fb1-81d9-2accc70d7851",
+        "timestamp": 1796893295604
+      },
+      {
+        "executionId": "f0a3e9ed-e731-47da-a441-2fa51c34ff5d",
+        "chatSessionId": "sess_c3dbfaf1-15f9-4fb1-81d9-2accc70d7851",
+        "timestamp": 1796894057774
+      }
+    ],
+    "7. Fotos y pistoleros del pueblo": [
+      {
+        "executionId": "87b7ba61-4a78-419d-b743-a24fb9a3a783",
+        "chatSessionId": "sess_361f4f1f-a7ba-48ce-90ff-33a9d048efbe",
+        "timestamp": 1796894071656
+      }
+    ],
+    "8. La Horca": [
+      {
+        "executionId": "cf760e78-95bc-4bbf-b104-ef43a36950f5",
+        "chatSessionId": "sess_57325bb1-06db-4e82-999a-988f2c5b8e89",
+        "timestamp": 1796894399770
+      }
+    ],
+    "9. Racha PvP y botÃ­n Most Wanted": [
+      {
+        "executionId": "39256251-ff6b-461d-9eff-8ced56059a7a",
+        "chatSessionId": "sess_413baafd-3a55-46ee-a8c5-08d8fa242c43",
+        "timestamp": 1796895368587
+      },
+      {
+        "executionId": "39256251-ff6b-461d-9eff-8ced56059a7a",
+        "chatSessionId": "sess_413baafd-3a55-46ee-a8c5-08d8fa242c43",
+        "timestamp": 1796895930755
+      }
+    ]
+  }
+}

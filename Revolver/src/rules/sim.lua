@@ -3,6 +3,7 @@
 local Bot = require("src.rules.bot")
 local Characters = require("src.data.characters")
 local Weapons = require("src.data.weapons")
+local Townsfolk = require("src.data.townsfolk")
 
 local M = {}
 
@@ -141,6 +142,47 @@ function M.format_matrix(report)
 end
 
 local function pct(a, b) return b > 0 and a / b * 100 or 0 end
+
+-- Racha PvP (Spec 007 R4.6 a R4.8): n rachas de retos por personaje y arma contra `photos` (por
+-- defecto los pistoleros del pueblo). Partida i = semilla i. Devuelve una lista de
+-- { id, name, weapon, weapon_name, games, avg_streak, median_streak, max_streak, wanted_fought,
+--   wanted_won, capped } (retos a Most Wanted en total y cuántos se ganaron; capped: rachas
+-- cortadas al llegar a M.PVP_CAP, porque contra fotos fijas una racha puede no acabar).
+M.PVP_CAP = 50
+function M.run_pvp(n, weapons, photos)
+    photos = photos or Townsfolk
+    local report = {}
+    for _, wid in ipairs(weapons or { Weapons.default }) do
+        for _, id in ipairs(Characters.sim_order) do
+            local all, total, best, fought, won, capped = {}, 0, 0, 0, 0, 0
+            for seed = 1, n do
+                local s = Bot.play_run(id, seed, false, wid, photos, M.PVP_CAP)
+                if s.capped then capped = capped + 1 end
+                all[#all + 1] = s.duels_won
+                total = total + s.duels_won
+                if s.duels_won > best then best = s.duels_won end
+                fought, won = fought + s.wanted_fought, won + s.wanted_won
+            end
+            report[#report + 1] = { id = id, name = Characters[id].name, weapon = wid,
+                weapon_name = Weapons[wid].name, games = n, avg_streak = n > 0 and total / n or 0,
+                median_streak = median(all), max_streak = best, wanted_fought = fought, wanted_won = won,
+                capped = capped }
+        end
+    end
+    return report
+end
+
+function M.format_pvp(report)
+    local lines = { "Racha PvP contra los pistoleros del pueblo (retos elegidos al azar entre las mesas):" }
+    lines[#lines + 1] = string.format("  %-27s %8s %11s %9s %9s %18s %14s", "Personaje / arma", "Partidas",
+        "Racha media", "Mediana", "Máxima", "Most Wanted ganados", "Llegan a " .. M.PVP_CAP)
+    for _, r in ipairs(report) do
+        lines[#lines + 1] = string.format("  %-27s %8d %11.2f %9.1f %9d %10d de %-5d %13.1f%%",
+            r.name .. " / " .. r.weapon_name, r.games, r.avg_streak, r.median_streak, r.max_streak,
+            r.wanted_won, r.wanted_fought, pct(r.capped, r.games))
+    end
+    return table.concat(lines, "\n")
+end
 
 -- random_report (opcional): informe del bot aleatorio (M.run(n, true)) para la comparación.
 function M.format(report, random_report)

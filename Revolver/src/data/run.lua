@@ -10,6 +10,20 @@ return {
     heal_between_duels = 6,
     -- Balas que caben en la cartuchera (DISENO.md, hito 2).
     bandolier_max = 10,
+    -- Fotos de La Horca (Spec 007 R4.1, R4.3). Provisional. photo_limit: fotos locales guardadas
+    -- (se descartan las más antiguas). Mesas de la sala: de tables_min a tables_max pistoleros,
+    -- con uno por encima y uno por debajo de tu racha si los hay.
+    photo_limit = 200,
+    tables_min = 4,
+    tables_max = 6,
+    -- La Horca por dentro (Spec 007 R4.3, R4.4, R4.8). horca_refresh_seconds: espera entre dos
+    -- "Renovar". wanted_size: fotos del muro "Se busca" (las de más racha; son los Most Wanted).
+    -- street_posters: carteles en la fachada de la calle (R1.4). most_wanted_reward_count: balas
+    -- que ofrece el botín de un Most Wanted (el botín en sí es de la tarea 9).
+    horca_refresh_seconds = 15,
+    wanted_size = 10,
+    street_posters = 4,
+    most_wanted_reward_count = 4,
     -- Condiciones del duelo (Spec 004 R3). Desde el duelo condition_from, un duelo que no es de
     -- jefe trae condición con probabilidad condition_chance[1] de condition_chance[2]; entonces
     -- sale una de conditions al azar. Los jefes traen siempre la suya (src/data/rivals.lua).

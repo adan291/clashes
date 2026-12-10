@@ -1415,3 +1415,186 @@ Commit propuesto: `Spec 006 tarea 11: pantalla de aspectos, equipar y aviso de d
 - Error encontrado al capturar en pleno disparo (no lo veían las pruebas ni `check.ps1`, que solo captura sin disparar): una edición había borrado `local base` en `draw_floaters` y el juego se cerraba al primer disparo. Arreglado y comprobado con capturas en los fotogramas 25, 45 y 70 de un disparo.
 - `tools/check.ps1`: TODO CORRECTO, 502 correctas, 0 fallidas.
 - Falta: que `check.ps1` haga también una captura en pleno disparo (`--keys space,wait,space`), para que un fallo de dibujo así no pase.
+
+## Spec 007, tarea 1: diseño al día
+
+Hecha, sin commit. Sin código. Archivos: `docs/DISENO.md` (cabecera y sección nueva "La calle y los dos saloones": calle, opciones, El Polvorín, La Horca, orden de construcción), `docs/ROADMAP.md` (hito 3c, hito 6 con el PvP en directo, alcance), `docs/DECISIONES.md` (D-076 a D-080: PvP en directo con reserva de fotos, rachas separadas, nombres, desafío del día y práctica, traspaso del diseño).
+
+- Todos los números nuevos (tiempos de directo, mesas, Most Wanted, botín de 4 balas) son provisionales.
+- En la Spec 007 solo se construyen las fotos locales; el directo y el servidor son del hito 6.
+- `tools/check.ps1`: no ejecutado (solo cambian documentos, ningún archivo de código ni de datos).
+
+Siguiente: tarea 2 (la calle, prueba de estilo), que exige parar y que el usuario vea la captura.
+
+## Spec 007, tarea 2: la calle (prueba de estilo)
+
+Hecha, sin commit, **pendiente de que el usuario vea la captura y apruebe el estilo**. Archivos: `src/ui/street_view.lua` (nuevo), `tests/test_street_view.lua` (nuevo, 9 pruebas), `src/ui/sfx.lua` (sonidos solo de síntesis `door` y `step` en `Sfx.SYNTH`, fuera de `NAMES` para no exigir archivo ni licencia), `main.lua` (la calle es la primera pantalla; `--keys` por defecto ahora actúan sobre ella).
+
+- Calle: cielo al atardecer, sol, mesetas, fachadas de El Polvorín (bomba en el tejado, barriles, TNT) y La Horca (horca en el tejado, dos carteles de adorno que la tarea 8 sustituirá por fotos), acera y calle. Todo con rectángulos y la paleta existente, sin assets.
+- Pistolero: `figure.lua` con `Looks.dress` (aspecto equipado), primer personaje y arma por defecto, escala 2. No hay pose de caminar: usa `idle` con balanceo vertical (sin tocar `figures.lua`).
+- Flujo: Izquierda/Derecha o ratón eligen saloon; Intro, Espacio o clic: camina, suenan pasos, se abren las puertas (sonido `door`), la oscuridad se traga al pistolero y pasa a `select` (las dos puertas, de momento). Tiempos en `Street.TIMING`.
+- Fuera de esta tarea: letrero de Opciones/Aspectos/Créditos/Salir (tarea 3) y carteles reales (tarea 8).
+
+| Comando | Resultado |
+| --- | --- |
+| `tools/check.ps1` | TODO CORRECTO, exit 0 (`--test`: 510 correctas, 0 fallidas, 39 archivos) |
+| `--frames 30/60/150 --shot` (reposo, caminando, puertas) | RUN OK; capturas leídas y ajustadas (la atenuación de la fachada no elegida tapaba el cielo; la figura pisaba el rótulo inferior) |
+
+No comprobado: cómo suenan `door` y `step`; ratón en ventana real. Si el estilo no convence, proponer un pack de fondos western con licencia comercial (requiere aprobación).
+
+## Spec 007, tarea 3: opciones y guardado v3
+
+Hecha, sin commit. La tarea 2 sigue pendiente de que el usuario apruebe el estilo de la calle. Decisión: D-081.
+
+Archivos nuevos: `src/data/options.lua` (grupos, rangos, por defecto, velocidades, lista de teclas), `src/settings.lua` (opciones en uso, `normalize`/`step`/`format`, nombre con `clean_name`/`valid_name`, `apply`), `src/ui/options_view.lua`, `src/ui/credits_view.lua`, `src/data/credits.lua`, `tests/test_options.lua` (14 pruebas). Editados: `src/save.lua` (v3), `src/ui/street_view.lua` (letrero y ayudas), `src/ui/cosmetics_view.lua` (vuelve a la calle si se abrió desde ella), `src/ui/screens.lua` (`textinput`, `captures_text`), `src/ui/music.lua` y `src/ui/sfx.lua` (volumen), `src/ui/duel_view.lua` (velocidad de animación, sacudida y destellos), `main.lua` (aplica opciones al arrancar, `love.textinput`, Esc/M/N no actúan mientras se escribe), `tests/test_save.lua` y `tests/test_unlocks.lua` (versión 3).
+
+- Calle: letrero colgado con [O] Opciones, [A] Aspectos, [C] Créditos y [S] Salir (tecla o clic, solo con el pistolero parado). Retroceso o la tecla de la pantalla vuelven a la calle.
+- Opciones: Vídeo (pantalla completa, escala x1 a x4, vsync), Audio (general, música, efectos, de 10 en 10), Juego (animación normal/rápida = x1,75 en el duelo, sacudida 0 a 100 % de 25 en 25, ayudas), Accesibilidad (reducir destellos: fogonazo y destello rojo al 30 %), nombre editable y lista de teclas. Cada cambio se aplica y se guarda al momento; al arrancar se aplican las guardadas. Con `--frames` no se toca la ventana.
+- "Ayudas en pantalla" solo quita, de momento, la barra de ayuda de la calle.
+- Guardado v3: `name=`, `opt.<id>=`, `stats.<id>=`, `pvp.best=`, `daily.<id>=` (estos tres reservados, vacíos hasta las tareas 6 y 9). Lee v1 y v2 y migra al primer guardado.
+
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` | 524 correctas, 0 fallidas, 40 archivos |
+| `tools/check.ps1` | TODO CORRECTO, exit 0 (`--sim 200` sigue marcando FUERA DE RANGO 2,17, como antes) |
+| Capturas con `--savefile cap_t3.txt` | calle con letrero; opciones (fila elegida y nombre en edición); créditos. Leídas |
+
+Corregido tras mirar capturas: el recuadro de teclas pisaba el título y una tecla larga se montaba con su acción; las cabeceras de créditos pisaban la primera línea.
+
+No comprobado: pantalla completa, cambio de escala y vsync en ventana real (en pruebas no hay ventana); volúmenes de oído; escribir el nombre con teclado real (tildes y ñ por `textinput`). La captura `cap_t3.txt` quedó en la carpeta de guardado (archivo temporal, se puede borrar).
+
+Para el usuario: en la calle pulsar O, cambiar escala y pantalla completa, bajar música y efectos, poner animación rápida y jugar un duelo; escribir un nombre con tilde; salir y volver a abrir el juego para ver que todo se mantiene. Probar A (aspectos) y C (créditos) desde la calle.
+
+Commit propuesto: `Spec 007 tarea 3: opciones, letrero de la calle, créditos y guardado v3`.
+
+
+## Spec 007, tarea 4: modos de partida en reglas
+
+Archivos: `src/rules/run.lua` (4º y 5º argumento de `Run.new`), `src/rules/opponents.lua` (`pick` con `no_boss`, `fixed`), `src/rules/daily.lua` y `src/data/daily.lua` (nuevos), `tests/test_modes.lua` (nuevo). Decisión: D-082.
+
+- `Run.new(personaje, arma, semilla, modo, extra)`; modo por defecto `pve` (sin cambios: mismo orden de azar, las pruebas existentes pasan igual). `run.mode` y `run.records` (false solo en práctica: la pantalla final no debe contar estadísticas ni desbloqueos; esa parte es de la tarea 6).
+- `pvp`: cartuchera inicial del personaje, rival sin jefes, sin eventos (no se tira el generador para decidirlo), recompensa de 3 tras cada victoria; la derrota termina la partida y la siguiente `Run.new` empieza de cero. Sin botín Most Wanted ni fotos (tarea 9).
+- `practice`: `extra.rival` obligatorio y `extra.condition` opcional; un duelo, salud del rival sin escalar. Al terminar, fase `over` con `run.result` `won` o `lost`, `run.streak` 0, sin curación, evento ni recompensa.
+- `daily`: `Daily.from_date(año, mes, día)` da `{seed, character, weapon, condition, date}` (semilla = año*10000+mes*100+día; las otras tres salen de un generador con esa semilla). `Run.new(d.character, d.weapon, d.seed, "daily")` es una racha PvE cuyo duelo 1 trae esa condición. La fecha la pasa quien llama; `daily.lua` no lee el reloj. Fecha inexistente: error.
+
+| Comando | Resultado |
+| --- | --- |
+| `tools/check.ps1` | TODO CORRECTO, exit 0. 535 correctas, 0 fallidas, 41 archivos (10 nuevas en `test_modes.lua`: pve igual con y sin modo, modo desconocido, pvp sin jefes ni eventos en 11 duelos x 6 semillas, derrota PvP y reinicio, práctica contra los 7 rivales, fin tras un duelo, entradas no válidas, desafío igual para la misma fecha y distinto entre fechas, fechas no válidas, condición del duelo 1 y racha repetible, daily sin azar global ni reloj) |
+| `--sim 200` (dentro de check) | Línea "FUERA DE RANGO" (relación 2,17 frente a máx. 2) en el informe de armas. No es de esta tarea: la simulación usa `pve` sin tocar; es la varianza de 200 partidas (D-069 dejaba la relación justo en el límite con 2000) |
+
+Sin pantalla nueva: no hay captura que revisar. Falta (otras tareas): selección por modo (5), guardar el intento diario y no registrar estadísticas en práctica (6), botín Most Wanted y rival con carga guardada (9).
+
+## Spec 007, tarea 5: El Polvorín
+
+Hecha, sin commit. No había trabajo parcial de esta tarea en el repositorio (ni archivo ni entrada aquí). Decisión: D-083.
+
+Archivos: `src/ui/polvorin_view.lua` (nuevo), `tests/test_polvorin_view.lua` (nuevo, 10 pruebas), `src/ui/select.lua` (modo), `src/ui/street_view.lua` (la puerta del Polvorín lleva dentro; `skip()` para `--keys`), `src/ui/cosmetics_view.lua` (vuelve a la selección en el mismo modo), `src/ui/final.lua` (práctica ganada y "Otra partida" por modo).
+
+- Polvorín: pared de tablas, lámparas, barra con estantes de botellas, pizarra, tablón con el papel de "HOY", pared con cráneo y estrellas, mesa con naipes, y el pistolero del jugador. Cada zona con placa "[tecla] NOMBRE / qué hace", marco de latón en la elegida y rótulo inferior con su descripción. 1 barra -> selección `pve`; 3 tablón -> `daily`; 4 mesa -> `practice`; 2 pizarra y 5 pared -> aviso en rojo en el rótulo (3,5 s), sin salir. Retroceso -> calle.
+- Selección: `enter(semilla, arma, modo, opts)`. `pve` igual que antes (más botón "[Ret] Volver"). `practice`: título pequeño y selector de rival bajo él. `daily`: tarjeta del personaje, arma, condición del duelo 1 y botón "[Intro] Empezar el desafío"; las teclas de elegir no hacen nada. `pvp`: su línea de racha (aún no se llega desde ninguna puerta).
+- La Horca sigue llevando a la selección normal (tarea 8).
+
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` (1er intento) | 544 correctas, 1 fallida: la prueba miraba `next_rival_id`, que se vacía al abrir la carga. Corregida la prueba (`rival_id`) |
+| `tools/check.ps1` | TODO CORRECTO, exit 0. 545 correctas, 0 fallidas, 42 archivos. `--sim 200` sigue con la línea FUERA DE RANGO 2,17 de antes (no es de esta tarea) |
+| `--frames 30 --savefile cap_t5.txt --keys return,wait[,N] --shot` | RUN OK; capturas leídas: Polvorín, aviso de la pizarra, selección `pve`, desafío del día, práctica |
+
+Corregido tras mirar capturas: en el desafío la línea del arma se partía encima del inconveniente (ahora 3 líneas); en la práctica el selector del rival pisaba el título y el texto se metía bajo las flechas (título más pequeño, flechas "< Izq" y "Der >").
+
+No comprobado: ratón en ventana real; la etiqueta de la mesa tapa un poco la pata (a gusto del usuario). Falta (tarea 6): pizarra, pared, un intento diario guardado y que la práctica no cuente estadísticas ni desbloqueos (hoy el final la trata como una racha de 0, así que no guarda mejor racha).
+
+Para el usuario: entrar al Polvorín, probar las teclas 1 a 5 y el ratón; jugar una práctica contra un rival elegido y el desafío del día; Retroceso desde la selección y desde el Polvorín.
+
+Commit propuesto: `Spec 007 tarea 5: El Polvorín con 5 zonas y selección por modo`.
+
+## Spec 007, tarea 6: números, trofeos y desafío del día
+
+Hecha, sin commit. No había trabajo parcial de esta tarea (ni `stats_view.lua`, ni `trophies_view.lua`, ni cambios en `stats.lua`). Decisión: D-084.
+
+Archivos nuevos: `src/ui/stats_view.lua` (pizarra), `src/ui/trophies_view.lua` (pared), `tests/test_numeros.lua` (9 pruebas). Editados: `src/rules/stats.lua` (`record`, `board`, `boss_trophies`, `best_key`), `src/rules/daily.lua` (`can_play`, `start`, `finish`), `src/rules/unlocks.lua` (`collection`), `src/rules/run.lua` (`run.seed` y `run.bosses_beaten`; no cambia el azar), `src/ui/final.lua` (guarda números y resultado del desafío; la práctica no guarda nada; `Final.game_of`), `src/ui/select.lua` (desafío: intento gastado al empezar, botón apagado y resultado si ya se jugó), `src/ui/polvorin_view.lua` (2 y 5 abren sus pantallas; `enter(semilla, zona)`), `tests/test_polvorin_view.lua` (la prueba del aviso pasa a una del rótulo; la del desafío usa guardado temporal).
+
+- Pizarra: partidas, jefes vencidos, mejor bala (daño total), rival que más te ha ganado y tabla de mejor racha por personaje (filas) y arma (columnas). Sin partidas, aviso para jugar.
+- Pared: cartel por jefe ("CAZADO" con retrato y veces, o "SE BUSCA" oscurecido y "Sin vencer") y aspectos por capa, desbloqueados con su nombre y los que faltan con lo que piden.
+- Retroceso, Intro o clic en Volver: al Polvorín con la zona marcada.
+
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` (1er intento) | 553 correctas, 1 fallida: `test_unlocks` prohíbe que otra regla mencione los aspectos y `stats.lua` los usaba. Pasado a `Unlocks.collection` |
+| `tools/check.ps1` | TODO CORRECTO, exit 0. 554 correctas, 0 fallidas, 43 archivos. `--sim 200` sigue con FUERA DE RANGO 2,17 (de antes, no de esta tarea) |
+| `--frames 30 --savefile cap_t6.txt --keys return,wait,2/5/3,wait --shot` | RUN OK; leídas: pizarra, pared, desafío empezado y desafío gastado |
+
+Corregido tras mirar capturas: la tabla de la pizarra se salía por la derecha y las manchas de tiza pisaban texto; el retrato del jefe se salía del cartel (ahora de medio cuerpo, recortado en un marco).
+
+No comprobado: ratón en ventana real; un desafío terminado de verdad jugando (solo por prueba). `cap_t6.txt` y las capturas `t6_*.png` quedan en la carpeta de guardado (temporales, se pueden borrar). Pendiente de otras tareas: la racha PvP sigue guardando la mejor racha del personaje en el final (tarea 9).
+
+Para el usuario: jugar una racha en la barra, mirar la pizarra (2) y la pared (5); jugar el desafío del día (3), y volver a entrar al tablón para ver que ya no deja otro intento y muestra tu racha; jugar una práctica y comprobar que la pizarra no cambia.
+
+Commit propuesto: `Spec 007 tarea 6: pizarra, pared de trofeos y un intento diario guardado`.
+
+## Spec 007, tarea 7: fotos y pistoleros del pueblo
+
+Archivos nuevos: `src/photos.lua`, `src/data/townsfolk.lua`, `src/rules/matchmaking.lua`, `tests/test_photos.lua`. Tocados: `src/rules/run.lua` (`set_profile`, `to_data` ampliado con `name`, `look` y `streak`), `src/ui/duel_view.lua` (`M.save_photo`, llamado tras `finish_duel`), `src/data/run.lua` (`photo_limit = 200`, `tables_min = 4`, `tables_max = 6`), `tests/run.lua` (las pruebas usan un archivo de fotos temporal). Decisión: D-085.
+
+- `Photos.list(filtro)` y `Photos.save(foto)`. Filtro: `character`, `weapon`, `min_streak`, `max_streak`, `town`, `sort = "streak"`, `limit`. Sin filtro salen las guardadas (de la más antigua a la más nueva) y luego las del pueblo, todas copias. `save` valida la foto, descarta las más antiguas por encima de 200 y rechaza las del pueblo. Archivo `photos.txt` (una foto por línea, campos con tabulador; las líneas no válidas se ignoran).
+- `townsfolk.lua`: 20 pistoleros (rachas 0 a 16, 5 personajes, 4 armas, aspectos en los de racha alta), todos con `town = true`; cartuchera y carga derivadas de su personaje más balas extra.
+- `Matchmaking.pick(fotos, racha, rng)`: 4 a 6 fotos distintas, siempre la más cercana por encima y por debajo de tu racha si existen, el resto por cercanía; empates con el generador. Salen ordenadas por racha.
+- Foto al ganar un duelo en pve, pvp y daily; no en práctica (no cuenta, como las estadísticas) ni al perder. Sin nombre guardado sale "Forastero" (el nombre se pide en la tarea 8).
+
+| Comando | Resultado |
+| --- | --- |
+| `tools/check.ps1` | TODO CORRECTO, exit 0. 570 correctas, 0 fallidas, 44 archivos (16 nuevas en `test_photos.lua`). `--sim 200` sigue con FUERA DE RANGO 2,17 (de antes) |
+
+Sin pantalla nueva: no hay captura que revisar. No comprobado: guardar la foto jugando en ventana real (solo por prueba). Para el usuario: nada que probar aún; las fotos se verán en La Horca (tarea 8).
+Commit propuesto: `Spec 007 tarea 7: fotos locales, pistoleros del pueblo y emparejamiento`.
+
+## Spec 007, tarea 8: La Horca
+
+Hecha, sin commit. Decisión: D-086.
+
+Archivos nuevos: `src/ui/horca_view.lua` (mesas, renovar, muro, ficha, retar), `src/ui/name_view.lua` (pedir nombre), `tests/test_horca.lua` (22 pruebas). Tocados: `src/ui/street_view.lua` (carteles "Se busca" con las 4 mejores fotos en la fachada, dos a cada lado de la puerta; la puerta lleva a `name_view` la primera vez y a `horca_view` después), `src/ui/select.lua` (opción `photo` en modo pvp: Retar), `src/ui/cosmetics_view.lua` (conserva el reto al volver), `src/rules/run.lua` y `src/rules/opponents.lua` (`Run.new(..., "pvp", { photo })`, `Opponents.from_photo`, `Opponents.run_name`), `src/ui/duel_view.lua`, `load_view.lua`, `final.lua` (nombre y figura del rival-foto), `src/data/run.lua` (`horca_refresh_seconds = 15`, `wanted_size = 10`, `street_posters = 4`, `most_wanted_reward_count = 4`), `tests/test_street_view.lua`.
+
+- Sala: Matchmaking.pick con tu mejor racha PvP (`pvp_best`) como referencia; muestra nombre, personaje, arma, racha y recompensa. Renovar excluye las mesas actuales (si quedan al menos 4 fotos) y espera 15 s. Teclas: flechas, Intro, 1 a 6, R renovar, W muro, Retroceso calle. Muro: las 10 de más racha. Ficha: personaje, arma, racha y 2 primeras recámaras; Intro o botón = Retar.
+- Retar: selección (modo pvp, título "Reto a X") y carga normal. El rival del duelo 1 es la foto: su carga (recortada a las recámaras del arma del jugador), salud de su personaje y arma, sin jefe ni condición, y la dispara el bot de rival de siempre. Recarga con su carga guardada (comportamiento ya existente del rival).
+- Nombre: 3 a 16, solo letras, números y espacios (los símbolos no entran al escribir). Esc vuelve a la calle.
+- Acceso a fotos solo con `Photos.list` (hay una prueba que lo vigila).
+
+| Comando | Resultado |
+| --- | --- |
+| `tools/check.ps1` | TODO CORRECTO, exit 0. 592 correctas, 0 fallidas, 45 archivos. `--sim 200` sigue con FUERA DE RANGO 2,17 (de antes) |
+| `--frames 30..40 --savefile cap_t8.txt --keys ... --shot` | capturas leídas: calle con carteles, nombre, sala, muro, ficha, selección con reto |
+
+Corregido tras mirar capturas: los carteles quedaban tapados por la puerta (ahora dos a cada lado y sin ventana); el texto de la ficha pisaba los botones; el brillo de las lámparas tapaba los textos de la cabecera.
+
+No comprobado: ratón y escritura del nombre en ventana real (solo por prueba; la captura del nombre es la pantalla vacía); sonido.
+
+Pendiente (tarea 9): tras ganar el primer reto los rivales siguientes salen como en la racha normal; racha PvP separada con su mejor marca (hoy el final aún guarda la racha como del personaje); botín de 4 balas de los Most Wanted (la sala ya lo anuncia pero la recompensa sigue siendo de 3); bot y `--sim` en PvP.
+
+Para el usuario: entrar a La Horca (nombre la primera vez), mirar sala, Renovar, muro y ficha, retar a alguien y jugar el duelo; mirar los carteles de la fachada.
+
+Commit propuesto: `Spec 007 tarea 8: La Horca con mesas, muro, ficha, retar y nombre`.
+
+## Spec 007, tarea 9: racha PvP y botín Most Wanted
+
+Hecha, sin commit. No había trabajo parcial de esta tarea (solo lo que dejó la 8: `pvp_best` en el guardado y `most_wanted_reward_count` en datos). Flujo elegido por el usuario: tras cada victoria se vuelve a La Horca a elegir el reto siguiente. Decisión: D-087.
+
+Archivos: `src/rules/run.lua` (`run.challenges`, fase `challenge`, `run:challenge`, botín de 4 al ganar a un Most Wanted), `src/rules/opponents.lua` (`from_photo(..., most_wanted)`), `src/rules/matchmaking.lua` (`wall`, `by_streak`), `src/rules/bot.lua` (`pick_challenge`; `play_run` con fotos y tope), `src/rules/sim.lua` (`run_pvp`, `format_pvp`, `PVP_CAP = 50`), `main.lua` (`--sim` imprime la tabla PvP; `--pvp` solo para capturas), `src/ui/horca_view.lua` (racha en curso, cabecera, "Dejar la racha" con doble Retroceso), `src/ui/reward.lua` (vuelve a La Horca; aviso del botín), `src/ui/final.lua` (`save_pvp_best`; el PvP solo guarda su marca; "Volver a La Horca"), `src/ui/select.lua` y `cosmetics_view.lua` (pasan `most_wanted`), `tests/test_pvp.lua` (nuevo, 12 pruebas).
+
+- El rival-foto recarga con su carga guardada (comportamiento del duelo ya existente; ahora con prueba).
+- Una racha PvP nueva empieza siempre con la cartuchera inicial; la derrota la termina.
+
+| Comando | Resultado |
+| --- | --- |
+| `check.ps1` (1er intento) | Pruebas 604/0, pero `--sim` falló: "la partida del bot no termina" (racha PvP de más de 1000 duelos contra fotos fijas). Añadido tope de 50 a la simulación PvP |
+| `check.ps1` (2º y 3º) | TODO CORRECTO, exit 0. 604 correctas, 0 fallidas, 46 archivos. Sigue la línea FUERA DE RANGO 2,17 de PvE (de antes) |
+| `--frames 40 --char chico --weapon carbine --seed 1 --pvp --savefile cap_t9.txt [--keys s / s,return] --shot` | RUN OK; leídas: recompensa de 4 balas, La Horca con racha 1, ficha con "sigues tu racha" |
+
+Simulación PvP (200 por combinación, dentro de check): con revólver, racha media 3 a 9; con recortada y carabina muchas rachas llegan al tope de 50 (hasta 98,5 % El Chico con carabina); con trilladora, 4 a 6. Causa probable: el rival-foto se recorta a las recámaras del arma del jugador (D-086) y no escala su salud, y pasada la racha 16 todas las mesas son Most Wanted. Es equilibrio: no se ha tocado ningún número; decidir con el usuario o `revolver-designer`.
+
+Corregido tras mirar capturas: "Siguiente reto: lo eliges en La Horca" se salía por la derecha (ahora "Siguiente: en La Horca."). Sin corregir (de antes, también tras un jefe): con 4 ofertas la descripción del Lazo queda cortada bajo su botón.
+
+No comprobado: una racha PvP de varios retos jugando en ventana real; ratón.
+
+Para el usuario: en La Horca, retar a alguien, ganar, elegir recompensa y comprobar que vuelves a la sala con "Racha PvP: 1"; retar a uno del muro (W) y ver 4 balas al ganarle; Retroceso dos veces para dejar la racha; perder y ver "Mejor racha PvP" en el final.
+
+Commit propuesto: `Spec 007 tarea 9: racha PvP de retos, botín Most Wanted y simulación PvP`.

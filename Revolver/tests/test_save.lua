@@ -36,7 +36,7 @@ function S.test_guardar_y_cargar()
     with_tmp(function()
         T.eq(Save.save_best("chico", 4), true, "nueva mejor")
         T.eq(Save.load_best().chico, 4, "cargada")
-        T.eq(love.filesystem.read(TMP), "version=2\nbest.chico=4\n", "formato")
+        T.eq(love.filesystem.read(TMP), "version=3\nbest.chico=4\n", "formato")
     end)
 end
 
@@ -77,8 +77,16 @@ function S.test_archivo_danado_se_ignora()
         "",
         "basura sin sentido \0\1\2",
         "return {chico = 9}",
-        "version=3\nbest.chico=4\n",
+        "version=4\nbest.chico=4\n",
         "version=2\nchico=4\n",
+        "version=2\nopt.scale=3\n",
+        "version=2\nname=Billy\n",
+        "version=3\nname=ab\n",
+        "version=3\nname=Bi-lly\n",
+        "version=3\nname=Billy\nname=Otro\n",
+        "version=3\nstats.games=-1\n",
+        "version=3\npvp.otra=2\n",
+        "version=3\ndaily.date=hoy\n",
         "version=2\nbest.chico=2\nbest.chico=5\n",
         "version=2\nunlocked.hat_x=2\n",
         "version=2\nequipped.hat=9x\n",

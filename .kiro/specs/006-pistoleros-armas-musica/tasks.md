@@ -74,7 +74,3 @@ Si una tarea en Auto falla dos veces en lo mismo, repetirla en Opus.
 - [x] 11. Pantalla de aspectos
   - `src/ui/cosmetics_view.lua` desde la selección; equipar y ver la condición de lo bloqueado; aviso de desbloqueo al terminar la partida. Capturas revisadas.
   - _R4.3, R4.5_
-
-- [ ] 12. Prueba del usuario
-  - Dos rachas con armas distintas. Registrar respuestas en `ESTADO.md` y proponer ajustes.
-  - _Criterio de éxito_

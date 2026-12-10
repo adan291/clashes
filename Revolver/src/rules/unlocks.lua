@@ -63,6 +63,17 @@ function M.describe(cond)
     error("condición desconocida: " .. tostring(cond.type))
 end
 
+-- Colección para la pared de trofeos (Spec 007 R3.5): cada aspecto con si está desbloqueado, en
+-- el orden de los datos.
+function M.collection(unlocked)
+    unlocked = unlocked or {}
+    local list = {}
+    for _, c in ipairs(Cosmetics.list) do
+        list[#list + 1] = { id = c.id, unlocked = unlocked[c.id] == true }
+    end
+    return list
+end
+
 -- Devuelve { cosmetics = {ids nuevos}, weapons = {ids nuevos}, best = mejores rachas con el
 -- resultado }. No modifica lo recibido. Lo nuevo sale en el orden de los datos.
 function M.check(progress, result)

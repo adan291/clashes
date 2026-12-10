@@ -38,8 +38,14 @@ function M:next_character(step)
 end
 
 -- seed y weapon vuelven a la selección tal cual. character: el que se ve (por defecto el primero).
-function M:enter(seed, weapon, character)
+-- from = "street": se ha abierto desde el letrero de la calle y se vuelve a ella (Spec 007 R1.3).
+-- mode: modo de la selección de la que viene (Spec 007 R3.1), para volver a la misma.
+function M:enter(seed, weapon, character, from, mode, photo, most_wanted)
+    self.photo = photo -- reto de La Horca en marcha: vuelve a la selección con él
+    self.most_wanted = most_wanted
     self.seed = seed
+    self.from = from
+    self.mode = mode
     self.weapon = weapon
     self.char_i = 1
     for i, id in ipairs(Characters.order) do
@@ -131,7 +137,10 @@ end
 
 function M:back()
     Sfx.play("ui")
-    Screens.switch(require("src.ui.select"), self.seed, self.weapon)
+    if self.from == "street" then
+        return Screens.switch(require("src.ui.street_view"), self.seed)
+    end
+    Screens.switch(require("src.ui.select"), self.seed, self.weapon, self.mode, { photo = self.photo, most_wanted = self.most_wanted })
 end
 
 function M:keypressed(key)

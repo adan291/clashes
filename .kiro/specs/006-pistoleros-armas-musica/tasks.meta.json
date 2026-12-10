@@ -1,0 +1,113 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "3. Todos los pistoleros y capas": [
+      {
+        "executionId": "3014610b-3665-4e84-83b7-924343e71a70",
+        "chatSessionId": "sess_73511d55-59df-42f9-872f-c9bc55cb7275",
+        "timestamp": 1796843715592
+      },
+      {
+        "executionId": "3014610b-3665-4e84-83b7-924343e71a70",
+        "chatSessionId": "sess_73511d55-59df-42f9-872f-c9bc55cb7275",
+        "timestamp": 1796847093338
+      }
+    ],
+    "4. Pistoleros animados en el duelo": [
+      {
+        "executionId": "921e8041-3008-4c0a-a56d-134f9df7a55a",
+        "chatSessionId": "sess_bfafd40f-8d94-468c-875f-abad28e28d8a",
+        "timestamp": 1796847197787
+      },
+      {
+        "executionId": "921e8041-3008-4c0a-a56d-134f9df7a55a",
+        "chatSessionId": "sess_bfafd40f-8d94-468c-875f-abad28e28d8a",
+        "timestamp": 1796848402974
+      }
+    ],
+    "5. Música: elegir pistas — pide aprobación": [
+      {
+        "executionId": "23a0771b-9ca6-4f9a-bd50-a393bffa69af",
+        "chatSessionId": "sess_6aeb00ca-0129-41f5-bedb-67d420afe48a",
+        "timestamp": 1796848475338
+      },
+      {
+        "executionId": "56b05a61-dd04-41ca-8ae1-9cbcb8b18b82",
+        "chatSessionId": "sess_6aeb00ca-0129-41f5-bedb-67d420afe48a",
+        "timestamp": 1796850092848
+      },
+      {
+        "executionId": "56b05a61-dd04-41ca-8ae1-9cbcb8b18b82",
+        "chatSessionId": "sess_6aeb00ca-0129-41f5-bedb-67d420afe48a",
+        "timestamp": 1796851498373
+      }
+    ],
+    "6. Música en el juego": [
+      {
+        "executionId": "a5c80048-cfe8-4f3b-aaa1-be83e386d1ce",
+        "chatSessionId": "sess_f717e4aa-92c7-4ee6-a08a-a8e0085fd5d7",
+        "timestamp": 1796851569928
+      },
+      {
+        "executionId": "a5c80048-cfe8-4f3b-aaa1-be83e386d1ce",
+        "chatSessionId": "sess_f717e4aa-92c7-4ee6-a08a-a8e0085fd5d7",
+        "timestamp": 1796851716371
+      }
+    ],
+    "7. Armas en reglas": [
+      {
+        "executionId": "ae2c5233-f685-4b33-aef3-4db503de950c",
+        "chatSessionId": "sess_a54dd3e1-26ee-41a4-aae6-a573d9cf563e",
+        "timestamp": 1796851797453
+      },
+      {
+        "executionId": "ae2c5233-f685-4b33-aef3-4db503de950c",
+        "chatSessionId": "sess_a54dd3e1-26ee-41a4-aae6-a573d9cf563e",
+        "timestamp": 1796852226864
+      }
+    ],
+    "8. Armas en pantalla y selección": [
+      {
+        "executionId": "9d25366d-af8e-4261-8fb3-453bf7eb4206",
+        "chatSessionId": "sess_47b8ab46-36ea-4045-8919-afcca6dea7a3",
+        "timestamp": 1796852319413
+      }
+    ],
+    "9. Bot, simulación y equilibrio de armas": [
+      {
+        "executionId": "986b9b16-443f-4aaf-83d0-eb63e181de5c",
+        "chatSessionId": "sess_25ea3fcb-3232-4191-970c-424d310c0836",
+        "timestamp": 1796853193721
+      },
+      {
+        "executionId": "986b9b16-443f-4aaf-83d0-eb63e181de5c",
+        "chatSessionId": "sess_25ea3fcb-3232-4191-970c-424d310c0836",
+        "timestamp": 1796853969988
+      }
+    ],
+    "10. Aspectos y desbloqueos": [
+      {
+        "executionId": "fa8bed84-18aa-4019-a777-5f3a8de8761c",
+        "chatSessionId": "sess_b023ac67-f0f3-46d3-86a6-2aff3771b8e1",
+        "timestamp": 1796853984527
+      },
+      {
+        "executionId": "fa8bed84-18aa-4019-a777-5f3a8de8761c",
+        "chatSessionId": "sess_b023ac67-f0f3-46d3-86a6-2aff3771b8e1",
+        "timestamp": 1796854177034
+      }
+    ],
+    "11. Pantalla de aspectos": [
+      {
+        "executionId": "9331d55a-66fe-41c1-8f4d-4ac066a6b09b",
+        "chatSessionId": "sess_e7f9bfcb-6cf3-42d2-b33d-4a3414494165",
+        "timestamp": 1796854334273
+      },
+      {
+        "executionId": "9331d55a-66fe-41c1-8f4d-4ac066a6b09b",
+        "chatSessionId": "sess_e7f9bfcb-6cf3-42d2-b33d-4a3414494165",
+        "timestamp": 1796854936334
+      }
+    ]
+  }
+}

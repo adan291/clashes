@@ -1,8 +1,13 @@
 -- Pantalla de selección de personaje en el lienzo de 640x360. Empieza la partida: crea la Run
 -- y pasa a la carga. Tarjetas en rejilla 2x2 (D-045). Teclas 1-4 o clic en la tarjeta
 -- (coordenadas del lienzo).
+-- Por modo (Spec 007, R3.1): "pve" (barra del Polvorín, como siempre), "pvp" (igual, con su línea
+-- de racha), "practice" (además se elige el rival con Izquierda/Derecha) y "daily" (no se elige
+-- nada: muestra el reto de la fecha local e Intro lo empieza). Retroceso vuelve al Polvorín (a la
+-- calle en "pvp").
 local Screens = require("src.ui.screens")
 local Run = require("src.rules.run")
+local Daily = require("src.rules.daily")
 local Characters = require("src.data.characters")
 local Rivals = require("src.data.rivals")
 local Balance = require("src.data.run")
@@ -30,27 +35,124 @@ M.WEAPON_KEYS = { "q", "w", "e", "r" }
 M.TILE = { w = 148, h = 26, y = 45, x0 = 14, gap = 6 }
 
 -- Resumen de la racha en una línea, con el jefe y la curación de los datos.
-function M.run_line()
+function M.run_line(mode)
+    if mode == "pvp" then
+        return "Racha PvP: sin eventos ni jefes. Al ganar, +" .. Balance.heal_between_duels
+            .. " salud y recompensa. Al perder, de cero"
+    end
     return "Racha hasta perder. Jefe cada " .. Rivals.bosses.every .. " duelos. Al ganar, +"
         .. Balance.heal_between_duels .. " salud y recompensa"
 end
 
+M.MODES = { pve = true, pvp = true, practice = true, daily = true }
+
+-- Títulos por modo (el del desafío lleva además la fecha).
+M.TITLES = { pve = "ELIGE PERSONAJE Y ARMA", pvp = "RACHA PVP", practice = "PRÁCTICA", daily = "DESAFÍO DEL DÍA" }
+
+-- Fecha local de hoy como { año, mes, día } (la pantalla da la fecha; las reglas no leen el reloj).
+function M.today()
+    local d = os.date("*t")
+    return { d.year, d.month, d.day }
+end
+
 -- weapon (opcional): el arma que estaba elegida al volver de la pantalla de aspectos.
-function M:enter(seed, weapon)
+-- mode (opcional, por defecto "pve"). opts.date = { año, mes, día } fija el desafío (pruebas).
+function M:enter(seed, weapon, mode, opts)
+    opts = opts or {}
     self.seed = seed or os.time()
+    self.mode = mode or "pve"
+    if not M.MODES[self.mode] then error("modo desconocido: " .. tostring(self.mode), 2) end
     self.mx, self.my = nil, nil
+    -- Reto de La Horca (Spec 007 R4.6): foto del rival del duelo 1 (solo en el modo pvp).
+    self.challenge = self.mode == "pvp" and opts.photo or nil
+    self.challenge_mw = self.challenge ~= nil and opts.most_wanted == true -- está en el muro (R4.8)
     self.best = Save.load_best()
     self.weapon = Weapons.default
     if weapon and Weapons[weapon] and M.is_unlocked(weapon, self.best) then self.weapon = weapon end
     self.msg = nil
+    self.rival_i = 1
+    self.daily = nil
+    if self.mode == "daily" then
+        local date = opts.date or M.today()
+        self.daily = Daily.from_date(date[1], date[2], date[3])
+        -- Un intento al día (R3.3): el registro guardado dice si ya se jugó y con qué racha.
+        self.daily_record = Save.load_progress().daily
+        self.daily_open = Daily.can_play(self.daily_record, self.daily.seed)
+    end
 end
 
 -- Botón de la pantalla de aspectos (tecla A, Spec 006 R4.5), arriba a la derecha.
 M.LOOKS = { x = 522, y = 9, w = 96, h = 16, label = "[A] Aspectos" }
+-- Volver (Retroceso), arriba a la izquierda.
+M.BACK = { x = 22, y = 9, w = 96, h = 16, label = "[Ret] Volver" }
 
 function M:open_looks()
     Sfx.play("ui")
-    Screens.switch(require("src.ui.cosmetics_view"), self.seed, self.weapon)
+    Screens.switch(require("src.ui.cosmetics_view"), self.seed, self.weapon, nil, nil, self.mode, self.challenge,
+        self.challenge_mw)
+end
+
+function M:back()
+    Sfx.play("ui")
+    if self.challenge then return Screens.switch(require("src.ui.horca_view"), self.seed) end
+    if self.mode == "pvp" then return Screens.switch(require("src.ui.street_view"), self.seed) end
+    Screens.switch(require("src.ui.polvorin_view"), self.seed)
+end
+
+-- Práctica: rival elegido (de Rivals.order) y selector con flechas bajo el título.
+M.RIVAL = { x = 150, y = 27, w = 340, h = 16 }
+M.RIVAL_PREV = { x = 150, y = 27, w = 44, h = 16, label = "< Izq" }
+M.RIVAL_NEXT = { x = 446, y = 27, w = 44, h = 16, label = "Der >" }
+
+function M:rival_id()
+    return Rivals.order[self.rival_i]
+end
+
+function M:move_rival(dir)
+    local n = #Rivals.order
+    self.rival_i = (self.rival_i - 1 + dir) % n + 1
+    Sfx.play("ui")
+end
+
+function M.rival_line(id)
+    local r = Rivals[id]
+    return "Rival: " .. r.name .. ", salud " .. r.hp .. (r.boss and " (jefe)" or "")
+end
+
+-- Desafío del día: botón de empezar.
+M.START = { x = 200, y = 296, w = 240, h = 22, label = "[Intro] Empezar el desafío" }
+
+-- Texto del intento de hoy ya gastado (nil si aún se puede jugar).
+function M:daily_done_line()
+    if self.daily_open then return nil end
+    local r = self.daily_record
+    if r.done ~= 1 then return "Ya has usado el intento de hoy (lo dejaste a medias). Vuelve mañana." end
+    local n = r.streak or 0
+    return "Intento de hoy gastado: racha de " .. n .. (n == 1 and " duelo" or " duelos") .. ". Vuelve mañana."
+end
+
+function M:start_daily()
+    local d = self.daily
+    if not self.daily_open then
+        Sfx.play("click")
+        self.msg = self:daily_done_line()
+        return
+    end
+    Sfx.play("ui")
+    -- El intento se gasta al empezar (Daily.start); el resultado lo guarda el final.
+    local p = Save.load_progress()
+    p.daily = Daily.start(d.seed)
+    Save.save_progress(p)
+    self.daily_open = false
+    local run = Run.new(d.character, d.weapon, d.seed, "daily")
+    Screens.switch(require("src.ui.load_view"), run, self.seed)
+end
+
+-- Línea del desafío: fecha y condición del duelo 1.
+function M.daily_lines(d)
+    local date = ("%02d/%02d/%d"):format(d.date[3], d.date[2], d.date[1])
+    return "Reto del " .. date .. ": personaje, arma y primer duelo fijos. Racha hasta perder.",
+        "Duelo 1: " .. Text.condition_name(d.condition) .. ": " .. Text.condition_desc(d.condition) .. "."
 end
 
 -- Mejor racha entre todos los personajes (desbloquea las armas, R3.6).
@@ -113,11 +215,28 @@ end
 
 function M:choose(id)
     Sfx.play("ui")
-    local run = Run.new(id, self.weapon, self.seed)
+    local run
+    if self.mode == "pve" then
+        run = Run.new(id, self.weapon, self.seed)
+    elseif self.mode == "practice" then
+        run = Run.new(id, self.weapon, self.seed, "practice", { rival = self:rival_id() })
+    elseif self.challenge then
+        run = Run.new(id, self.weapon, self.seed, "pvp", { photo = self.challenge, most_wanted = self.challenge_mw })
+    else
+        run = Run.new(id, self.weapon, self.seed, self.mode)
+    end
     Screens.switch(require("src.ui.load_view"), run, self.seed)
 end
 
 function M:keypressed(key)
+    if key == "backspace" then return self:back() end
+    if self.mode == "daily" then
+        if key == "return" or key == "kpenter" or key == "space" then return self:start_daily() end
+        return
+    end
+    if self.mode == "practice" and (key == "left" or key == "right") then
+        return self:move_rival(key == "left" and -1 or 1)
+    end
     if key == "a" then return self:open_looks() end
     for _, w in ipairs(self:tiles()) do
         if w.key == key then self:set_weapon(w.id) return end
@@ -128,6 +247,15 @@ function M:keypressed(key)
 end
 
 function M:pointer_down(x, y)
+    if Style.inside(M.BACK, x, y) then return self:back() end
+    if self.mode == "daily" then
+        if Style.inside(M.START, x, y) then return self:start_daily() end
+        return
+    end
+    if self.mode == "practice" then
+        if Style.inside(M.RIVAL_PREV, x, y) then return self:move_rival(-1) end
+        if Style.inside(M.RIVAL_NEXT, x, y) then return self:move_rival(1) end
+    end
     if Style.inside(M.LOOKS, x, y) then return self:open_looks() end
     for _, w in ipairs(self:tiles()) do
         if Style.inside(w, x, y) then self:set_weapon(w.id) return end
@@ -168,10 +296,14 @@ local function draw_card(c, F, hover, best, t, weapon)
 
     -- Tecla y nombre a la izquierda, salud a la derecha
     love.graphics.setFont(F.name)
-    Style.color("sello")
-    love.graphics.print("[" .. c.key .. "]", x0, c.y + 6)
+    local nx = x0
+    if c.key then -- el desafío del día no lleva tecla: no se elige
+        Style.color("sello")
+        love.graphics.print("[" .. c.key .. "]", x0, c.y + 6)
+        nx = x0 + 40
+    end
     Style.color("tinta")
-    love.graphics.print(ch.name, x0 + 40, c.y + 6)
+    love.graphics.print(ch.name, nx, c.y + 6)
     love.graphics.setFont(F.body)
     Style.color("sello")
     love.graphics.printf("Salud " .. ch.hp, c.x, c.y + 8, c.w - 8, "right")
@@ -245,18 +377,81 @@ local function draw_tile(w, F, selected, hover)
     end
 end
 
+-- Desafío del día: el reto entero a la vista, sin nada que elegir.
+function M:draw_daily(F)
+    local d = self.daily
+    local line1, line2 = M.daily_lines(d)
+    love.graphics.setFont(F.body)
+    Style.color("tinta")
+    love.graphics.printf(line1, 16, 30, Canvas.W - 32, "center")
+    local c = { id = d.character, x = 170, y = 50, w = M.CARD.w, h = M.CARD.h }
+    draw_card(c, F, false, (self.best or {})[d.character], self.t or 0, d.weapon)
+    -- arma del reto
+    local W = Weapons[d.weapon]
+    local wy = c.y + c.h + 10
+    Style.card({ x = 60, y = wy, w = 520, h = 42 }, "tinta", 1)
+    love.graphics.setFont(F.body)
+    Style.color("tinta")
+    love.graphics.print("Arma: " .. W.name .. " (" .. W.capacity .. " recámaras)", 70, wy + 3)
+    love.graphics.print("Ventaja: " .. W.pro, 70, wy + 15)
+    Style.color("sello")
+    love.graphics.print("Inconveniente: " .. W.con, 70, wy + 27)
+    -- condición del duelo 1
+    local cy = wy + 52
+    Style.card({ x = 60, y = cy, w = 520, h = 30 }, "sello", 2)
+    love.graphics.setFont(F.body)
+    Style.color("sello")
+    Style.wrap(line2, 70, cy + 6, 500, "center")
+    local done = self:daily_done_line()
+    if done then
+        -- Intento gastado: botón apagado y el resultado guardado debajo.
+        Style.button({ x = M.START.x, y = M.START.y, w = M.START.w, h = M.START.h, label = "Intento de hoy gastado" },
+            F.body, false, false)
+        love.graphics.setFont(F.body)
+        Style.color("sello")
+        love.graphics.printf(done, 16, M.START.y + 26, Canvas.W - 32, "center")
+    else
+        Style.button(M.START, F.body, Style.inside(M.START, self.mx, self.my))
+    end
+end
+
+-- Práctica: selector del rival con flechas.
+function M:draw_rival(F)
+    local r = M.RIVAL
+    Style.card(r, "sello", 1)
+    love.graphics.setFont(F.body)
+    Style.color("tinta")
+    love.graphics.printf(M.rival_line(self:rival_id()), r.x, r.y + 2, r.w, "center")
+    Style.button(M.RIVAL_PREV, F.body, Style.inside(M.RIVAL_PREV, self.mx, self.my))
+    Style.button(M.RIVAL_NEXT, F.body, Style.inside(M.RIVAL_NEXT, self.mx, self.my))
+end
+
 function M:draw()
     Canvas.init()
     local F = Fonts.load()
     Canvas.begin()
     Style.poster()
 
-    love.graphics.setFont(F.title)
+    -- En la práctica el título va más pequeño: debajo cabe el selector del rival.
+    love.graphics.setFont(self.mode == "practice" and F.name or F.title)
     Style.color("sello")
-    love.graphics.printf("ELIGE PERSONAJE Y ARMA", 0, 6, Canvas.W, "center")
-    love.graphics.setFont(F.body)
-    Style.color("tinta")
-    love.graphics.printf(M.run_line(), 16, 28, Canvas.W - 32, "center")
+    love.graphics.printf(M.TITLES[self.mode], 0, self.mode == "practice" and 9 or 6, Canvas.W, "center")
+    Style.button(M.BACK, F.body, Style.inside(M.BACK, self.mx, self.my))
+    if self.mode == "daily" then
+        self:draw_daily(F)
+        Style.color("blanco")
+        Canvas.finish()
+        return
+    end
+    if self.mode == "practice" then
+        self:draw_rival(F)
+    else
+        love.graphics.setFont(F.body)
+        Style.color("tinta")
+        local line = M.run_line(self.mode)
+        if self.challenge then line = "Reto a " .. self.challenge.name .. ". Racha PvP: sin eventos ni jefes." end
+        love.graphics.printf(line, 16, 28, Canvas.W - 32, "center")
+    end
     Style.button(M.LOOKS, F.body, Style.inside(M.LOOKS, self.mx, self.my))
 
     local shown, hover_w = self.weapon, nil

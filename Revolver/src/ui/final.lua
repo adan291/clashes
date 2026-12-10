@@ -6,11 +6,12 @@ local Style = require("src.ui.style")
 local Canvas = require("src.ui.canvas")
 local Fonts = require("src.ui.fonts")
 local Text = require("src.ui.text")
-local Rivals = require("src.data.rivals")
+local Opponents = require("src.rules.opponents")
 local Sfx = require("src.ui.sfx")
 local Sprites = require("src.ui.sprites")
 local Save = require("src.save")
 local Stats = require("src.rules.stats")
+local Daily = require("src.rules.daily")
 local Unlocks = require("src.rules.unlocks")
 local Weapons = require("src.data.weapons")
 local Cosmetics = require("src.data.cosmetics")
@@ -29,18 +30,55 @@ function M:enter(run, seed)
     self.seed = seed
     self.mx, self.my = nil, nil
     local id = run.character.id
-    -- Mejor racha y desbloqueos en un solo guardado (Spec 006 R4.3, R3.6).
     local progress = Save.load_progress()
     self.prev_best = progress.best[id]
+    -- La práctica no cuenta: ni mejor racha, ni números, ni desbloqueos (Spec 007 R3.4).
+    if run.records == false then
+        self.new_best = false
+        self.unlocked = nil
+        self.best = self.prev_best or 0
+        return
+    end
+    -- Racha PvP (Spec 007 R4.7, D-077): su mejor marca va aparte; no toca la mejor racha del
+    -- personaje, ni la pizarra, ni los desbloqueos.
+    if run.mode == "pvp" then
+        self.prev_best = progress.pvp_best
+        self.new_best = M.save_pvp_best(run.streak)
+        self.unlocked = nil
+        self.best = self.new_best and run.streak or (self.prev_best or 0)
+        return
+    end
+    -- Mejor racha, desbloqueos, números y desafío del día en un solo guardado (Spec 006 R4.3,
+    -- R3.6; Spec 007 R3.2, R3.3).
     local res = Unlocks.check(progress, { character = id, streak = run.streak })
     self.new_best = run.streak > 0 and run.streak > (self.prev_best or 0)
     self.unlocked = { cosmetics = res.cosmetics, weapons = res.weapons }
-    if self.new_best or #res.cosmetics > 0 then
-        progress.best = res.best
-        for _, c in ipairs(res.cosmetics) do progress.unlocked[c] = true end
-        if not Save.save_progress(progress) then self.new_best = false end
+    progress.best = res.best
+    for _, c in ipairs(res.cosmetics) do progress.unlocked[c] = true end
+    if run.mode == "pve" or run.mode == "daily" then
+        progress.stats = Stats.record(progress.stats, M.game_of(run))
     end
+    if run.mode == "daily" then
+        progress.daily = Daily.finish(progress.daily, run.seed, run.streak) or progress.daily
+    end
+    if not Save.save_progress(progress) then self.new_best = false end
     self.best = self.new_best and run.streak or (self.prev_best or 0)
+end
+
+-- Guarda la racha PvP si supera la mejor guardada (también al dejar la racha en La Horca).
+-- true si es nueva mejor y se guardó.
+function M.save_pvp_best(streak)
+    local progress = Save.load_progress()
+    if streak <= 0 or streak <= (progress.pvp_best or 0) then return false end
+    progress.pvp_best = streak
+    return Save.save_progress(progress) and true or false
+end
+
+-- La partida terminada tal como la suma Stats.record.
+function M.game_of(run)
+    return { character = run.character.id, weapon = run.weapon_id, streak = run.streak,
+        bosses = run.bosses_beaten, lost_to = run.result == "lost" and run.rival_id or nil,
+        damage = run.damage_by_bullet }
 end
 
 -- Aviso de lo desbloqueado en esta partida (nil si nada): una línea con los nombres.
@@ -63,7 +101,11 @@ end
 -- La racha no tiene fin fijo: la partida siempre termina en derrota (Spec 004 R1.1).
 function M:summary()
     local run = self.run
-    local rival = Rivals[run.rival_id].name
+    local rival = Opponents.run_name(run)
+    -- La práctica (Spec 007 R3.4) es un duelo suelto: también se puede ganar.
+    if run.mode == "practice" and run.result == "won" then
+        return "HAS GANADO", "Has vencido a " .. rival .. " en la práctica."
+    end
     return "HAS PERDIDO", rival .. " te ha ganado en el duelo " .. run:duel_number() .. "."
 end
 
@@ -73,7 +115,9 @@ function M:stats_lines()
     local run = self.run
     local streak = "Racha: " .. duels(run.streak) .. "."
     local best
-    if self.new_best then
+    if run.mode == "pvp" then
+        best = self.new_best and "NUEVA MEJOR RACHA PvP." or ("Mejor racha PvP: " .. duels(self.best) .. ".")
+    elseif self.new_best then
         best = "NUEVA MEJOR RACHA de " .. run.character.name .. "."
     else
         best = "Mejor racha de " .. run.character.name .. ": " .. duels(self.best) .. "."
@@ -87,12 +131,24 @@ end
 function M:buttons()
     local B = M.BUTTON
     local y = self:unlock_line() and B.y + 12 or B.y -- con aviso de desbloqueo, un poco más abajo
-    return { { key = "space", label = "[Espacio] Otra partida", x = B.x, y = y, w = B.w, h = B.h } }
+    local label = M.AGAIN[self.run.mode] or M.AGAIN.pve
+    return { { key = "space", label = label, x = B.x, y = y, w = B.w, h = B.h } }
 end
 
+M.AGAIN = { pve = "[Espacio] Otra partida", pvp = "[Espacio] Volver a La Horca",
+    practice = "[Espacio] Otra práctica", daily = "[Espacio] Volver al Polvorín" }
+
+-- Otra partida en el mismo modo (Spec 007 R3.1); el desafío del día vuelve al Polvorín.
 function M:again()
     Sfx.play("ui")
-    Screens.switch(require("src.ui.select"), self.seed + 1)
+    local mode = self.run.mode or "pve"
+    if mode == "daily" then
+        return Screens.switch(require("src.ui.polvorin_view"), self.seed + 1)
+    end
+    if mode == "pvp" then -- la derrota reinicia la racha PvP: se vuelve a la sala sin partida
+        return Screens.switch(require("src.ui.horca_view"), self.seed + 1)
+    end
+    Screens.switch(require("src.ui.select"), self.seed + 1, nil, mode ~= "pve" and mode or nil)
 end
 
 function M:keypressed(key)

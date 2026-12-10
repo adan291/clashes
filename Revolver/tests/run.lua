@@ -20,6 +20,12 @@ function R.run_all()
     end
     table.sort(files)
 
+    -- Las pantallas guardan fotos al ganar: que las pruebas no ensucien las del jugador.
+    local Photos = require("src.photos")
+    local photos_tmp = "photos_test_run.txt"
+    love.filesystem.remove(photos_tmp)
+    Photos.set_file(photos_tmp)
+
     local passed, failed = 0, 0
     for _, file in ipairs(files) do
         local module = "tests." .. file:gsub("%.lua$", "")
@@ -39,6 +45,9 @@ function R.run_all()
             end
         end
     end
+
+    Photos.set_file()
+    love.filesystem.remove(photos_tmp)
 
     print(string.format("Pruebas: %d correctas, %d fallidas, %d archivos", passed, failed, #files))
     return failed

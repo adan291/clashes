@@ -22,6 +22,7 @@ local Sfx = require("src.ui.sfx")
 local Text = require("src.ui.text")
 local Preview = require("src.rules.preview")
 local Rivals = require("src.data.rivals")
+local Opponents = require("src.rules.opponents")
 local Balance = require("src.data.run")
 local Style = require("src.ui.style")
 local Figure = require("src.ui.figure")
@@ -930,7 +931,7 @@ function M:draw()
     local head_w = 620 - head_x
     love.graphics.setFont(F.body)
     color("tinta")
-    local rival = Rivals[run.rival_id]
+    local rival = { name = Opponents.run_name(run) }
     local duel_text = "Duelo " .. run:duel_number() .. " contra " .. rival.name .. "."
     if self.reload then duel_text = "Tu salud en el duelo " .. run:duel_number() .. ":" end
     love.graphics.print(duel_text, 20, 46)

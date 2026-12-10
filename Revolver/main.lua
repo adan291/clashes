@@ -17,6 +17,8 @@
 --                             condición si se pide); busca desde --seed (solo capturas)
 --   --reward                  con --duel N, abre la recompensa tras ganar el duelo N-1
 --   --final                   con --char, el bot juega la racha entera y abre la pantalla final
+--   --pvp                     con --char, el bot gana un reto PvP a un Most Wanted y se abre la
+--                             recompensa de 4 balas; S la pasa y vuelve a La Horca (solo capturas)
 --   --savefile F              usa F (carpeta de guardado) para la mejor racha en vez de best.txt
 --                             (capturas sin tocar la marca real)
 --                             Música solo al jugar (no con --test, --sim ni --frames).
@@ -43,6 +45,7 @@ local function parse(args)
         if a == "--cond" then mode.cond = args[i + 1] end
         if a == "--reward" then mode.reward = true end
         if a == "--final" then mode.final = true end
+        if a == "--pvp" then mode.pvp = true end
         if a == "--savefile" then mode.savefile = args[i + 1] end
         if a == "--add" then
             for k in (args[i + 1] or ""):gmatch("[^,]+") do mode.add[#mode.add + 1] = k end
@@ -84,6 +87,8 @@ function love.load(args)
         local report = Sim.run(mode.sims, false, order)
         print(Sim.format(report, Sim.run(mode.sims, true, order)))
         print(Sim.format_matrix(report))
+        -- Spec 007 R4.7: racha PvP con el bot contra los pistoleros del pueblo.
+        print(Sim.format_pvp(Sim.run_pvp(mode.sims, order)))
         love.event.quit(0)
         return
     end
@@ -95,6 +100,10 @@ function love.load(args)
     if not mode.frames then Music.start() end
     Screens.on_change = Music.on_screen
     if mode.savefile then require("src.save").set_file(mode.savefile) end
+    -- Opciones guardadas (Spec 007 R2.5). En capturas no se toca la ventana.
+    local Settings = require("src.settings")
+    Settings.video = not mode.frames
+    Settings.apply(require("src.save").load_options())
     if mode.char and mode.event then
         -- Solo capturas: partida real hasta el evento pedido (el bot juega el duelo 1).
         local Run, Bot = require("src.rules.run"), require("src.rules.bot")
@@ -112,6 +121,26 @@ function love.load(args)
         if not run then error("no sale el evento " .. tostring(mode.event) .. " en 5000 semillas") end
         print("evento " .. mode.event .. " con la semilla " .. seed)
         Screens.push(require("src.ui.event_view"), run, seed)
+    elseif mode.char and mode.pvp then
+        -- Solo capturas (Spec 007 R4.7, R4.8): el bot gana el primer reto de una racha PvP contra el
+        -- pistolero del pueblo de más racha (Most Wanted) y se abre la recompensa.
+        local Run, Bot = require("src.rules.run"), require("src.rules.bot")
+        local Townsfolk = require("src.data.townsfolk")
+        local photo = Townsfolk[#Townsfolk]
+        local found
+        for s = seed, seed + 5000 do
+            local r = Run.new(mode.char, mode.weapon, s, "pvp", { photo = photo, most_wanted = true })
+            Bot.load_and_spin(r)
+            Bot.play_duel(r.duel)
+            if r.duel.winner == "player" then
+                r:finish_duel()
+                found, seed = r, s
+                break
+            end
+        end
+        if not found then error("el bot no gana el reto en 5000 semillas") end
+        print("reto PvP ganado con la semilla " .. seed)
+        Screens.push(require("src.ui.reward"), found, seed)
     elseif mode.char and mode.final then
         -- Solo capturas: el bot juega la racha hasta perder y se abre el final.
         local Run, Bot = require("src.rules.run"), require("src.rules.bot")
@@ -158,7 +187,7 @@ function love.load(args)
         for _, id in ipairs(mode.add) do run.bandolier:add(id) end
         Screens.push(require("src.ui.load_view"), run, seed)
     else
-        Screens.push(require("src.ui.select"), seed)
+        Screens.push(require("src.ui.street_view"), seed)
     end
     -- Cada tecla espera a que termine la animación anterior (se salta de golpe); la animación de
     -- la última queda en marcha para poder capturarla a mitad con --frames.
@@ -197,10 +226,19 @@ function love.draw()
 end
 
 function love.keypressed(key)
+    -- Mientras se escribe (el nombre en Opciones), Esc, M y N son de la pantalla.
+    if Screens and Screens.captures_text() then
+        Screens.keypressed(key)
+        return
+    end
     if key == "escape" then love.event.quit(0) return end
     if Sheet and Sheet.keypressed then Sheet.keypressed(key) end
     if Music and Music.enabled and Music.keypressed(key) then return end
     if Screens then Screens.keypressed(key) end
+end
+
+function love.textinput(text)
+    if Screens then Screens.textinput(text) end
 end
 
 function love.mousepressed(x, y, button)

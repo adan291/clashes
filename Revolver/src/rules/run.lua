@@ -12,7 +12,7 @@
 --   run:choose_event(elección)                 -- true, o nil y motivo sin cambiar nada; pasa a "reward"
 --   run:skip_event()                           -- no hace nada en el evento; pasa a "reward"
 --
--- Fases: "load", "duel", "event", "reward", "over". No hay número fijo de duelos: cada victoria
+-- Fases: "load", "duel", "event", "reward", "challenge" (solo en la racha de retos PvP), "over". No hay número fijo de duelos: cada victoria
 -- suma 1 a run.streak (duelos ganados) y sigue; la primera derrota pasa a "over" con
 -- run.result = "lost". run:duel_number() = run.streak + 1 es el duelo que se carga, se juega o
 -- se acaba de perder.
@@ -65,9 +65,12 @@ local Events = require("src.rules.events")
 local Balance = require("src.data.run")
 local Weapons = require("src.data.weapons")
 local Health = require("src.rules.health")
+local Daily = require("src.rules.daily")
 
 local M = {}
 M.__index = M
+
+local MODES = { pve = true, pvp = true, practice = true, daily = true }
 
 local function check_phase(self, phase, what)
     if self.phase ~= phase then
@@ -78,7 +81,7 @@ end
 -- Pasos 1-2 y 4-5 del orden del azar: rival y condición del duelo n, sin repetir el rival del
 -- duelo anterior. La condición queda en next_opponent.condition (la de un jefe es la suya).
 local function roll_duel(self, n)
-    local o = Opponents.pick(n, self.rival_id, self.rng)
+    local o = Opponents.pick(n, self.rival_id, self.rng, self.mode == "pvp")
     o.condition = Conditions.roll(n, o.boss, o, self.rng)
     self.next_opponent = o
     self.next_rival_id = o.id
@@ -97,17 +100,36 @@ end
 -- Pasos 6 y 7: evento (si sale) y ofertas de la recompensa, las dos cosas al ganar, para que las
 -- ofertas no dependan de lo que se elija en el evento. Con evento la fase es "event"; si no, "reward".
 local function open_event_and_reward(self, count)
-    local id = Events.roll(self.streak, self.last_event, self.rng)
+    -- PvP (R4.7): sin eventos, y sin tirar el generador para decidirlo.
+    local id = self.mode ~= "pvp" and Events.roll(self.streak, self.last_event, self.rng) or nil
     self.event = id and Events.open(id, self.rng) or nil
     if id then self.last_event = id end
     self.reward = Events.draw(count, self.rng)
     self.phase = self.event and "event" or "reward"
 end
 
--- Run.new(personaje, arma, semilla). Compatibilidad: Run.new(personaje, semilla) usa el arma por
--- defecto (si el segundo argumento no es un texto y no hay tercero, es la semilla).
-function M.new(character_id, weapon_id, seed)
+-- Run.new(personaje, arma, semilla, modo, extra). Compatibilidad: Run.new(personaje, semilla) usa el
+-- arma por defecto (si el segundo argumento no es un texto y no hay tercero, es la semilla).
+-- Modos (Spec 007; D-079, D-082), por defecto "pve", que no cambia nada:
+--   "pve"      racha normal.
+--   "pvp"      racha PvP (R4.7): cartuchera inicial del personaje, sin eventos ni jefes, recompensa
+--              tras cada victoria; la derrota termina la partida (la siguiente empieza de cero).
+--   "practice" un solo duelo contra extra.rival (id de src/data/rivals.lua), con extra.condition
+--              opcional (R3.4). Al terminarlo, fase "over" con run.result "won" o "lost"; no hay
+--              racha (run.streak queda en 0).
+--              Con extra.photo (una foto de src/photos.lua; extra.most_wanted si está en el muro)
+--              es una racha de retos (run.challenges): el rival del duelo 1 es esa foto
+--              (Opponents.from_photo) y, tras cada recompensa, la fase es "challenge" hasta que
+--              run:challenge(foto, most_wanted) fija el rival siguiente. Ganar a un Most Wanted
+--              ofrece Balance.most_wanted_reward_count balas en vez de Balance.reward_count (R4.8).
+--   "daily"    desafío del día (R3.3): racha PvE cuyo duelo 1 trae la condición que sale de la
+--              semilla (Daily.from_seed). Personaje y arma los pasa quien llama (Daily.from_date).
+-- run.mode es el modo; run.records es false en la práctica (sin estadísticas ni desbloqueos).
+function M.new(character_id, weapon_id, seed, mode, extra)
     if seed == nil and type(weapon_id) ~= "string" then weapon_id, seed = nil, weapon_id end
+    mode = mode or "pve"
+    if not MODES[mode] then error("modo desconocido: " .. tostring(mode), 2) end
+    extra = extra or {}
     weapon_id = weapon_id or Weapons.default
     local w = Weapons[weapon_id]
     if type(w) ~= "table" or not w.capacity then error("arma desconocida: " .. tostring(weapon_id), 2) end
@@ -125,13 +147,34 @@ function M.new(character_id, weapon_id, seed)
     self.bullets = {}
     for i = 1, self.weapon.capacity do self.bullets[i] = c.bullets[i] or false end
     self.streak = 0
+    self.seed = seed -- el desafío del día la usa como clave de la fecha (Spec 007 R3.3)
+    self.player_name = nil -- nombre y aspectos para la foto (set_profile)
+    self.look = {}
+    self.bosses_beaten = {} -- ids de los jefes vencidos en esta partida, en orden (R3.2, R3.5)
     self.damage_by_bullet = Stats.new()
     self.result = nil
     self.reward = nil
     self.event = nil
     self.last_event = nil
     self.bonus_next_duel = nil
-    roll_duel(self, 1)
+    self.mode = mode
+    self.records = mode ~= "practice"
+    if mode == "practice" then
+        local cond = extra.condition
+        if cond ~= nil and not Daily.is_condition(cond) then error("condición desconocida: " .. tostring(cond), 2) end
+        self.next_opponent = Opponents.fixed(extra.rival, cond)
+        self.next_rival_id = self.next_opponent.id
+    elseif extra.photo ~= nil then
+        -- Reto de La Horca (R4.6): el rival del duelo 1 es la foto elegida; sin tiradas del generador.
+        -- Tras cada victoria la racha espera el reto siguiente (fase "challenge", run:challenge).
+        if mode ~= "pvp" then error("extra.photo solo vale en el modo pvp", 2) end
+        self.challenges = true
+        self.next_opponent = Opponents.from_photo(extra.photo, w.capacity, extra.most_wanted)
+        self.next_rival_id = self.next_opponent.id
+    else
+        roll_duel(self, 1)
+        if mode == "daily" then self.next_opponent.condition = Daily.from_seed(seed).condition end
+    end
     open_load(self)
     return self
 end
@@ -192,11 +235,43 @@ function M:finish_duel()
         self.result = "lost"
         return
     end
+    if self.mode == "practice" then -- un solo duelo: sin racha, curación, evento ni recompensa
+        self.phase = "over"
+        self.result = "won"
+        return
+    end
+    if self.opponent.boss then self.bosses_beaten[#self.bosses_beaten + 1] = self.opponent.id end
     self.streak = self.streak + 1
     self.healed = math.min(Health.max(self), self.hp + Balance.heal_between_duels) - self.hp
     self.hp = self.hp + self.healed
+    if self.challenges then
+        -- Racha de retos (R4.7, R4.8): el rival siguiente lo elige el jugador (run:challenge); ganar a
+        -- un Most Wanted ofrece Balance.most_wanted_reward_count balas. Sin tirada de rival.
+        open_event_and_reward(self, self.opponent.most_wanted and Balance.most_wanted_reward_count
+            or Balance.reward_count)
+        return
+    end
     roll_duel(self, self.streak + 1)
     open_event_and_reward(self, self.opponent.boss and Balance.boss_reward_count or Balance.reward_count)
+end
+
+-- Tras la recompensa: carga del duelo siguiente o, en la racha de retos, espera del reto siguiente.
+local function after_reward(self)
+    if self.challenges then
+        self.duel, self.reward, self.load = nil, nil, nil
+        self.phase = "challenge"
+        return
+    end
+    open_load(self)
+end
+
+-- Reto siguiente de la racha PvP (fase "challenge", R4.6): la foto que elige el jugador en La Horca,
+-- Most Wanted o no (R4.8). Pasa a la carga. Sin azar.
+function M:challenge(photo, most_wanted)
+    check_phase(self, "challenge", "no se espera ningún reto")
+    self.next_opponent = Opponents.from_photo(photo, self.weapon.capacity, most_wanted)
+    self.next_rival_id = self.next_opponent.id
+    open_load(self)
 end
 
 -- Evento del camino en curso (fase "event"): { id, offer }. Copia.
@@ -249,27 +324,40 @@ function M:choose_reward(bullet_id, discard)
         error("la cartuchera no está llena: no hace falta descartar", 2)
     end
     b:add(bullet_id)
-    open_load(self)
+    after_reward(self)
 end
 
 function M:skip_reward()
     check_phase(self, "reward", "no hay recompensa ahora")
-    open_load(self)
+    after_reward(self)
 end
 
--- Datos simples (R1.4): personaje, cartuchera y carga (la que se edita en fase "load"; si no,
--- la última cerrada).
+-- Datos simples (R1.4): personaje, arma, cartuchera, carga (la que se edita en fase "load"; si no,
+-- la última cerrada), nombre y aspectos (set_profile) y racha (duelos ganados). Es la foto de R4.1.
 function M:to_data()
     local load = self.load and self.load:to_data() or {}
     if not self.load then
         for i = 1, self.weapon.capacity do load[i] = self.bullets[i] end
     end
+    local look = {}
+    for layer, id in pairs(self.look) do look[layer] = id end
     return {
         character = self.character.id,
         weapon = self.weapon_id,
         bandolier = self.bandolier:to_data(),
         load = load,
+        name = self.player_name,
+        look = look,
+        streak = self.streak,
     }
+end
+
+-- Nombre del jugador y aspectos equipados por capa (Spec 007 R4.1), para la foto de to_data().
+-- La partida no los usa en ninguna regla; los pone quien la crea (la pantalla, con el guardado).
+function M:set_profile(name, look)
+    self.player_name = name
+    self.look = {}
+    for layer, id in pairs(look or {}) do self.look[layer] = id end
 end
 
 return M
