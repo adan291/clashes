@@ -72,6 +72,7 @@ local function build(def)
     end
     for i = #load + 1, capacity do load[i] = false end
     return {
+        version = 2,
         name = def.name,
         character = def.character,
         weapon = def.weapon,

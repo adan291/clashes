@@ -345,7 +345,7 @@ function S.test_la_lista_de_teclas_esta_al_dia()
     local by = {}
     for _, k in ipairs(Options.keys) do by[k[1] .. "|" .. k[2]] = k[3] end
     t.eq(by["Duelo|G / R"], "girar / recargar")
-    t.truthy(by["Duelo|D"] and by["Duelo|D"]:find("dos", 1, true))
+    t.eq(by["Duelo|Espacio / D / F"], "caño izquierdo / derecho / ambos")
     t.eq(by["Siempre|Esc"], "abandonar o volver")
 end
 

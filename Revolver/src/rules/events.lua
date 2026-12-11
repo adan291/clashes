@@ -32,7 +32,8 @@ local Cfg = Balance.events
 
 function M.roll(streak, previous, rng)
     if Opponents.is_boss(streak) then return nil end
-    if rng:random(Cfg.chance[2]) > Cfg.chance[1] then return nil end
+    local forced = streak % 2 == 0
+    if not forced and rng:random(Cfg.chance[2]) > Cfg.chance[1] then return nil end
     local options = {}
     for _, id in ipairs(Cfg.list) do
         if id ~= previous then options[#options + 1] = id end

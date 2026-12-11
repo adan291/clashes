@@ -98,22 +98,22 @@ El jugador elige arma en la selección (Q W E R), junto al personaje. Parámetro
 | Arma | Recámaras | Gira al empezar y al recargar | Giros voluntarios | Disparo | Recarga | Salud | Se desbloquea |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Revólver | 6 en círculo | Sí | 2 | 1 recámara | 1 turno | +0 | Desde el principio |
-| Recortada | 2 en fila, no circular | Sí (si cae en el caño 2, solo tiene esa bala) | 0 | Uno o los dos caños (Espacio o D) | 1 turno | -2 | Mejor racha de 3 |
+| Recortada | 2 caños independientes | No | 0 | Izquierdo, derecho o ambos (Espacio / D / F) | 1 turno | -2 | Mejor racha de 3 |
 | Carabina | 8 en fila, no circular | No (recargar vuelve a la 1) | 0 | 1 recámara | 1 turno | +0 | Mejor racha de 6 |
 | Trilladora | 12 en círculo | No | 0 | 3 recámaras seguidas | 2 turnos | -2 | Mejor racha de 10 |
 
 - Desbloqueo con la mejor racha de cualquier personaje. Las bloqueadas se ven en la selección con su condición.
-- **Arma no circular:** sin balas por delante del puntero, la recarga es obligatoria.
+- **Arma no circular:** sin balas por delante del puntero, la recarga es obligatoria. La Recortada es la excepción: recarga solo cuando sus dos caños están gastados o vacíos.
 - **Disparo de varias recámaras:** cada recámara se resuelve entera y en orden; se corta si alguien cae a 0. Los rasgos de personaje, el Lazo y la cadena se aplican por recámara (El Chico dobla la recámara 1 aunque salga dentro de un disparo de varias).
-- **Recortada:** con dos balas vivas por delante, el duelo ofrece "[Espacio] Disparar uno: bala" y "[D] Disparar los dos: bala + bala". Con una, solo "Disparar uno".
+- **Recortada:** sus caños no usan puntero ni giran. Espacio dispara el izquierdo, D el derecho y F descarga ambos; si descarga los dos, salen en orden de carga (izquierdo y luego derecho). Mientras quede una bala viva, se puede elegir ese caño y no obliga a recargar.
 - **Trilladora:** "Ahora" describe el disparo entero: "Un disparo de 3: A + B + C".
 - **Recarga de varios turnos:** quien recarga pierde `reload_turns - 1` turnos y el otro los juega seguidos; a quien espera no se le aplican quemaduras, mechas ni pérdida de escudo.
-- **El Tahúr** no tiene efecto con Carabina ni Trilladora (no giran); con la Recortada elige caño en los giros automáticos.
-- **Equilibrio:** con el bot, ninguna combinación de personaje y arma debe tener una racha mediana de más del doble que la peor (D-069). Con 2000 partidas da 2,00 (en el límite); con las 200 del check, 2,17 (FUERA DE RANGO, aviso que no hace fallar el check). La medida se revisa en la Spec 010.
+- **El Tahúr** no tiene efecto con Recortada, Carabina ni Trilladora (no giran).
+- **Equilibrio:** objetivo: ninguna combinación de personaje y arma debe tener una racha mediana de más del doble que la peor. Tras D-093, el `check.ps1` de 200 partidas mide 3,00 (El Chico con Recortada 9,0 frente a La Viuda con Trilladora 3,0): **fuera de rango**. Es una consecuencia medida de devolver la elección de caño; no se ha aplicado otro ajuste de balance sin decisión del usuario. La medida se revisa en la futura Spec 009.
 
 ### El arma del rival
 
-Hoy el rival usa la misma arma que el jugador (D-036, D-067): su tambor fijo de 6 se recorta o se completa con vacías hasta la capacidad (con la Recortada, El Forastero queda con Plomo y una vacía; con la Trilladora, 6 balas y 6 vacías). Las fotos de La Horca también. Es el hallazgo I1/B3 de la auditoría; se decide en la Spec 009 (un arma por lado) **(no hecho)**.
+Cada lado del duelo tiene arma propia (D-095). Los rivales diseñados llevan por ahora Revólver, con su tambor fijo de 6; el arma del jugador no recorta ni rellena su carga. Las fotos de La Horca conservan su arma, carga y rasgo de personaje. Las fotos locales antiguas sin versión se descartan al leerlas, porque no pueden representar fielmente su arma y rasgo.
 
 ## El duelo
 
@@ -145,7 +145,9 @@ Por turnos. Empieza el jugador.
 
 ## Recarga del rival
 
-- El rival no recarga por voluntad. Si al empezar su turno no le quedan balas, ese turno recarga sus mismas balas en el mismo orden y gira (si el arma gira).
+- Cada rival declara un comportamiento. `fixed` dispara y solo recarga cuando no le queda bala; `steady` recarga antes de gastar su última bala viva; `tactical`, además, gira si apunta a una recámara vacía o gastada y todavía puede girar, y recarga si su bala actual sería absorbida por el escudo.
+- La intención y el turno real usan esa misma decisión: antes de que ocurra se anuncia "Recarga" o "Gira". Ambos eventos dejan línea en el registro.
+- Al recargar, recupera su propia última carga completa, sin añadir vacías, y gira solo si su arma gira. Los rivales diseñados actuales siguen en `fixed` hasta su rediseño aprobado.
 - Intención: cuando su bala actual es la última, "Después" dice **Recarga**; cuando le toca recargar, "Intención" dice **Recarga**.
 
 ## Balas (11)
@@ -191,7 +193,7 @@ La salud máxima en la partida es la del personaje más el `max_hp_mod` del arma
 
 ## Rivales (7)
 
-Todos tienen tambor fijo de 6, siempre disparan, no giran por voluntad y recargan cuando se quedan sin balas. Datos en `src/data/rivals.lua` (D-047, D-052).
+Todos tienen por ahora revólver de 6 y comportamiento `fixed`: disparan y recargan al no quedar balas. Los niveles `steady` y `tactical` están implementados pero se asignarán con los rivales rediseñados, tras aprobar ese diseño. Datos en `src/data/rivals.lua` (D-047, D-052, D-096).
 
 | Rival | Salud | Tambor (fijo) | Dónde sale |
 | --- | --- | --- | --- |
@@ -207,7 +209,7 @@ Todos tienen tambor fijo de 6, siempre disparan, no giran por voluntad y recarga
 - **Jefes:** cada 5 duelos, por turno (sin azar). Su recompensa ofrece 4 balas. Tras un jefe no hay evento.
 - **Escalado:** desde el duelo 8, +1 de salud cada 2 duelos (8 y 9: +1; 10 y 11: +2...), también a los jefes.
 - Ningún rival lleva todavía Esquiva, Whisky ni Lazo.
-- **Curva:** casi todas las rachas mueren en el primer jefe y nadie pasa del Juez (B2 de la auditoría). Se revisa en la Spec 010.
+- **Curva:** casi todas las rachas mueren en el primer jefe y nadie pasa del Juez (B2 de la auditoría). La Spec 009 aprobada medirá distribución, IA de rival y balance de balas; absorbe la antigua Spec 010.
 
 ## Condiciones del duelo (3)
 
@@ -283,7 +285,7 @@ Retroceso vuelve a la calle.
 - **Ficha:** personaje, arma, racha y las 2 primeras recámaras. Intro = Retar.
 - **Retar:** selección en modo PvP, carga normal con tu cartuchera y duelo. La máquina dispara la foto con el bot del rival y su carga guardada, con la salud de su personaje y arma, sin jefe ni condición.
 - **Racha PvP** (D-077, D-087): separada de la PvE. Tras ganar y elegir recompensa se vuelve a La Horca con la racha en curso y se elige el siguiente reto. Retroceso dos veces deja la racha. Perder la termina. Solo guarda su mejor marca (`pvp.best`): no toca la mejor racha del personaje, la pizarra ni los desbloqueos.
-- **Limitación conocida:** la foto dispara con el arma del jugador y sin el rasgo de su personaje; con armas de fila las rachas PvP del bot llegan al tope de 50 (B3 de la auditoría, Spec 009).
+- **Limitación conocida:** con armas de fila las rachas PvP del bot llegan al tope de 50 (B3 de la auditoría, Spec 009). La foto conserva ya su arma y rasgo de personaje; falta que el bot decida los caños de la Recortada como el bot del jugador.
 - **No hecho (hito 6):** fotos de otros jugadores, servidor, tabla semanal, Most Wanted global, "el que cazó a X" en el cartel, posición y "te retaron N veces" en la ficha, moderación de nombres, verificación de duelos en servidor.
 - **PvP en directo (no hecho, hito 6, D-076):** al entrar se buscaría rival en directo un tiempo corto (provisional 20 s) y, si no hay nadie, se ofrecería retar a una foto; la foto siempre se marca como "foto". Carga simultánea (máx. 45 s), turnos con reloj (20 s), abandonar cuenta como derrota. El servidor ejecuta las reglas y los clientes solo envían decisiones. LÖVE 11.5 trae `enet`, sin librerías nuevas.
 
@@ -348,4 +350,5 @@ Cada disparo debe verse sin leer texto:
 - Spec 004 (hito 3): ¿una racha engancha? ¿Eventos y condiciones hacen cargar distinto? Objetivo provisional con el bot: mediana de racha entre 4 y 8 por personaje y menos del 5 % de rachas por encima de 20.
 - Spec 006: ¿el duelo se siente como un enfrentamiento entre pistoleros? ¿Las armas se juegan distinto? ¿Apetece desbloquear aspectos? ¿La música acompaña?
 - Spec 007: ¿entrar por la puerta de un saloon hace que apetezca otra partida? ¿Retar a una foto se siente distinto de un rival diseñado?
-- Spec 008, tarea 8: tres partidas del usuario (racha, desafío y La Horca) con sus notas, que deciden las Specs 009 y 010.
+- Spec 008: quedan capturas de curación/escudo en el duelo y la prueba global de usuario se hará tras cerrar las Specs aprobadas.
+- Spec 009: rivales y ritmo de la racha; incluye armas por lado, IA rival, curva, equilibrio de balas, desbloqueos y PvP. Absorbe la antigua Spec 010.

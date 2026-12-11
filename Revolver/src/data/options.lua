@@ -51,7 +51,7 @@ M.keys = {
     { "Carga", "Retroceso", "vaciar la recámara" },
     { "Carga", "Espacio o Intro", "cerrar y girar" },
     { "Duelo", "Espacio", "disparar" },
-    { "Duelo", "D", "disparar los dos caños" },
+    { "Duelo", "Espacio / D / F", "caño izquierdo / derecho / ambos" },
     { "Duelo", "G / R", "girar / recargar" },
     { "Duelo", "1 / 2", "elegir giro (El Tahúr)" },
     { "Siempre", "M / N", "sin música / efectos" },

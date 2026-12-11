@@ -26,6 +26,7 @@ local Balance = require("src.data.run")
 local M = {}
 
 M.DEFAULT_FILE = "photos.txt"
+M.VERSION = 2
 local file = M.DEFAULT_FILE
 
 -- Cambia el archivo (las pruebas usan uno temporal). Sin argumento vuelve al de siempre.
@@ -48,6 +49,7 @@ end
 -- Devuelve una copia limpia de la foto o nil y el motivo.
 local function check(p)
     if type(p) ~= "table" then return nil, "no es una foto" end
+    if p.version ~= M.VERSION then return nil, "versión de foto no compatible" end
     if not Settings.valid_name(p.name) then return nil, "nombre no válido" end
     local c = type(p.character) == "string" and Characters[p.character]
     if type(c) ~= "table" or not c.bullets then return nil, "personaje desconocido" end
@@ -86,7 +88,7 @@ local function check(p)
             load[i] = false
         end
     end
-    return { name = p.name, character = p.character, weapon = p.weapon, streak = p.streak, look = look,
+    return { version = M.VERSION, name = p.name, character = p.character, weapon = p.weapon, streak = p.streak, look = look,
         bandolier = { max = b.max, bullets = bullets }, load = load, town = p.town == true }
 end
 
@@ -102,7 +104,7 @@ local function encode(p)
     for _, layer in ipairs(sorted_layers(p.look)) do look[#look + 1] = layer .. "=" .. p.look[layer] end
     local load = {}
     for i, id in ipairs(p.load) do load[i] = id or "-" end
-    return table.concat({ p.name, p.character, p.weapon, string.format("%d", p.streak),
+    return table.concat({ tostring(p.version), p.name, p.character, p.weapon, string.format("%d", p.streak),
         #look > 0 and table.concat(look, ",") or "-", string.format("%d", p.bandolier.max),
         #p.bandolier.bullets > 0 and table.concat(p.bandolier.bullets, ",") or "-",
         table.concat(load, ",") }, "\t")
@@ -116,21 +118,22 @@ end
 
 local function decode(line)
     local f = split(line, "\t")
-    if #f ~= 8 then return nil end
+    -- Las líneas sin versión son fotos antiguas: se descartan deliberadamente (D-095).
+    if #f ~= 9 or tonumber(f[1]) ~= M.VERSION then return nil end
     local look = {}
-    if f[5] ~= "-" then
-        for _, pair in ipairs(split(f[5], ",")) do
+    if f[6] ~= "-" then
+        for _, pair in ipairs(split(f[6], ",")) do
             local layer, id = pair:match("^([%a_][%w_]*)=([%a_][%w_]*)$")
             if not layer then return nil end
             look[layer] = id
         end
     end
     local bullets = {}
-    if f[7] ~= "-" then bullets = split(f[7], ",") end
+    if f[8] ~= "-" then bullets = split(f[8], ",") end
     local load = {}
-    for i, id in ipairs(split(f[8], ",")) do load[i] = id ~= "-" and id or false end
-    local streak, max = f[4]:match("^%d+$") and #f[4] <= 9 and tonumber(f[4]), f[6]:match("^%d+$") and #f[6] <= 2 and tonumber(f[6])
-    return check({ name = f[1], character = f[2], weapon = f[3], streak = streak, look = look,
+    for i, id in ipairs(split(f[9], ",")) do load[i] = id ~= "-" and id or false end
+    local streak, max = f[5]:match("^%d+$") and #f[5] <= 9 and tonumber(f[5]), f[7]:match("^%d+$") and #f[7] <= 2 and tonumber(f[7])
+    return check({ version = tonumber(f[1]), name = f[2], character = f[3], weapon = f[4], streak = streak, look = look,
         bandolier = { max = max, bullets = bullets }, load = load })
 end
 

@@ -54,7 +54,7 @@ $outOfRange = @($simOut | Where-Object { $_ -match "FUERA DE RANGO" })
 
 if ($outOfRange.Count -gt 0) {
     Write-Output ""
-    Write-Output "AVISO: la simulacion da FUERA DE RANGO (no hace fallar el check; se revisa en la Spec 010):"
+    Write-Output "AVISO: la simulacion da FUERA DE RANGO (no hace fallar el check; se revisa en la Spec 009, tarea 7):"
     $outOfRange | ForEach-Object { Write-Output "  $($_.Trim())" }
     Write-Output ""
 }

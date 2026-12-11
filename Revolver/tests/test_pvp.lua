@@ -130,7 +130,7 @@ function S.test_el_reto_no_cambia_la_racha_pve_ni_la_pvp_sin_foto()
 end
 
 function S.test_el_rival_foto_recarga_con_su_carga_guardada()
-    local photo = Townsfolk[8]
+    local photo = Townsfolk[5] -- Recortada: el rival recarga pronto y conserva sus dos caños.
     local found = false
     for seed = 1, 200 do
         local run = Run.new("chico", "revolver", seed, "pvp", { photo = photo })
@@ -139,7 +139,7 @@ function S.test_el_rival_foto_recarga_con_su_carga_guardada()
         for _, e in ipairs(events) do
             if e.type == "reload" and e.who == "rival" then
                 found = true
-                for i = 1, run.weapon.capacity do
+                for i = 1, #photo.load do
                     T.eq(e.bullets[i] or false, photo.load[i] or false, "recámara " .. i)
                 end
             end

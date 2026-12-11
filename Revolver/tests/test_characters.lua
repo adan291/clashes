@@ -81,7 +81,7 @@ function S.test_rivales_segun_diseno()
     t.truthy(same_list(f.bullets, { "plomo", false, "plomo", "fogueo", false, "plomo" }), "tambor del Forastero")
     t.eq(c.name, "El Cuatrero"); t.eq(c.hp, 11); t.eq(c.trait, nil) -- D-052
     t.truthy(same_list(c.bullets, { "fuego", "plomo", "dinamita", false, "doble", "fogueo" }), "tambor del Cuatrero")
-    t.eq(Rivals.order[1], "forastero"); t.eq(Rivals.order[2], "cuatrero")
+    t.eq(Rivals.order[1], "cobrador"); t.eq(Rivals.order[2], "farolero")
 end
 
 -- Mientras le quedan balas sin gastar; sin ninguna recarga (test_rival_reload.lua).

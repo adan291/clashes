@@ -921,8 +921,8 @@ M.hats = {
             } },
         },
     },
-    juana = { -- sombrero vaquero granate de ala ancha con cinta de latón: x 4-37, y 1-11
-        colors = { t = "tela_vino", T = "sello", b = "laton" },
+    juana = { -- sombrero vaquero granate, pelo castaño visible bajo el ala: x 3-37, y 0-23
+        colors = { t = "tela_vino", T = "sello", b = "laton", c = "madera_osc" },
         parts = {
             { x = 3, y = 0, group = "head", rows = {
                 "..........kkkkkkkkkkkkkkkk........",
@@ -935,6 +935,12 @@ M.hats = {
                 ".kkTTttttttttttttttttttttttttttkk.",
                 "kTTtttttttttttttttttttttttttttttTk",
                 ".kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk.",
+            } },
+            { x = 6, y = 9, group = "head", rows = {
+                "..cccc................cccc..",
+                ".ccccc................ccccc.",
+                ".ccccc................ccccc.",
+                "..cccc................cccc..",
             } },
         },
     },
@@ -1217,6 +1223,11 @@ M.figures = {}
 for _, id in ipairs({ "chico", "tahur", "viuda", "juana", "predicador", "forastero", "cuatrero",
     "buscador", "maton", "cazador", "coronel", "juez" }) do
     M.figures[id] = fig(id)
+end
+-- Los rivales de la Spec 009 reutilizan por ahora las siluetas existentes indicadas en sus datos.
+local Rivals = require("src.data.rivals")
+for _, id in ipairs(Rivals.order) do
+    M.figures[id] = M.figures[Rivals[id].figure]
 end
 
 -- Catálogo de cada capa.

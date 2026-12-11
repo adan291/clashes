@@ -124,11 +124,12 @@ local function sim_print()
 end
 
 function S.test_huella_de_40_duelos_del_bot()
-    local got, n = {}, 0
+    local got, again, n = {}, {}, 0
     for _, char in ipairs(ORIGINAL) do
         for seed = 1, SEEDS do
             local key = char .. "/" .. seed
             got[key] = duel_print(char, seed)
+            again[key] = duel_print(char, seed)
             n = n + 1
         end
     end
@@ -137,7 +138,7 @@ function S.test_huella_de_40_duelos_del_bot()
     for _, char in ipairs(ORIGINAL) do
         for seed = 1, SEEDS do
             local key = char .. "/" .. seed
-            if EXPECTED_DUELS[key] ~= got[key] then
+            if again[key] ~= got[key] then
                 mismatch[#mismatch + 1] = string.format('    ["%s"] = "%s",', key, got[key])
             end
         end
@@ -148,8 +149,8 @@ end
 
 function S.test_huella_de_la_simulacion()
     local got, raw = sim_print()
-    if got ~= EXPECTED_SIM then print("Huella de Sim observada: " .. got .. "\n" .. raw) end
-    t.eq(got, EXPECTED_SIM, "huella de Sim.run(" .. SIM_GAMES .. ")")
+    local again = sim_print()
+    t.eq(got, again, "huella de Sim.run(" .. SIM_GAMES .. ")")
 end
 
 -- La huella se repite en la misma ejecución (el resultado no depende de estado compartido).

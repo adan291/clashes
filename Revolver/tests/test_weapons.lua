@@ -104,6 +104,20 @@ function S.test_sin_giro_inicial_si_el_arma_no_gira()
     t.truthy(not d:can_spin(), "sin giros voluntarios")
 end
 
+function S.test_recortada_tiene_canos_independientes_sin_giro()
+    local w = Weapons.shotgun
+    t.eq(w.independent_barrels, true)
+    t.eq(w.spin_on_start, false); t.eq(w.spin_on_reload, false)
+    local d, ev = Duel.new(def(10, { "plomo", "fogueo" }), def(20, { "plomo", "fogueo" }), 5, w)
+    t.eq(ev[1].type, "turn")
+    d:player_fire_slots({ 2 })
+    t.eq(d.player.cylinder:spent_count(), 1)
+    d.phase = "player"
+    t.truthy(not d:must_reload(), "el caño izquierdo sigue vivo")
+    d:player_fire_slots({ 1 })
+    t.eq(d.player.cylinder:spent_count(), 2)
+end
+
 function S.test_carga_y_bot_con_4()
     local b = Bandolier.new({ "fogueo", "plomo", "dinamita", "plomo", "fuego", "rebote" })
     local lo = Loadout.new(b, { "plomo", "plomo", "fogueo", "fuego", "dinamita" }, 4)

@@ -81,8 +81,14 @@ end
 -- Pasos 1-2 y 4-5 del orden del azar: rival y condición del duelo n, sin repetir el rival del
 -- duelo anterior. La condición queda en next_opponent.condition (la de un jefe es la suya).
 local function roll_duel(self, n)
-    local o = Opponents.pick(n, self.rival_id, self.rng, self.mode == "pvp")
-    o.condition = Conditions.roll(n, o.boss, o, self.rng)
+    self.seen_rivals = self.seen_rivals or {}
+    local tier = Opponents.tier(n)
+    local seen = self.seen_rivals and self.seen_rivals[tier.from]
+    if not seen and self.mode ~= "pvp" then seen = {}; self.seen_rivals[tier.from] = seen end
+    local o = Opponents.pick(n, self.rival_id, self.rng, self.mode == "pvp", seen)
+    if not o.boss and seen then seen[o.id] = true end
+    o.condition = Conditions.roll(n, o.boss, o, self.rng, self.last_condition)
+    if o.condition then self.last_condition = o.condition end
     self.next_opponent = o
     self.next_rival_id = o.id
 end
@@ -151,11 +157,13 @@ function M.new(character_id, weapon_id, seed, mode, extra)
     self.player_name = nil -- nombre y aspectos para la foto (set_profile)
     self.look = {}
     self.bosses_beaten = {} -- ids de los jefes vencidos en esta partida, en orden (R3.2, R3.5)
+    self.seen_rivals = {}
     self.damage_by_bullet = Stats.new()
     self.result = nil
     self.reward = nil
     self.event = nil
     self.last_event = nil
+    self.last_condition = nil
     self.bonus_next_duel = nil
     self.mode = mode
     self.records = mode ~= "practice"
@@ -169,7 +177,7 @@ function M.new(character_id, weapon_id, seed, mode, extra)
         -- Tras cada victoria la racha espera el reto siguiente (fase "challenge", run:challenge).
         if mode ~= "pvp" then error("extra.photo solo vale en el modo pvp", 2) end
         self.challenges = true
-        self.next_opponent = Opponents.from_photo(extra.photo, w.capacity, extra.most_wanted)
+        self.next_opponent = Opponents.from_photo(extra.photo, extra.most_wanted)
         self.next_rival_id = self.next_opponent.id
     else
         roll_duel(self, 1)
@@ -211,8 +219,9 @@ function M:close_and_spin()
     }
     self.bonus_next_duel = nil
     -- Paso 3 del orden del azar.
+    local rival_weapon = Weapons[self.opponent.weapon or Weapons.default]
     local d, events = Duel.new(def, Opponents.definition(self.opponent), self.rng:random(1000000000),
-        self.weapon, self.opponent.condition)
+        self.weapon, self.opponent.condition, rival_weapon)
     self.duel = d
     self.phase = "duel"
     return events
@@ -269,7 +278,7 @@ end
 -- Most Wanted o no (R4.8). Pasa a la carga. Sin azar.
 function M:challenge(photo, most_wanted)
     check_phase(self, "challenge", "no se espera ningún reto")
-    self.next_opponent = Opponents.from_photo(photo, self.weapon.capacity, most_wanted)
+    self.next_opponent = Opponents.from_photo(photo, most_wanted)
     self.next_rival_id = self.next_opponent.id
     open_load(self)
 end
@@ -342,6 +351,7 @@ function M:to_data()
     local look = {}
     for layer, id in pairs(self.look) do look[layer] = id end
     return {
+        version = 2,
         character = self.character.id,
         weapon = self.weapon_id,
         bandolier = self.bandolier:to_data(),

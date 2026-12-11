@@ -98,7 +98,9 @@ end
 
 -- Cada pistolero se distingue de los demás: al menos 150 píxeles distintos quieto.
 function S.test_figures_look_different_from_each_other()
-    local list = ids(Figures.figures)
+    local Rivals = require("src.data.rivals")
+    local list = {}
+    for _, id in ipairs(ids(Figures.figures)) do if not Rivals[id] then list[#list + 1] = id end end
     local grids = {}
     for _, id in ipairs(list) do grids[id] = Figure.compose(id, "idle", 1) end
     for i = 1, #list do

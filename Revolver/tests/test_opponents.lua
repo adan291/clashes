@@ -17,7 +17,7 @@ end
 -- R2.4: 7 rivales (2 del hito 1, 3 normales y 2 jefes nuevos) con nombre, salud y tambor fijo
 -- de balas existentes. Los jefes declaran su condición fija.
 function S.test_datos_de_rivales_validos()
-    t.eq(#Rivals.order, 7)
+    t.eq(#Rivals.order, 13)
     local names, bosses, normal = {}, 0, 0
     for _, id in ipairs(Rivals.order) do
         local r = Rivals[id]
@@ -25,9 +25,9 @@ function S.test_datos_de_rivales_validos()
         t.truthy(type(r.name) == "string" and r.name ~= "" and not names[r.name], "nombre único: " .. id)
         names[r.name] = true
         t.truthy(type(r.hp) == "number" and r.hp > 0, "salud: " .. id)
-        t.eq(#r.bullets, 6, "6 recámaras: " .. id)
+        t.eq(#r.bullets, require("src.data.weapons")[r.weapon].capacity, "capacidad: " .. id)
         local loaded = 0
-        for i = 1, 6 do
+        for i = 1, #r.bullets do
             local b = r.bullets[i]
             t.truthy(b == false or Bullets[b] ~= nil, "bala existente en " .. id .. " recámara " .. i)
             if b then loaded = loaded + 1 end
@@ -43,7 +43,7 @@ function S.test_datos_de_rivales_validos()
         end
     end
     t.eq(bosses, 2)
-    t.eq(normal, 5)
+    t.eq(normal, 11)
 end
 
 -- R2.1: tramos 1-3, 4-7 y 8+, cada uno con al menos 2 rivales normales.
@@ -51,7 +51,7 @@ function S.test_tramos()
     t.eq(#Rivals.tiers, 3)
     t.eq(Rivals.tiers[1].from, 1); t.eq(Rivals.tiers[2].from, 4); t.eq(Rivals.tiers[3].from, 8)
     for i, tier in ipairs(Rivals.tiers) do
-        t.truthy(#tier.rivals >= 2, "tramo " .. i .. " con 2 o más")
+        t.truthy(#tier.rivals >= 3, "tramo " .. i .. " con 3 o más")
         for _, id in ipairs(tier.rivals) do
             t.truthy(Rivals[id] and not Rivals[id].boss, "rival normal en el tramo " .. i .. ": " .. id)
         end

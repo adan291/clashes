@@ -406,6 +406,8 @@ function M.describe(events, names)
                 add("Quemadura: " .. ev.amount .. " de daño " .. to_whom(ev.target, names) .. absorbed_note(ev) .. ".", i)
             elseif ev.type == "damage" and ev.cause == "fuse" then
                 add("Estalla la Dinamita: " .. ev.amount .. " de daño " .. to_whom(ev.target, names) .. absorbed_note(ev) .. ".", i)
+            elseif ev.type == "spin" and ev.who == "rival" and ev.voluntary then
+                add(names.rival .. " gira el tambor (quedan " .. plural(ev.spins_left, "giro", "giros") .. ").", i)
             elseif ev.type == "spin" and ev.who == "player" and ev.spins_left then
                 local verb = ev.chosen and "Eliges" or "Giras el tambor:"
                 add(capital(verb .. " recámara " .. ev.slot .. (ev.spins_left == 1 and " (queda " or " (quedan ") .. plural(ev.spins_left, "giro", "giros") .. ")."), i)

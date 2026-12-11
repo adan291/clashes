@@ -15,12 +15,16 @@ local Balance = require("src.data.run")
 local M = {}
 
 -- n: número del duelo (1, 2, 3...). rival: { condition } (la de Opponents.pick).
-function M.roll(n, is_boss, rival, rng)
-    if is_boss then return rival and rival.condition or nil end
+function M.roll(n, is_boss, rival, rng, previous)
+    if is_boss then
+        local id = rival and rival.condition or nil
+        return id == previous and nil or id
+    end
     if n < Balance.condition_from then return nil end
     local chance = Balance.condition_chance
     if rng:random(chance[2]) > chance[1] then return nil end
-    local list = Balance.conditions
+    local list = {}
+    for _, id in ipairs(Balance.conditions) do if id ~= previous then list[#list + 1] = id end end
     return list[rng:random(#list)]
 end
 

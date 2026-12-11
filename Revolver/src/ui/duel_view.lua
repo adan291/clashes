@@ -67,7 +67,47 @@ M.L = {
 }
 
 local SHAKE = { x = 7, y = 4 }
-local FLOAT_Y = 203 -- referencia vertical de los textos flotantes (columna central, bajo el titular)
+
+-- Textos del disparo (Spec 008, tarea 10): el nombre de la bala encima de quien dispara y los
+-- números encima de quien los recibe. Zona de cada lado: entre su tambor y la columna central (no
+-- pisa tambor, titular, botones ni registro), desde bajo su cabecera hasta el sombrero.
+-- drum: separación del tambor (el de la Trilladora sobresale unos píxeles de DRUM_SIZE).
+M.FLOAT = { top = 66, hat = 0, fig_w = 80, margin = 2, drum = 6, gap = 2 }
+
+-- Zona { x, y, w, h, cx } de los textos de un lado. head_bottom: borde inferior de su cabecera
+-- (crece con los estados); la zona empieza por debajo. Sin love.*: se prueba.
+function M.float_zone(side, head_bottom)
+    local L, Fl = M.L, M.FLOAT
+    local P = L[side].fig
+    local x0, x1
+    if side == "player" then
+        x0, x1 = L.player.drum.x + M.DRUM_SIZE + Fl.drum, L.center.x - Fl.margin
+    else
+        x0, x1 = L.center.x + L.center.w + Fl.margin, L.rival.drum.x - Fl.drum
+    end
+    local top = math.max(Fl.top, (head_bottom or 0) + Fl.margin)
+    local bottom = P.y + Fl.hat
+    return { x = x0, y = top, w = x1 - x0, h = math.max(0, bottom - top), cx = P.x + Fl.fig_w / 2 }
+end
+
+-- Coloca cajas { w, h } en la zona, de la más nueva (primera de la lista, abajo) a la más vieja
+-- (arriba): cada texto nuevo empuja hacia arriba a los anteriores. Centradas en zone.cx y
+-- recolocadas para no salir por los lados. Las que ya no caben por arriba no se dibujan (nil).
+-- Devuelve una lista con el mismo índice: { x, y, w, h } o nil. Sin love.*: se prueba.
+function M.place_floats(sizes, zone, gap)
+    gap = gap or M.FLOAT.gap
+    local out, bottom = {}, zone.y + zone.h
+    for i, s in ipairs(sizes) do
+        local w, h = math.min(s.w, zone.w), s.h
+        local y = bottom - h
+        if y < zone.y then break end
+        local x = math.floor(zone.cx - w / 2)
+        x = math.max(zone.x, math.min(zone.x + zone.w - w, x))
+        out[i] = { x = x, y = y, w = w, h = h }
+        bottom = y - gap
+    end
+    return out
+end
 
 -- Color de cada tipo de texto flotante (nombres de la paleta).
 local FLOAT_COLOR = {
@@ -119,9 +159,11 @@ end
 -- Pistolero de cada lado (id de src/data/figures.lua): el del personaje y el del rival del duelo.
 -- equipped (opcional): aspectos del jugador ({ [capa] = id }); el rival va siempre con los suyos.
 function M.figure_ids(run, equipped)
-    local w = run.weapon_id -- los dos pistoleros llevan el arma de la partida (el duelo la usa en ambos tambores)
+    local w = run.weapon_id
     local photo = run.opponent and run.opponent.photo
-    local rival = photo and Looks.dress(photo.character, w, photo.look) or Figures.armed(run.rival_id, w)
+    local rw = run.opponent and run.opponent.weapon or w
+    local def = run.rival_id and Rivals[run.rival_id]
+    local rival = photo and Looks.dress(photo.character, rw, photo.look) or Figures.armed((def and def.figure) or run.rival_id, rw)
     return { player = Looks.dress(run.character.id, w, equipped), rival = rival }
 end
 
@@ -157,6 +199,13 @@ function M:fire(n)
     if d.phase == "rival" then self:absorb(d:rival_turn()) end
 end
 
+function M:fire_slots(slots)
+    local d = self.run.duel
+    if not d:can_fire() then return end
+    self:absorb(d:player_fire_slots(slots))
+    if d.phase == "rival" then self:absorb(d:rival_turn()) end
+end
+
 -- Nombres de las k recámaras que resolvería un disparo (las k siguientes al puntero), para los
 -- botones de arma con can_fire_all: "Plomo", "gastada" o "vacía".
 function M.shot_names(d, k)
@@ -169,6 +218,12 @@ function M.shot_names(d, k)
         else names[#names + 1] = "vacía" end
     end
     return table.concat(names, " + ")
+end
+
+function M.barrel_name(d, slot)
+    local cyl = d.player.cylinder
+    if cyl:is_spent(slot) then return "gastada" end
+    return Text.bullet_name(cyl:get(slot))
 end
 
 -- Balas que resuelve un disparo del arma cuando no se elige cuántas (Trilladora: 3); 1 en el resto.
@@ -274,7 +329,21 @@ function M:buttons()
         end
     elseif d.phase == "player" then
         local multi = d.weapon.can_fire_all and d:can_fire()
-        if multi then
+        if d.weapon.independent_barrels and multi then
+            local cyl = d.player.cylinder
+            for slot = 1, cyl:size() do
+                if cyl:live(slot) then
+                    local chosen = slot
+                    local side = slot == 1 and "izquierdo" or "derecho"
+                    add("[" .. (slot == 1 and "Esp" or "D") .. "] " .. side .. ": " .. M.barrel_name(d, slot),
+                        slot == 1 and "space" or "d", function() self:fire_slots({ chosen }) end)
+                end
+            end
+            if d:can_fire_all() then
+                add("[F] Ambos: " .. M.barrel_name(d, 1) .. "+" .. M.barrel_name(d, 2), "f",
+                    function() self:fire_slots({ 1, 2 }) end)
+            end
+        elseif multi then
             -- Arma de varios caños: uno o todos los que quedan (los dos con la Recortada).
             add("[Espacio] Disparar uno: " .. M.shot_names(d, 1), "space", function() self:fire(1) end)
             if d:can_fire_all() then
@@ -489,13 +558,14 @@ local function draw_head(name, f, H, is_player, a, side)
         st[#st + 1] = "Enlazado: " .. (is_player and "tu" or "su") .. " siguiente disparo será clic"
     end
     color("tinta")
-    wrap(table.concat(st, ". "), x, sy + LINE, w)
+    local lines = #st > 0 and wrap(table.concat(st, ". "), x, sy + LINE, w) or 0
 
     -- Destello rojo al recibir daño
     if a.flash[side] > 0 then
         color("sello", 0.35 * a.flash[side] * Settings.flash_factor())
         love.graphics.rectangle("fill", x - 4, y - 2, w + 8, 52)
     end
+    return sy + LINE + lines * LINE -- borde inferior (los textos del disparo van debajo)
 end
 
 -- seen[slot] = true si la recámara se ve. marks[slot] = { ring = nombre de color, width, badge }.
@@ -650,72 +720,82 @@ local function draw_drum(f, D, rot, seen, marks, show_x2, muzzle, kick, geo)
         sprite("flash", fx - 16, fy - 16, 3, nil, muzzle)
     end
 end
--- Cartelito de texto con fondo de papel, centrado en x.
-local function tag(text, x, y, ink, alpha, edge)
-    local font = love.graphics.getFont()
-    local tw = font:getWidth(text) + 8
-    local left = math.floor(x - tw / 2)
-    color("papel_claro", alpha)
-    love.graphics.rectangle("fill", left, y, tw, 14)
-    if edge then love.graphics.setColor(edge[1], edge[2], edge[3], alpha) else color("tinta", alpha) end
-    love.graphics.setLineWidth(edge and 2 or 1)
-    love.graphics.rectangle("line", left + 0.5, y + 0.5, tw - 1, 13)
-    love.graphics.setLineWidth(1)
-    color(ink, alpha)
-    love.graphics.printf(text, left, y - 1, tw, "center")
+-- Medida de la caja de un texto del disparo en una zona de ancho zw: { w, h } más lo que hace
+-- falta para dibujarlo (líneas, número y resto).
+local function float_box(f, zw)
+    local pop = f.age < 0.1 and 2 or 0 -- un par de píxeles más grande al salir
+    if f.kind == "name" then
+        local _, lines = F.name:getWrap(f.text, zw - 8)
+        local tw = 0
+        for _, l in ipairs(lines) do tw = math.max(tw, F.name:getWidth(l)) end
+        return { w = tw + 8 + pop * 2, h = #lines * F.name:getHeight() + 6 + pop * 2, lines = lines, pop = pop }
+    end
+    local num, rest = f.text:match("^([%+%-]%d+)(.*)$")
+    if num then
+        local s = f.kind == "damage" and 4 or 3
+        if f.kind == "damage" and pop > 0 then s = 5 end
+        rest = rest:gsub("^%s+", "")
+        local nw = number_width(num, s)
+        local rw = rest ~= "" and (F.body:getWidth(rest) + 4) or 0
+        return { w = nw + rw + 8, h = 5 * s + 6, num = num, rest = rest, s = s, nw = nw }
+    end
+    local _, lines = F.body:getWrap(f.text, zw - 8)
+    local tw = 0
+    for _, l in ipairs(lines) do tw = math.max(tw, F.body:getWidth(l)) end
+    return { w = tw + 8, h = 14 + (#lines - 1) * LINE, lines = lines }
 end
 
--- Textos flotantes sobre el tambor de cada lado: el nombre de la bala en el centro del tambor de
--- quien dispara; daño, escudo y estados subiendo y apagándose.
-local function draw_floaters(a)
-    for _, f in ipairs(a.floaters) do
-        -- Columna central, entre los dos pistoleros y fuera de los tambores, algo inclinada hacia
-        -- el lado de quien dispara o recibe. Los botones no se dibujan mientras hay animación.
-        local C = M.L.center
-        local cx = C.x + C.w / 2 + (f.side == "player" and -22 or 22)
-        local cy = FLOAT_Y
-        local fade = math.min(1, (f.life - f.age) / 0.3)
-        if f.kind == "name" then
-            love.graphics.setFont(F.name)
-            local edge = f.bullet and Palette.bala[f.bullet] or Palette.tinta_suave
-            local font = F.name
-            local tw = font:getWidth(f.text) + 12
-            local pop = f.age < 0.1 and 2 or 0 -- un par de píxeles más grande al salir
-            local left = math.floor(cx - tw / 2) - pop
-            color("papel_claro", fade)
-            love.graphics.rectangle("fill", left, cy - 31 - pop, tw + pop * 2, 22 + pop * 2)
-            love.graphics.setColor(edge[1], edge[2], edge[3], fade)
-            love.graphics.setLineWidth(2)
-            love.graphics.rectangle("line", left + 1, cy - 30 - pop, tw + pop * 2 - 2, 20 + pop * 2)
-            love.graphics.setLineWidth(1)
-            color("tinta", fade)
-            love.graphics.printf(f.text, left + pop, cy - 27, tw, "center")
-        else
-            local rise = math.floor(14 * (1 - (1 - math.min(1, f.age / 0.6)) ^ 2))
-            -- Nombre arriba del centro y los números debajo, todo dentro del tambor (D-075).
-            local base = cy + 24 -- siempre bajo el cartel del nombre
-            local y = base + f.stack * 26 - rise
-            local ink = FLOAT_COLOR[f.kind] or "tinta"
-            local num, rest = f.text:match("^([%+%-]%d+)(.*)$")
-            love.graphics.setFont(F.body)
-            if num then
-                local s = f.kind == "damage" and 4 or 3
-                if f.kind == "damage" and f.age < 0.1 then s = 5 end
-                local nw = number_width(num, s)
-                local rw = rest ~= "" and (F.body:getWidth(rest) + 4) or 0
-                local left = math.floor(cx - (nw + rw) / 2)
-                local top = y + 7 - math.floor(5 * s / 2)
-                -- Fondo de papel: el número se lee igual sobre el acero del tambor.
+-- Textos del disparo encima de cada pistolero (Spec 008, tarea 10): el nombre de la bala sobre
+-- quien dispara; daño, escudo, curación y estados sobre quien los recibe. Cada texto nuevo sale
+-- abajo y empuja a los anteriores hacia arriba; se apagan al final de su vida.
+-- head_bottom[side]: borde inferior de la cabecera de ese lado.
+local function draw_floaters(a, head_bottom)
+    for _, side in ipairs({ "player", "rival" }) do
+        local zone = M.float_zone(side, head_bottom[side])
+        local list, sizes = {}, {}
+        for i = #a.floaters, 1, -1 do -- de la más nueva a la más vieja
+            local f = a.floaters[i]
+            if f.side == side then
+                list[#list + 1] = f
+                sizes[#sizes + 1] = float_box(f, zone.w)
+            end
+        end
+        local boxes = M.place_floats(sizes, zone)
+        for i, f in ipairs(list) do
+            local b, m = boxes[i], sizes[i]
+            if b then
+                local fade = math.min(1, (f.life - f.age) / 0.3)
+                local ink = FLOAT_COLOR[f.kind] or "tinta"
                 color("papel_claro", fade)
-                love.graphics.rectangle("fill", left - 4, top - 3, nw + rw + 8, 5 * s + 6)
-                color(ink, fade)
-                love.graphics.rectangle("line", left - 3.5, top - 2.5, nw + rw + 7, 5 * s + 5)
-                number(num, left, top, s, Palette[ink], fade)
-                if rw > 0 then
-                    love.graphics.print((rest:gsub("^%s+", "")), left + nw + 4, top + math.floor((5 * s - 14) / 2))
+                love.graphics.rectangle("fill", b.x, b.y, b.w, b.h)
+                if f.kind == "name" then
+                    local edge = f.bullet and Palette.bala[f.bullet] or Palette.tinta_suave
+                    love.graphics.setColor(edge[1], edge[2], edge[3], fade)
+                    love.graphics.setLineWidth(2)
+                    love.graphics.rectangle("line", b.x + 1, b.y + 1, b.w - 2, b.h - 2)
+                    love.graphics.setLineWidth(1)
+                    love.graphics.setFont(F.name)
+                    color("tinta", fade)
+                    local lh = F.name:getHeight()
+                    for k, l in ipairs(m.lines) do
+                        love.graphics.printf(l, b.x, b.y + 4 + m.pop + (k - 1) * lh, b.w, "center")
+                    end
+                elseif m.num then
+                    color(ink, fade)
+                    love.graphics.rectangle("line", b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1)
+                    number(m.num, b.x + 4, b.y + 3, m.s, Palette[ink], fade)
+                    if m.rest ~= "" then
+                        love.graphics.setFont(F.body)
+                        love.graphics.print(m.rest, b.x + 4 + m.nw + 4, b.y + 3 + math.floor((5 * m.s - 14) / 2))
+                    end
+                else
+                    color(ink, fade)
+                    love.graphics.rectangle("line", b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1)
+                    love.graphics.setFont(F.body)
+                    for k, l in ipairs(m.lines) do
+                        love.graphics.printf(l, b.x, b.y - 1 + (k - 1) * LINE, b.w, "center")
+                    end
                 end
-            else
-                tag(f.text, cx, y, ink, fade)
             end
         end
     end
@@ -739,6 +819,8 @@ end
 local function item_text(v, with_desc)
     if v.intent == "reload" then
         return with_desc and "Recarga: no dispara este turno" or "Recarga"
+    elseif v.intent == "spin" then
+        return with_desc and "Gira: la bala siguiente no se conoce" or "Gira"
     elseif v.intent == "unknown" then
         return with_desc and "Desconocida: gira al recargar" or "Desconocida"
     elseif v.intent == "hidden" then
@@ -855,6 +937,8 @@ local function bullet_item(x, y, w, label, v, with_desc, text)
     local ix = x + F.body:getWidth(label) + 4
     if v.intent == "reload" then
         sprite("icon_reload", ix, y + 4)
+    elseif v.intent == "spin" then
+        love.graphics.print("G", ix + 2, y)
     elseif v.intent == "unknown" or v.intent == "hidden" then
         color(v.intent == "hidden" and "sello" or "tinta_suave")
         love.graphics.print("?", ix + 2, y)
@@ -944,10 +1028,10 @@ function M:draw()
         if rvis[1] and rvis[1].slot then rmarks[rvis[1].slot] = { ring = "fogonazo", width = 3 } end
     end
 
-    local geo = drum_geo(d.weapon)
-    local colw = geo.kind == "col" and M.COL_MARGIN or 0 -- la columna ocupa el borde exterior
-    draw_drum(ps, L.player.drum, a.rot.player, pseen, pmarks, d.player.trait == "double_first_slot", a.muzzle.player, a.kick.player, geo)
-    draw_drum(rs, L.rival.drum, a.rot.rival, rseen, rmarks, false, a.muzzle.rival, a.kick.rival, geo)
+    local geo = { player = drum_geo(d.player_weapon), rival = drum_geo(d.rival_weapon) }
+    local colw = geo.player.kind == "col" and M.COL_MARGIN or 0 -- la columna ocupa el borde exterior
+    draw_drum(ps, L.player.drum, a.rot.player, pseen, pmarks, d.player.trait == "double_first_slot", a.muzzle.player, a.kick.player, geo.player)
+    draw_drum(rs, L.rival.drum, a.rot.rival, rseen, rmarks, false, a.muzzle.rival, a.kick.rival, geo.rival)
     -- Pistoleros mirándose, con la pose que pone la animación según los eventos (R1.3, R1.4).
     local figs = M.figure_ids(run, Looks.get())
     for _, side in ipairs({ "player", "rival" }) do
@@ -961,8 +1045,10 @@ function M:draw()
         end
         Figure.draw(figs[side], p.name, p.t, x, y, S, side == "rival")
     end
-    draw_head(d.player.name, ps, L.player.head, true, a, "player")
-    draw_head(d.rival.name, rs, L.rival.head, false, a, "rival")
+    local head_bottom = {
+        player = draw_head(d.player.name, ps, L.player.head, true, a, "player"),
+        rival = draw_head(d.rival.name, rs, L.rival.head, false, a, "rival"),
+    }
 
     -- Contador de balas sin gastar bajo cada tambor (R10.2); M es la capacidad del arma.
     love.graphics.setFont(F.body)
@@ -970,8 +1056,10 @@ function M:draw()
         local D = L[side].drum
         local live = a:live_count(side)
         color(live == 0 and "sello" or "tinta")
-        local off = (side == "player") and colw or 0
-        love.graphics.printf("Balas: " .. live .. " de " .. d.weapon.capacity, D.x - 20 + off, L[side].count.y, DRUM_HALF * 2 + 40 - colw, "center")
+        local off = (side == "player" and geo.player.kind == "col") and colw or 0
+        local weapon = side == "player" and d.player_weapon or d.rival_weapon
+        local width = DRUM_HALF * 2 + 40 - (side == "player" and colw or 0)
+        love.graphics.printf("Balas: " .. live .. " de " .. weapon.capacity, D.x - 20 + off, L[side].count.y, width, "center")
     end
 
     -- Debajo de tu tambor: lo que vas a disparar (o las opciones del Tahúr).
@@ -1053,7 +1141,8 @@ function M:draw()
             or "No te queda ninguna bala sin gastar. Pulsa R para recargar."
     else
         headline = "TU TURNO"
-        local keys = { d:can_fire_all() and "Espacio dispara uno, D los dos" or "Espacio dispara" }
+        local keys = { d.weapon.independent_barrels and "Espacio o D dispara un caño, F ambos"
+            or (d:can_fire_all() and "Espacio dispara uno, D los dos" or "Espacio dispara") }
         if d:can_spin() then keys[#keys + 1] = "G gira" end
         if d:can_reload() then keys[#keys + 1] = "R recarga" end
         sub = table.concat(keys, ", ") .. "."
@@ -1129,7 +1218,7 @@ function M:draw()
         love.graphics.print("Aquí aparecerá lo que pase en cada disparo.", G.x + 6, y)
     end
 
-    draw_floaters(a)
+    draw_floaters(a, head_bottom)
     love.graphics.pop()
     color("blanco")
     Canvas.finish()

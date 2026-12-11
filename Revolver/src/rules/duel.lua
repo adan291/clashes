@@ -61,6 +61,8 @@ local function make_fighter(side, def, weapon)
         cylinder = Cylinder.new(def.bullets, weapon.capacity, weapon.circular),
         reload_wait = 0, -- turnos propios que aún pierde tras recargar (reload_turns - 1)
         trait = def.trait,
+        behavior = def.behavior or "fixed", -- IA del rival: fixed, steady o tactical (Spec 009 R3)
+        spins_left = weapon.voluntary_spins or 0,
         chain_bonus = def.chain_bonus,
         cross_shield = def.cross_shield, -- Juana Desastre (cross_rounds): escudo extra de su Plomo
         cross_damage = def.cross_damage, -- y daño extra de su Fogueo
@@ -221,12 +223,17 @@ end
 -- Un disparo de varias recámaras (shots_per_fire, can_fire_all) resuelve cada una entera, en orden,
 -- con su "fire" (con volley = k y volley_of = n), sus efectos y su "spent"; los rasgos del personaje
 -- se aplican por recámara resuelta. Se corta si algún lado cae a 0. El "win" va al final (D-067).
-local function fire_one(self, events, side, volley, volley_of)
+local function fire_one(self, events, side, volley, volley_of, selected_slot)
     local shooter = self:fighter(side)
     local target = self:fighter(other(side))
     local cyl = shooter.cylinder
     local dead_slots = cyl:empty_count() + cyl:spent_count()
-    local bullet, slot, was_spent = cyl:fire_advance()
+    local bullet, slot, was_spent
+    if selected_slot then
+        bullet, slot, was_spent = cyl:fire_slot(selected_slot)
+    else
+        bullet, slot, was_spent = cyl:fire_advance()
+    end
     local v, vn = volley_of > 1 and volley or nil, volley_of > 1 and volley_of or nil
     -- Lazo (D-048): la resolución entera es un clic (sin doble de El Chico ni cadena), la bala viva
     -- queda gastada y el lazo se consume, aunque la recámara ya fuera vacía o gastada.
@@ -256,12 +263,17 @@ local function volley_size(cyl, n)
     return math.max(1, math.min(n, most))
 end
 
-local function fire(self, events, side, n)
+local function weapon_for(self, side)
+    return side == "player" and self.player_weapon or self.rival_weapon
+end
+
+local function fire(self, events, side, n, slots)
     local shooter = self:fighter(side)
     local target = self:fighter(other(side))
-    local count = volley_size(shooter.cylinder, n or self.weapon.shots_per_fire or 1)
+    local weapon = weapon_for(self, side)
+    local count = slots and #slots or volley_size(shooter.cylinder, n or weapon.shots_per_fire or 1)
     for k = 1, count do
-        fire_one(self, events, side, k, count)
+        fire_one(self, events, side, k, count, slots and slots[k] or nil)
         if shooter.hp <= 0 or target.hp <= 0 then break end
     end
     return check_end(self, events)
@@ -285,17 +297,20 @@ local function offer_spin(self, events, kind, then_phase)
     })
 end
 
--- weapon: tabla de src/data/weapons.lua (por defecto el revólver). Ambos lados usan la misma arma.
+-- player_weapon y rival_weapon: tablas de src/data/weapons.lua (por defecto el revólver). El quinto
+-- argumento sigue siendo condition por compatibilidad; rival_weapon va al final.
 -- condition: id de la condición del duelo (Spec 004 R3; src/rules/conditions.lua) o nil.
 -- Con Emboscada, antes del giro inicial (y de sus tiradas) se emiten los "spent" con ambush = true.
-function M.new(player_def, rival_def, seed, weapon, condition)
+function M.new(player_def, rival_def, seed, player_weapon, condition, rival_weapon)
     local self = setmetatable({}, M)
-    self.weapon = weapon or Weapons[Weapons.default]
+    self.player_weapon = player_weapon or Weapons[Weapons.default]
+    self.rival_weapon = rival_weapon or self.player_weapon
+    self.weapon = self.player_weapon -- alias público: UI y bot del jugador existentes
     self.condition = condition
     self.rng = Rng.new(seed)
-    self.player = make_fighter("player", player_def, self.weapon)
-    self.rival = make_fighter("rival", rival_def, self.weapon)
-    self.spins_left = self.weapon.voluntary_spins
+    self.player = make_fighter("player", player_def, self.player_weapon)
+    self.rival = make_fighter("rival", rival_def, self.rival_weapon)
+    self.spins_left = self.player_weapon.voluntary_spins
     self.turn = 0
     self.phase = "start"
     self.winner = nil
@@ -304,13 +319,15 @@ function M.new(player_def, rival_def, seed, weapon, condition)
     local events = {}
     for _, ev in ipairs(Conditions.on_start(self)) do push(self, events, ev) end
     local choosing = false
-    if self.weapon.spin_on_start then
+    if self.player_weapon.spin_on_start then
         if self.player.trait == "choose_spin" then
             offer_spin(self, events, "start", "player")
             choosing = true
         else
             push(self, events, { type = "spin", who = "player", slot = self.player.cylinder:spin(self.rng) })
         end
+    end
+    if self.rival_weapon.spin_on_start then
         push(self, events, { type = "spin", who = "rival", slot = self.rival.cylinder:spin(self.rng) })
     end
     -- El Tahúr elige su giro inicial ya en su turno (tras el evento "turn").
@@ -324,7 +341,9 @@ end
 -- Durante el turno el número de balas vivas solo cambia al disparar, que lo termina, así que
 -- equivale a comprobarlo al empezar el turno (tras quemaduras, mechas y escudo).
 function M:must_reload()
-    return self.phase == "player" and self.player.cylinder:live_ahead() == 0
+    local cyl = self.player.cylinder
+    local live = self.player_weapon.independent_barrels and cyl:live_count() or cyl:live_ahead()
+    return self.phase == "player" and live == 0
 end
 
 -- Giro voluntario. Mediodía (Conditions.spins_allowed) los prohíbe; no cambia spins_left.
@@ -406,12 +425,12 @@ function M:player_reload_close(load)
     local next_phase = keep and "player" or "rival"
     -- Recarga de varios turnos (D-067): el rival actúa los siguientes sin que el jugador pueda hacerlo.
     -- La Viuda recargando de forma obligatoria sigue su turno y no pierde ninguno.
-    p.reload_wait = keep and 0 or math.max((self.weapon.reload_turns or 1) - 1, 0)
+    p.reload_wait = keep and 0 or math.max((self.player_weapon.reload_turns or 1) - 1, 0)
     local events = {}
     push(self, events, { type = "reload", who = "player", bullets = copy, forced = self.reload_forced })
     self.reload_forced = nil
     self.phase = next_phase
-    if self.weapon.spin_on_reload then
+    if self.player_weapon.spin_on_reload then
         if p.trait == "choose_spin" then
             -- El Tahúr elige el giro tras recargar; después pasa el turno al rival.
             offer_spin(self, events, "reload", next_phase)
@@ -483,7 +502,45 @@ local function has_load(fighter)
 end
 
 local function rival_must_reload(self)
-    return self.rival.cylinder:live_ahead() == 0 and has_load(self.rival)
+    local cyl = self.rival.cylinder
+    local live = self.rival_weapon.independent_barrels and cyl:live_count() or cyl:live_ahead()
+    return live == 0 and has_load(self.rival)
+end
+
+-- ¿El disparo actual del rival no quitaría salud solo porque el escudo del jugador lo absorbe?
+-- Se resuelve sobre copias planas: no toca el duelo, el tambor ni el generador.
+local function rival_blocked_by_shield(self)
+    local r, p = {}, {}
+    for k, v in pairs(self.rival) do r[k] = v end
+    for k, v in pairs(self.player) do p[k] = v end
+    local slot = r.cylinder.pointer
+    local bullet = r.cylinder:live(slot)
+    if not bullet then return false end
+    local dead = r.cylinder:empty_count() + r.cylinder:spent_count()
+    local blocked, health_damage = false, false
+    for _, ev in ipairs(M.resolve_shot(r, p, bullet, slot, dead)) do
+        if ev.type == "damage" and ev.source == "rival" then
+            blocked = blocked or (ev.absorbed or 0) > 0
+            health_damage = health_damage or ev.amount > 0
+        end
+    end
+    return blocked and not health_damage
+end
+
+-- Decisión única del rival: la vista previa y el turno real llaman a esta función.
+function M.rival_action(self)
+    local r, cyl, w = self.rival, self.rival.cylinder, self.rival_weapon
+    local live = w.independent_barrels and cyl:live_count() or cyl:live_ahead()
+    if live == 0 and has_load(r) then return "reload" end
+    if r.behavior == "fixed" then return "fire" end
+    if live <= 1 and has_load(r) then return "reload" end -- steady y tactical
+    if r.behavior == "tactical" then
+        if (cyl:is_spent(cyl.pointer) or not cyl:peek(0)) and r.spins_left > 0 and Conditions.spins_allowed(self) then
+            return "spin"
+        end
+        if rival_blocked_by_shield(self) and has_load(r) then return "reload" end
+    end
+    return "fire"
 end
 
 -- Recámaras que se ven de un lado (R5.3): del jugador la actual y las dos siguientes; del rival la
@@ -506,13 +563,30 @@ end
 function M:_visible(side)
     local cyl = self:fighter(side).cylinder
     local list = {}
+    -- La Recortada no sigue el puntero: sus caños son elecciones independientes. Mostrar solo
+    -- los que siguen vivos evita que "Ahora" anuncie un caño ya gastado cuando el otro aún se puede usar.
+    if side == "player" and self.player_weapon.independent_barrels then
+        for slot = 1, cyl:size() do
+            if cyl:live(slot) then
+                list[#list + 1] = { slot = slot, bullet = cyl:get(slot), intent = "fire" }
+            end
+        end
+        return list
+    end
     if side == "rival" then
         -- Simula sus turnos siguientes sin tocar el estado: el jugador no cambia el tambor del rival.
-        local live, loaded, reloaded, fired = cyl:live_ahead(), has_load(self.rival), false, {}
+        local rw = self.rival_weapon
+        local live = rw.independent_barrels and cyl:live_count() or cyl:live_ahead()
+        local loaded, reloaded, fired = has_load(self.rival), false, {}
+        local action = M.rival_action(self)
         for n = 0, M.VISIBLE[side] - 1 do
             if reloaded then
                 list[#list + 1] = { intent = "unknown" }
-            elseif live == 0 and loaded then
+            elseif n == 0 and action == "spin" then
+                list[#list + 1] = { intent = "spin" }
+            elseif action == "spin" then
+                list[#list + 1] = { intent = "unknown" }
+            elseif (n == 0 and action == "reload") or (live == 0 and loaded) then
                 list[#list + 1] = { intent = "reload" }
                 reloaded = true
             else
@@ -537,33 +611,62 @@ end
 -- Recámaras que puede disparar el jugador de una vez: las del arma, o con can_fire_all todas las
 -- que le quedan por delante.
 function M:max_shots()
-    if not self.weapon.can_fire_all then return self.weapon.shots_per_fire or 1 end
+    if not self.player_weapon.can_fire_all then return self.player_weapon.shots_per_fire or 1 end
     local cyl = self.player.cylinder
+    if self.player_weapon.independent_barrels then return cyl:live_count() end
     return cyl.circular and cyl:size() or math.max(cyl:size() - cyl.pointer + 1, 1)
 end
 
 -- El arma permite elegir cuántas recámaras disparar y ahora quedan al menos dos.
 function M:can_fire_all()
-    return self:can_fire() and self.weapon.can_fire_all == true and self:max_shots() >= 2
+    return self:can_fire() and self.player_weapon.can_fire_all == true and self:max_shots() >= 2
 end
 
 -- Dispara n recámaras seguidas (D-067). Sin n, las del arma (shots_per_fire). Con can_fire_all, n va
 -- de 1 a max_shots(); sin él, n solo puede ser shots_per_fire.
 function M:player_fire(n)
     if not self:can_fire() then error("no se puede disparar ahora (fase " .. self.phase .. ")", 2) end
-    local per = self.weapon.shots_per_fire or 1
+    local per = self.player_weapon.shots_per_fire or 1
     if n ~= nil then
         if type(n) ~= "number" or n < 1 or n % 1 ~= 0 then error("número de disparos no válido: " .. tostring(n), 2) end
-        if self.weapon.can_fire_all then
+        if self.player_weapon.can_fire_all then
             if n > self:max_shots() then error("no quedan " .. n .. " recámaras por delante", 2) end
         elseif n ~= per then
             error("el arma dispara " .. per .. " por disparo, no " .. n, 2)
         end
     end
+    local slots
+    if self.player_weapon.independent_barrels then
+        local count = n or 1
+        slots = {}
+        for i = 1, self.player.cylinder:size() do
+            if self.player.cylinder:live(i) then slots[#slots + 1] = i end
+            if #slots == count then break end
+        end
+        if #slots ~= count then error("no quedan " .. count .. " caños cargados", 2) end
+    end
     local events = {}
-    if not fire(self, events, "player", n) then
+    if not fire(self, events, "player", n, slots) then
         self.phase = "rival"
     end
+    return events
+end
+
+-- Dispara los caños indicados en ese orden. Solo vale para armas con caños independientes y
+-- cada caño debe seguir cargado; permite elegir un caño o descargar ambos sin usar el puntero.
+function M:player_fire_slots(slots)
+    if not self:can_fire() then error("no se puede disparar ahora (fase " .. self.phase .. ")", 2) end
+    if not self.player_weapon.independent_barrels then error("el arma no tiene caños independientes", 2) end
+    if type(slots) ~= "table" or #slots < 1 or #slots > self:max_shots() then error("caños no válidos", 2) end
+    local seen = {}
+    for _, slot in ipairs(slots) do
+        if type(slot) ~= "number" or slot % 1 ~= 0 or seen[slot] or not self.player.cylinder:live(slot) then
+            error("caños no válidos", 2)
+        end
+        seen[slot] = true
+    end
+    local events = {}
+    if not fire(self, events, "player", nil, slots) then self.phase = "rival" end
     return events
 end
 
@@ -576,11 +679,11 @@ local function rival_reload(self, events)
     for i = 1, r.cylinder:size() do copy[i] = r.last_load[i] or false end
     r.cylinder:reload(copy)
     r.last_fired = nil
-    r.reload_wait = math.max((self.weapon.reload_turns or 1) - 1, 0)
+    r.reload_wait = math.max((self.rival_weapon.reload_turns or 1) - 1, 0)
     local ev_bullets = {}
     for i, id in ipairs(copy) do ev_bullets[i] = id end
     push(self, events, { type = "reload", who = "rival", bullets = ev_bullets, forced = true })
-    if self.weapon.spin_on_reload then
+    if self.rival_weapon.spin_on_reload then
         push(self, events, { type = "spin", who = "rival", slot = r.cylinder:spin(self.rng), reload = true })
     end
 end
@@ -600,10 +703,19 @@ function M:rival_turn()
             push(self, events, { type = "reload_wait", who = "rival", turns_left = self.rival.reload_wait })
         else
             if start_turn(self, events, "rival") then return events end
-            if rival_must_reload(self) then
+            local action = M.rival_action(self)
+            if action == "reload" then
                 rival_reload(self, events)
-            elseif fire(self, events, "rival") then
+            else
+                if action == "spin" then
+                    self.rival.spins_left = self.rival.spins_left - 1
+                    local slot = self.rival.cylinder:spin(self.rng)
+                    push(self, events, { type = "spin", who = "rival", slot = slot,
+                        spins_left = self.rival.spins_left, voluntary = true })
+                end
+                if fire(self, events, "rival") then
                 return events
+                end
             end
         end
         if self.player.reload_wait > 0 then

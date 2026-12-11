@@ -182,18 +182,11 @@ end
 -- Efectos ---------------------------------------------------------------------------------------
 
 -- kind: "name", "damage", "absorbed", "shield", "click", "status", "trait".
+-- Se guardan por orden de llegada; duel_view.lua los apila encima del pistolero de su lado.
 function M:float(side, kind, text, bullet)
-    local n, under_name = 0, false
-    for _, f in ipairs(self.floaters) do
-        -- Cuenta todos los flotantes vivos de ese lado, para que el nuevo no se monte encima.
-        if f.side == side and f.kind ~= "name" then n = n + 1 end
-        if f.side == side and f.kind == "name" then under_name = true end
-    end
     self.floaters[#self.floaters + 1] = {
         side = side, kind = kind, text = text, bullet = bullet, age = 0,
         life = kind == "name" and M.NAME_LIFE or M.FLOAT_LIFE,
-        stack = kind == "name" and 0 or n,
-        under_name = kind ~= "name" and under_name, -- comparte sitio con el nombre de la bala
     }
 end
 

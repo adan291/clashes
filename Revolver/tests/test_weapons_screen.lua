@@ -138,13 +138,13 @@ function S.test_geometria_del_duelo_por_arma()
     end
 end
 
-function S.test_pistoleros_con_el_arma_de_la_partida()
+function S.test_pistoleros_con_su_arma_real()
     local ids = DuelView.figure_ids(Run.new("chico", 1))
     t.eq(ids.player, "chico", "con el revólver el id es el de siempre")
-    t.eq(ids.rival, "forastero")
+    t.eq(ids.rival, "forastero") -- figura reutilizada por El Cobrador
     local armed = DuelView.figure_ids(Run.new("viuda", "gatling", 1))
     t.eq(armed.player.weapon, "gatling")
-    t.eq(armed.rival.weapon, "gatling")
+    t.eq(armed.rival, "forastero")
     t.eq(armed.player.hat, "viuda")
 end
 

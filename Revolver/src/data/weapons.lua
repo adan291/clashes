@@ -11,6 +11,8 @@
 --   shots_per_fire   (1) recámaras que resuelve cada disparo, seguidas
 --   can_fire_all     (false) el jugador puede disparar 1 hasta todas las recámaras que le quedan
 --                    por delante en un mismo disparo (player_fire(n)); el rival dispara shots_per_fire
+--   independent_barrels (false) los caños no siguen el puntero: el jugador puede disparar cualquiera
+--                    que siga cargado, y ambos se resuelven en el orden de carga
 --   max_hp_mod       (0) suma a la salud máxima del jugador en la partida (negativo = menos)
 --   layout           "circle" | "row": cómo se dibuja el tambor (solo presentación)
 --   unlock_streak    mejor racha necesaria para desbloquearla (0 = desde el principio)
@@ -34,24 +36,24 @@ M.revolver = {
     con = "Ninguno en especial.",
 }
 
--- Recortada: dos caños en fila. Se dispara uno o los dos; sin balas por delante, recarga.
--- D-069 (equilibrio, Spec 006 R3.5): gira sola al empezar y al recargar (si cae en el caño 2 solo
--- tiene esa bala) y -2 de salud máxima. Sin giros voluntarios.
+-- Recortada: dos caños independientes. Se dispara uno o los dos; una bala cargada nunca queda
+-- detrás del puntero. El orden de los dos al disparar sale de la carga (izquierdo, derecho).
 M.shotgun = {
     capacity = 2,
-    spin_on_start = true,
-    spin_on_reload = true,
+    spin_on_start = false,
+    spin_on_reload = false,
     voluntary_spins = 0,
     reload_turns = 1,
     circular = false,
     shots_per_fire = 1,
     can_fire_all = true,
+    independent_barrels = true,
     max_hp_mod = -2,
     layout = "row",
     unlock_streak = 3,
     name = "Recortada",
-    pro = "Dos caños: en tu turno disparas uno o los dos a la vez.",
-    con = "Gira sola: si cae en el 2.º caño, una bala. 2 de salud menos.",
+    pro = "Dos caños: eliges uno o descargas ambos en el orden de carga.",
+    con = "Solo 2 balas y 2 de salud menos.",
 }
 
 -- Carabina: 8 recámaras en fila que no giran ni vuelven al principio.

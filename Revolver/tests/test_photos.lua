@@ -37,6 +37,7 @@ end
 
 local function photo(streak, name)
     return {
+        version = Photos.VERSION,
         name = name or "Billy", character = "chico", weapon = "revolver", streak = streak,
         look = { hat = "hat_bombin" },
         bandolier = { max = 10, bullets = Characters.chico.bandolier },
@@ -179,11 +180,21 @@ function S.test_to_data_lleva_nombre_aspecto_y_racha()
     local run = Run.new("chico", Weapons.default, 1)
     run:set_profile("Billy el Rojo", { hat = "hat_bombin" })
     local d = run:to_data()
+    T.eq(d.version, Photos.VERSION)
     T.eq(d.name, "Billy el Rojo")
     T.eq(d.look.hat, "hat_bombin")
     T.eq(d.streak, 0)
     d.look.hat = "otro"
     T.eq(run:to_data().look.hat, "hat_bombin", "copia")
+end
+
+function S.test_foto_sin_version_se_descarta_al_leer()
+    with_tmp(function()
+        -- Formato v1: ocho campos, sin versión. D-095 lo descarta en vez de reinterpretarlo.
+        love.filesystem.write(PHOTOS_TMP,
+            "Billy\tchico\trevolver\t3\t-\t10\tplomo,plomo\tplomo,plomo,-,-,-,-\n")
+        T.eq(#Photos.list({ town = false }), 0)
+    end)
 end
 
 -- Juega el duelo 1 de una partida de El Chico con el bot; devuelve la partida si ganó.

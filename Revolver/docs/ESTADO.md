@@ -4,26 +4,25 @@
 
 ## Fase
 
-Spec `008-correcciones`: tareas 1 a 7 en commit; tarea 8 (restos de la segunda auditoría) hecha, sin commit. Siguiente: tarea 9 (prueba del usuario). Specs 001 a 007 hechas. `check.ps1`: TODO CORRECTO, 625 pruebas correctas, 5 arranques con RUN OK, aviso FUERA DE RANGO de la simulación (2,17, máx. 2).
+Spec `008-correcciones`: tareas 1 a 8 implementadas; quedan dos capturas de la tarea de textos. Spec `009-rivales-y-ritmo`: tareas 1 a 3 hechas (armas por lado e IA rival). La tarea 5 (datos de rivales) se implementó antes de que el usuario aprobase la tarea 4 (diseño): pendiente de su aprobación. La prueba del usuario se hace al terminar cada hito, no al final (`workflow.md`). Specs 001 a 007 hechas.
 
 ## Qué falta
 
-- Spec 008, tarea 9: 3 partidas del usuario (una racha en El Polvorín, un desafío del día y una racha en La Horca, con al menos un arma distinta del revólver) y sus notas literales aquí.
-- Con esas notas: Spec 009 (un arma por lado: rivales y fotos con su arma, la foto con su rasgo) y Spec 010 (curva de la racha, medida del equilibrio, bot y balas).
+- Spec 008: faltan las capturas de textos de curación y daño absorbido por escudo. Las notas de la racha PvE ya motivaron D-093: "con este arma que solo tiene dos balas, solo se dispara una de las dos y te obliga a recargar; la idea sería disparar las dos a la vez y quizás elegir cuál es primera y cuál segunda"; "La chica sigue estando algo calva. Los textos están bien pero los subiría un pelín más".
+- Spec 009: tareas 1 a 3 hechas; 5 implementada a la espera de aprobar la 4. Los rivales nuevos tienen tramos, armas, comportamiento, frase y no se repiten hasta agotar su tramo; los IDs históricos permanecen para práctica y guardados. Siguiente: tarea 6, ritmo del camino. `check.ps1` verde (637 pruebas); la simulación avisa relación 2,67, que se resuelve en la tarea 7.
 - Sin decidir: cómo se desbloquea El Predicador.
 - Abandonar en PvE no guarda nada (M-i de la segunda auditoría): decisión del usuario pendiente.
 
 ## Riesgos
 
 - Curva de la racha: casi todas mueren en el primer jefe y nadie pasa del Juez (B2).
-- El rival y la foto usan el arma del jugador: con Recortada y Carabina las rachas PvP del bot llegan al tope de 50 (I1, B3).
+- Tras separar las armas por lado, la simulación mide una relación de medianas 6,33 (El Chico/Trilladora 19,0; El Predicador/Recortada 3,0). Es esperable hasta rediseñar rivales y curva; no se ha reajustado sin aprobación.
 - La Dinamita domina en el bot; Esquiva, Whisky y Lazo sin medir (I2). La medida de equilibrio de armas no es fiable (I3).
 - Música y sonidos sin escuchar por el usuario (D-027, D-065).
-- Tarea 8 de la Spec 008 sin commit.
+- Tarea 8 y D-093 sin commit; tarea 10 implementada, pendiente de dos capturas visuales específicas (curación y daño absorbido por escudo).
 
 ## Pendiente del usuario
 
 - Cerrar las decisiones en "Propuesta" de `DECISIONES.md` (D-063 a D-068, D-070, D-071, D-080 a D-089).
 - Autorizar el commit de la tarea 8.
-- Jugar las 3 partidas de la tarea 9 y escuchar la música.
-- Pendiente de specs anteriores: prueba del usuario de las Specs 003, 004 y 005 (queda cubierta por la tarea 9 si así se decide).
+- Probar globalmente al cierre de las Specs aprobadas: desafío del día, La Horca, música y las pruebas de usuario pendientes de las Specs 003 a 005.

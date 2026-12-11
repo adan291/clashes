@@ -53,7 +53,7 @@ function S.test_datos_de_las_cuatro_armas()
             t.truthy(w[k] ~= nil, id .. " tiene " .. k)
         end
     end
-    t.eq(Weapons.shotgun.capacity, 2); t.eq(Weapons.shotgun.can_fire_all, true); t.eq(Weapons.shotgun.voluntary_spins, 0)
+    t.eq(Weapons.shotgun.capacity, 2); t.eq(Weapons.shotgun.can_fire_all, true); t.eq(Weapons.shotgun.independent_barrels, true); t.eq(Weapons.shotgun.voluntary_spins, 0)
     t.eq(Weapons.carbine.capacity, 8); t.eq(Weapons.carbine.circular, false); t.eq(Weapons.carbine.layout, "row")
     t.eq(Weapons.gatling.capacity, 12); t.eq(Weapons.gatling.shots_per_fire, 3)
     t.eq(Weapons.gatling.reload_turns, 2); t.eq(Weapons.gatling.max_hp_mod, -2)
@@ -136,7 +136,7 @@ function S.test_recortada_uno_o_dos_caños()
     local function duel() return Duel.new(def(10, { "plomo", "plomo" }), dummy(100), 2, fixed(Weapons.shotgun)) end
     local d = duel()
     t.truthy(d:can_fire_all()); t.eq(d:max_shots(), 2)
-    local both = d:player_fire(2)
+    local both = d:player_fire_slots({ 1, 2 })
     t.eq(count(both, "fire"), 2); t.eq(both[1].volley, 1); t.eq(both[1].volley_of, 2)
     t.eq(both[1].slot, 1)
     local seen = {}
@@ -147,39 +147,34 @@ function S.test_recortada_uno_o_dos_caños()
     local loss2 = 100 - d.rival.hp
     -- Un caño cada vez daña lo mismo en total y deja el otro para el turno siguiente.
     local e = duel()
-    local one = e:player_fire(1)
+    local one = e:player_fire_slots({ 2 })
     t.eq(count(one, "fire"), 1); t.eq(one[1].volley, nil)
     e:rival_turn()
     t.truthy(not e:must_reload()); t.eq(e:max_shots(), 1); t.truthy(not e:can_fire_all())
-    e:player_fire()
+    e:player_fire_slots({ 1 })
     t.eq(100 - e.rival.hp, loss2)
     e:rival_turn()
     t.truthy(e:must_reload())
 end
 
--- D-069: con los datos reales la recortada gira sola al empezar; si cae en el caño 2, solo le queda
--- esa bala por delante (tambor no circular).
-function S.test_recortada_gira_sola_y_el_cano_2_deja_una_bala()
-    local seen = {}
-    for seed = 1, 30 do
-        local d, ev = Duel.new(def(10, { "plomo", "plomo" }), dummy(), seed, Weapons.shotgun)
-        t.truthy(count(ev, "spin", "player") >= 1, "gira al empezar")
-        local p = d.player.cylinder.pointer
-        seen[p] = true
-        t.eq(d:max_shots(), 3 - p, "caño " .. p)
-        t.eq(d:can_fire_all(), p == 1)
-    end
-    t.truthy(seen[1] and seen[2], "cae en los dos caños")
+function S.test_recortada_no_gira_y_un_cano_detras_sigue_disponible()
+    local d, ev = Duel.new(def(10, { "plomo", "plomo" }), dummy(), 3, Weapons.shotgun)
+    t.eq(count(ev, "spin", "player"), 0, "no gira al empezar")
+    d:player_fire_slots({ 2 })
+    d:rival_turn()
+    t.truthy(not d:must_reload(), "el caño 1 sigue disponible")
+    local one = d:player_fire_slots({ 1 })
+    t.eq(one[1].slot, 1)
     t.eq(Health.max(Run.new("chico", "shotgun", 1)), 8, "-2 de salud máxima")
 end
 
 function S.test_recortada_numero_de_caños_no_valido()
     local d = Duel.new(def(10, { "plomo", "plomo" }), dummy(), 2, fixed(Weapons.shotgun))
-    raises(function() d:player_fire(3) end)
-    raises(function() d:player_fire(0) end)
-    raises(function() d:player_fire(1.5) end)
-    d:player_fire(1); d:rival_turn()
-    raises(function() d:player_fire(2) end, "solo queda un caño")
+    raises(function() d:player_fire_slots({ 3 }) end)
+    raises(function() d:player_fire_slots({}) end)
+    raises(function() d:player_fire_slots({ 1, 1 }) end)
+    d:player_fire_slots({ 1 }); d:rival_turn()
+    raises(function() d:player_fire_slots({ 1 }) end, "el caño ya está gastado")
 end
 
 function S.test_trilladora_tres_por_disparo()

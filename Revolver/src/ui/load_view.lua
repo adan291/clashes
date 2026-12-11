@@ -1001,8 +1001,10 @@ function M:draw()
             love.graphics.printf("Teclado: 1-9/0 bala, " .. self.hint_slots .. " recámara, Retroceso vacía.", 304, 290, 318, "left")
         end
         color("tinta_suave")
-        love.graphics.print(self.weapon.spin_on_start and "Al empezar gira al azar; el orden se conserva."
-            or "Este arma no gira: dispara en el orden que cargues.", 20, M.L.help_y + 12)
+        local help = self.weapon.independent_barrels and "Dos caños independientes: eliges uno o ambos; ambos salen en orden de carga."
+            or (self.weapon.spin_on_start and "Al empezar gira al azar; el orden se conserva."
+                or "Este arma no gira: dispara en el orden que cargues.")
+        love.graphics.print(help, 20, M.L.help_y + 12)
     end
 
     -- botón

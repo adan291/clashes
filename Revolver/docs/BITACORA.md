@@ -1739,3 +1739,76 @@ Archivos: `main.lua`, `src/ui/confirm.lua`, `src/ui/abandon.lua`, `src/ui/load_v
 
 No comprobado: M y N con música real (en `--frames` no suena; cubierto por la prueba con `love.keypressed`), ratón en ventana real. Fuera de la tarea: N3, N4 (Specs 009 y 010) y M-i (decisión del usuario).
 Commit propuesto: `Spec 008 tarea 8: N y M con el dialogo abierto, intento del desafio al cerrar la carga, Esc en La Horca, textos del final, la recompensa PvP y Opciones, workflow con BITACORA`.
+
+## Spec 008, tareas 9 y 10: prueba parcial y textos del disparo
+
+La tarea 9 sigue **parcial**: la racha PvE del usuario dejó notas literales en `ESTADO.md` y motivó D-093; faltan un desafío del día y una racha en La Horca. No se han inventado esas dos partidas ni se han creado Specs a partir de ellas.
+
+Hecho para la tarea 10 y el ajuste aprobado de Recortada:
+
+- La Recortada tiene dos caños independientes: Espacio dispara el izquierdo, D el derecho y F ambos, en orden izquierdo-derecho. No gira; mientras quede un caño vivo no fuerza recarga. Su vista previa muestra el caño vivo, no uno ya gastado.
+- Los flotantes de disparo quedan encima de cada pistolero y se elevan respecto al sombrero. Juana recibe una franja de pelo castaño adicional para no leerse calva.
+- `options.lua`, `DISENO.md` y D-093 describen las nuevas teclas y la decisión; D-069 queda sustituida. El -2 de salud se conserva hasta que se mida el equilibrio de nuevo.
+
+| Comando | Resultado |
+| --- | --- |
+| `tools/check.ps1` | TODO CORRECTO: 629 correctas, 0 fallidas, 48 archivos; 5 RUN OK. La simulación avisa FUERA DE RANGO: relación 3,00 (no hace fallar el check) |
+| `lovec Revolver --frames 45 --char juana --weapon shotgun --seed 1 --keys space,wait,d,wait --shot task10_shotgun_one2.png` | RUN OK; revisada: tras gastar el derecho queda el izquierdo, se ofrece Espacio y no se obliga a recargar; Juana tiene más pelo |
+| Capturas de Revólver, Recortada y Trilladora con `--frames` | RUN OK; revisadas en los estados alcanzables por el guion. Los nombres y números flotantes conservan su caja fuera de título, botones y registro |
+
+No comprobado en esta tanda: una captura automatizada que coincida exactamente con curación y daño absorbido por escudo; quedan cubiertos por las pruebas de diseño de flotantes, pero requieren una partida/carga preparada para inspección visual. El equilibrio nuevo sí se midió: está fuera de rango (3,00), y corresponde decidir su ajuste en la futura Spec 009.
+
+## Spec 009, tarea 1: diseño al día
+
+- La Spec `009-rivales-y-ritmo` queda aprobada y absorbe la antigua Spec 010: arma propia por rival y foto, comportamiento de rivales, diseño por tramos, ritmo del camino, curva medida, balance de balas, desbloqueos/PvP e intención en pantalla.
+- `DISENO.md` sigue describiendo el comportamiento actual y marca lo que aún no está implementado; `ROADMAP.md` sustituye los hitos 3e/3f por uno solo. La Spec 011 depende del cierre de esta, no de una Spec 010 inexistente.
+- La prueba global de usuario se aplaza al cierre de las Specs aprobadas, por decisión del usuario. Antes de la tarea 2 hay que elegir el destino de fotos antiguas sin arma/versionado.
+
+| Comando | Resultado |
+| --- | --- |
+| `tools/check.ps1` | TODO CORRECTO: 629 correctas, 0 fallidas, 48 archivos y 5 RUN OK. La simulación sigue avisando FUERA DE RANGO (3,00), sin cambiar de estado de salida. |
+
+Sin código ni números de balance cambiados; no hay captura que revisar.
+
+## Spec 009, tarea 2: un arma por lado
+
+- `Duel.new` distingue `player_weapon` y `rival_weapon`; cada cilindro se crea con su capacidad y reglas propias. `duel.weapon` sigue apuntando al arma del jugador para no romper consumidores existentes.
+- Todos los rivales de datos declaran de momento `weapon = "revolver"`. Las fotos de La Horca conservan arma, carga, capacidad y rasgo de personaje; la ficha ya mostraba el arma de la foto. Una foto local sin `version = 2` se descarta al leerla, decisión D-095.
+- Captura `spec009_arms_per_side.png` revisada: Trilladora de 12 del jugador frente a Revólver de 6 del rival, con ambos contadores y tambores correctos.
+
+| Comando | Resultado |
+| --- | --- |
+| `tools/check.ps1` | TODO CORRECTO: 633 correctas, 0 fallidas, 49 archivos y 5 RUN OK. La simulación queda FUERA DE RANGO (6,33), hallazgo esperado antes del rediseño de rivales y curva. |
+
+No se ha ajustado balance: esa es la tarea 8, tras comportamiento, rivales y curva.
+
+## Spec 009, tarea 3: comportamiento de los rivales
+
+- `Duel.rival_action` es la única decisión pura que usan tanto la intención visible como el turno efectivo. `fixed` dispara hasta no tener balas; `steady` recarga cuando queda una; `tactical` además gira ante una recámara vacía o gastada si conserva giro y recarga si el escudo absorbería por completo su disparo actual.
+- Giro y recarga emiten sus eventos normales y el registro comunica el giro voluntario del rival. La recarga sigue restaurando su última carga completa, sin vacías añadidas.
+- Todos los rivales existentes se conservan temporalmente en `fixed`; aplicar otros niveles antes de aprobar el rediseño habría alterado rachas, animaciones y huellas deterministas sin decisión de contenido. D-096 registra el límite.
+
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` | TODO CORRECTO: 637 correctas, 0 fallidas, 50 archivos. |
+
+Pruebas nuevas: un caso por nivel, intención antes de actuar, recarga frente a la última bala, giro táctico, escudo que anula el daño y las líneas visibles de giro/recarga. Pendiente: tarea 4, propuesta de rivales por tramo y simulación; requiere aprobación del usuario antes de implementarla.
+
+## Spec 009, tarea 4: propuesta de rivales (pendiente de aprobación)
+
+- Se escribió `docs/propuestas/009-rivales-y-ritmo.md`: 4 rivales para cada uno de los tramos 1 y 2, 3 tácticos para el tramo 3 y dos jefes, con tambor, arma, nivel, combo y frase de carga.
+- Se midieron dos variantes en memoria, sin modificar `src/data/rivals.lua`. La primera (9--15 de salud) fue demasiado dura. La segunda (8--13) mantiene las identidades propuestas, pero el primer jefe solo cae en 15,6--33,4 % de 500 rachas por personaje con Revólver; el objetivo provisional es 40--60 %. También El Chico y El Tahúr ganan el duelo 1 por encima del 90 %.
+- La ejecución usa las reglas puras y una semilla determinista de compatibilidad, porque el ejecutable Lua independiente no expone `love.math.RandomGenerator`; no sustituye al `lovec --sim` oficial que se ampliará en la tarea 7. Es suficiente para rechazar esta tabla de números, no para aceptarla.
+
+No se han tocado rivales, balance ni pruebas en esta tarea. Se para aquí hasta que el usuario apruebe o cambie la dirección de contenido; después se ajustarán los números y se implementará la tarea 5.
+
+## Spec 009, tarea 5: rivales nuevos
+
+- Entraron 11 rivales por tramos y los jefes Capitán del Riel y Juez, con arma propia, comportamiento, tambor y frase. Los IDs históricos siguen fuera de los tramos para práctica, estadísticas y partidas antiguas.
+- La racha recuerda los rivales vistos por tramo y no repite uno hasta agotarlos. Las siluetas reutilizan de forma declarada personajes existentes; no se añadieron assets.
+- Las pruebas migran sus invariantes al elenco nuevo y conservan la comprobación de determinismo por repetición, sin congelar una huella que el cambio de contenido debe alterar.
+
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` | 637 correctas, 0 fallidas, 50 archivos. |
+| `tools/check.ps1` | TODO CORRECTO; 5 RUN OK. Simulación: relación 2,67, fuera de rango y pendiente de tarea 7. |

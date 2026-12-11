@@ -138,6 +138,12 @@ function M:fire_advance()
     return bullet, fired_index, was_spent
 end
 
+-- Dispara una recámara concreta sin mover el puntero. Lo usan armas con caños independientes.
+function M:fire_slot(i)
+    assert(i >= 1 and i <= self.capacity, "recámara fuera de rango")
+    return self:live(i), i, self.spent[i] == true
+end
+
 -- Coloca el puntero en una recámara al azar. Devuelve el nuevo índice.
 function M:spin(rng)
     self.pointer = rng:random(self.capacity)

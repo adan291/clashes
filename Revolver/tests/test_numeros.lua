@@ -73,22 +73,22 @@ end
 function S.test_record_suma_partidas_jefes_balas_derrotas_y_mejor_racha_por_arma()
     local s0 = {}
     local s1 = Stats.record(s0, { character = "chico", weapon = "revolver", streak = 6,
-        bosses = { "coronel" }, lost_to = "cuatrero", damage = tally({ { "plomo", 10 }, { "fuego", 3 } }) })
+        bosses = { "capitan" }, lost_to = "cobrador", damage = tally({ { "plomo", 10 }, { "fuego", 3 } }) })
     t.eq(next(s0), nil, "no modifica lo recibido")
     local s2 = Stats.record(s1, { character = "chico", weapon = "revolver", streak = 2,
-        bosses = {}, lost_to = "cuatrero", damage = tally({ { "fuego", 9 } }) })
+        bosses = {}, lost_to = "cobrador", damage = tally({ { "fuego", 9 } }) })
     local s3 = Stats.record(s2, { character = "chico", weapon = "shotgun", streak = 11,
-        bosses = { "coronel", "juez" }, lost_to = "maton", damage = Stats.new() })
+        bosses = { "capitan", "juez" }, lost_to = "brasero", damage = Stats.new() })
     t.eq(s3.games, 3)
     t.eq(s3[Stats.best_key("chico", "revolver")], 6, "la mejor no baja")
     t.eq(s3[Stats.best_key("chico", "shotgun")], 11, "por arma")
-    t.eq(s3.bosses, 3); t.eq(s3.boss_coronel, 2); t.eq(s3.boss_juez, 1)
+    t.eq(s3.bosses, 3); t.eq(s3.boss_capitan, 2); t.eq(s3.boss_juez, 1)
     t.eq(s3.dmg_plomo, 10); t.eq(s3.dmg_fuego, 12)
-    t.eq(s3.loss_cuatrero, 2); t.eq(s3.loss_maton, 1)
+    t.eq(s3.loss_cobrador, 2); t.eq(s3.loss_brasero, 1)
     local b = Stats.board(s3)
     t.eq(b.games, 3); t.eq(b.bosses, 3)
     t.eq(b.bullet, "fuego"); t.eq(b.bullet_damage, 12)
-    t.eq(b.nemesis, "cuatrero"); t.eq(b.nemesis_wins, 2)
+    t.eq(b.nemesis, "cobrador"); t.eq(b.nemesis_wins, 2)
     t.eq(#b.combos, #Characters.order)
     t.eq(b.combos[1].character, "chico")
     t.eq(b.combos[1].streaks.revolver, 6); t.eq(b.combos[1].streaks.shotgun, 11)
@@ -140,10 +140,10 @@ function S.test_pizarra_cuadra_con_partidas_reales()
 end
 
 function S.test_trofeos_jefes_y_aspectos()
-    local tr = { bosses = Stats.boss_trophies({ boss_coronel = 2 }),
+    local tr = { bosses = Stats.boss_trophies({ boss_capitan = 2 }),
         cosmetics = require("src.rules.unlocks").collection({ hat_bombin = true }) }
     t.eq(#tr.bosses, #Rivals.bosses.order)
-    t.eq(tr.bosses[1].id, "coronel"); t.eq(tr.bosses[1].wins, 2); t.eq(tr.bosses[2].wins, 0)
+    t.eq(tr.bosses[1].id, "capitan"); t.eq(tr.bosses[1].wins, 2); t.eq(tr.bosses[2].wins, 0)
     t.eq(#tr.cosmetics, #Cosmetics.list)
     t.eq(tr.cosmetics[1].id, "hat_bombin"); t.eq(tr.cosmetics[1].unlocked, true)
     t.eq(tr.cosmetics[2].unlocked, false)
@@ -230,7 +230,7 @@ end
 function S.test_pizarra_y_pared_se_abren_desde_el_polvorin_y_vuelven()
     with_tmp(function()
         Save.save_progress({ best = {}, unlocked = { hat_bombin = true }, equipped = {},
-            stats = { games = 4, boss_coronel = 1, bosses = 1 } })
+            stats = { games = 4, boss_capitan = 1, bosses = 1 } })
         for key, mod in pairs({ ["2"] = StatsView, ["5"] = TrophiesView }) do
             local go = capture(function() view(Polvorin, 7):keypressed(key) end)
             t.eq(go and go.screen, mod, "tecla " .. key)

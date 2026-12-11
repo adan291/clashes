@@ -35,7 +35,7 @@ function M.bonus_hp(n)
 end
 
 -- no_boss (modo PvP, Spec 007 R4.7): ningún duelo es de jefe; el rival sale del tramo con una tirada.
-function M.pick(n, previous_id, rng, no_boss)
+function M.pick(n, previous_id, rng, no_boss, seen)
     if type(n) ~= "number" or n < 1 or n % 1 ~= 0 then
         error("número de duelo no válido: " .. tostring(n), 2)
     end
@@ -46,12 +46,17 @@ function M.pick(n, previous_id, rng, no_boss)
     else
         local options = {}
         for _, rid in ipairs(M.tier(n).rivals) do
-            if rid ~= previous_id then options[#options + 1] = rid end
+            if rid ~= previous_id and not (seen and seen[rid]) then options[#options + 1] = rid end
+        end
+        if #options == 0 and seen then
+            for rid in pairs(seen) do seen[rid] = nil end
+            for _, rid in ipairs(M.tier(n).rivals) do if rid ~= previous_id then options[#options + 1] = rid end end
         end
         id = options[rng:random(#options)]
     end
     local r = Rivals[id]
-    return { id = id, hp = r.hp + M.bonus_hp(n), boss = r.boss == true, condition = r.condition }
+    return { id = id, hp = r.hp + M.bonus_hp(n), boss = r.boss == true, condition = r.condition,
+        weapon = r.weapon or Weapons.default }
 end
 
 -- Rival elegido (práctica, Spec 007 R3.4): salud sin escalar y sin tirar el generador. La condición
@@ -61,25 +66,27 @@ function M.fixed(id, condition)
     if type(id) ~= "string" or type(r) ~= "table" or not r.bullets then
         error("rival desconocido: " .. tostring(id), 2)
     end
-    return { id = id, hp = r.hp, boss = r.boss == true, condition = condition or r.condition }
+    return { id = id, hp = r.hp, boss = r.boss == true, condition = condition or r.condition,
+        weapon = r.weapon or Weapons.default }
 end
 
 -- Rival que es la foto de un pistolero (La Horca, Spec 007 R4.6): su carga guardada recortada o
 -- completada con recámaras vacías a `capacity` (el duelo usa el arma del jugador en los dos
 -- tambores), y la salud de su personaje con el modificador de su arma. Sin azar, sin jefe ni
 -- condición. id = "photo"; el nombre es el de la foto.
-function M.from_photo(photo, capacity, most_wanted)
+function M.from_photo(photo, most_wanted)
     local c = type(photo) == "table" and Characters[photo.character]
     local w = type(photo) == "table" and Weapons[photo.weapon]
     if not c or not c.hp or not w or type(photo.load) ~= "table" or type(photo.name) ~= "string" then
         error("foto no válida para ser rival", 2)
     end
     local bullets = {}
-    for i = 1, capacity do bullets[i] = photo.load[i] or false end
+    for i = 1, w.capacity do bullets[i] = photo.load[i] or false end
     local hp = Health.max({ character = c, weapon = w })
     -- most_wanted (R4.8): la foto está en el muro "Se busca"; ganarle da el botín especial.
     return { id = "photo", name = photo.name, hp = hp, boss = false, condition = nil, photo = photo,
-        bullets = bullets, most_wanted = most_wanted == true }
+        bullets = bullets, weapon = photo.weapon, trait = c.trait, chain_bonus = c.chain_bonus,
+        cross_shield = c.cross_shield, cross_damage = c.cross_damage, most_wanted = most_wanted == true }
 end
 
 -- Nombre para mostrar del rival de la partida: el de la foto o el de su ficha en rivals.lua.
@@ -91,7 +98,8 @@ end
 -- Definición para Duel.new: copia del rival con la salud escalada (los datos no se modifican).
 function M.definition(o)
     if o.photo then
-        return { name = o.name, hp = o.hp, max_hp = o.hp, bullets = o.bullets }
+        return { name = o.name, hp = o.hp, max_hp = o.hp, bullets = o.bullets, trait = o.trait,
+            chain_bonus = o.chain_bonus, cross_shield = o.cross_shield, cross_damage = o.cross_damage }
     end
     local def = {}
     for k, v in pairs(Rivals[o.id]) do def[k] = v end

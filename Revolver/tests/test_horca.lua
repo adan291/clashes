@@ -322,7 +322,7 @@ function S.test_la_fachada_lleva_los_carteles_de_las_mejores_fotos()
         for i = 2, #v.wanted do T.truthy(v.wanted[i - 1].streak >= v.wanted[i].streak) end
         -- Una foto local mejor que las del pueblo pasa a ser el primer cartel.
         local best = Townsfolk[#Townsfolk]
-        T.truthy(Photos.save({ name = "Campeon", character = best.character, weapon = best.weapon, streak = 99,
+        T.truthy(Photos.save({ version = Photos.VERSION, name = "Campeon", character = best.character, weapon = best.weapon, streak = 99,
             look = {}, bandolier = { max = best.bandolier.max, bullets = best.bandolier.bullets },
             load = best.load }))
         v:enter(4)

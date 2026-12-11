@@ -1,0 +1,37 @@
+REVOLVER - version de prueba
+============================
+
+Gracias por probarlo. Es un juego en desarrollo: puede haber fallos y casi todos los numeros cambiaran.
+
+COMO ABRIRLO
+1. Descomprime la carpeta entera (no lo abras desde dentro del zip).
+2. Doble clic en Revolver.exe.
+3. Windows puede decir "Windows protegio tu PC". Es porque el exe no esta firmado.
+   Pulsa "Mas informacion" y despues "Ejecutar de todas formas".
+
+QUE ES
+Un roguelike de duelos del Oeste. Tu revolver es tu mazo: metes balas en el tambor, gira como
+una ruleta y te bates en duelo. Cada victoria suma 1 a tu racha; la primera derrota la termina.
+
+QUE PROBAR (unos 20 minutos)
+1. En la calle, entra en El Polvorin (izquierda) y juega una racha hasta perder.
+2. Vuelve y juega el desafio del dia (el tablon, dentro de El Polvorin).
+3. Entra en La Horca (derecha) y juega una racha contra otros pistoleros.
+   Ahora mismo son pistoleros de prueba y fotos de tus propias partidas: todavia no es online.
+Prueba al menos un arma distinta del revolver cuando la desbloquees.
+
+TECLAS PRINCIPALES
+Espacio disparar - R recargar - G girar - D dos canos (Recortada) - Esc salir o volver
+M silenciar musica - N silenciar efectos. La lista completa esta en Opciones.
+
+LO QUE NOS AYUDA (responde con tus palabras, sin pensarlo mucho)
+1. En que momento no entendiste lo que estaba pasando?
+2. Que fue lo mas divertido?
+3. En que momento te aburriste, si lo hiciste?
+4. Hubo algo que te parecio injusto?
+5. Cual fue tu mejor racha, con que personaje y que arma?
+6. Querias jugar otra partida al terminar?
+7. Se lo recomendarias a un amigo?
+
+Tus partidas se guardan en %APPDATA%\revolver (escribelo en la barra del explorador de archivos).
+Si el juego se cierra solo, envia tambien lo que hiciste justo antes.
