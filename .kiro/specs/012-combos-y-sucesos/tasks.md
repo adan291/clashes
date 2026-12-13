@@ -33,7 +33,7 @@ Si una tarea en Auto falla dos veces en lo mismo, repetirla en Opus.
 
 ## Tareas
 
-- [ ] 1. Diseño al día
+- [x] 1. Diseño al día
   - Pasar a `DISENO.md` lo aprobado de esta Spec, marcado **(no hecho)**: rasgo nuevo de La Viuda, sucesos, combos, cerrar sin girar, Vistazo como hipótesis y balas de arma. Añadir la Spec a `ROADMAP.md`. Registrar en `DECISIONES.md` una decisión por punto con lo que el usuario apruebe o cambie. Sin código.
   - Comprobación: `check.ps1` en verde (no cambia nada del juego).
   - _Todos_

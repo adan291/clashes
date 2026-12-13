@@ -1,6 +1,6 @@
 # Revolver: diseño
 
-Estado: v0.7 (2026-12-11). Describe el juego tal como está en el código tras las Specs 001 a 007 y las tareas 1 a 8 de la Spec 008. La v0.7 añade el diseño del online (sección "En línea", Spec 011), que aún no está construido. Lo diseñado y sin construir se marca **(no hecho)**. Todos los números son provisionales y viven en `src/data/`. Las decisiones detalladas están en `DECISIONES.md`; el registro de trabajo, en `BITACORA.md`.
+Estado: v0.8 (2026-12-13). Describe el juego tal como está en el código tras las Specs 001 a 007 y las tareas 1 a 8 de la Spec 008. La v0.7 añadió el diseño del online (sección "En línea", Spec 011); la v0.8 añade el de la Spec 012 (combos y sucesos: rasgo nuevo de La Viuda, sucesos del duelo, combos, cerrar sin girar, Vistazo y balas de arma, D-125 a D-130). Nada de eso está construido. Lo diseñado y sin construir se marca **(no hecho)**. Todos los números son provisionales y viven en `src/data/`. Las decisiones detalladas están en `DECISIONES.md`; el registro de trabajo, en `BITACORA.md`.
 
 ## Gancho
 
@@ -24,6 +24,7 @@ Tu revólver es tu mazo. Seis recámaras, seis balas con efectos. Tú eliges qu�
 | Confirmación al salir con Esc | Hecho |
 | Servidor, fotos de otros jugadores, tablas semanales, PvP en directo | No hecho (hito 6, Spec `011-online`; ver "En línea") |
 | Registro de acciones y versión en las fotos para repetir duelos | No hecho (Spec 011, tareas 3 y 4) |
+| Combos, sucesos del duelo, cerrar sin girar, balas de arma y rasgo nuevo de La Viuda | No hecho (Spec `012-combos-y-sucesos`) |
 
 ## Visión a largo plazo
 
@@ -140,7 +141,9 @@ Por turnos. Empieza el jugador.
 - Se puede en tu turno con cualquier estado del tambor (incluso lleno, para reordenar) y también después de girar. Cuesta el turno (o más, según el arma).
 - Abre la pantalla de carga con todas las balas de la cartuchera. El tambor aparece con la última carga cerrada. La carga debe llevar al menos una bala; una carga no válida se rechaza sin cambiar nada.
 - La pantalla de recarga muestra también la salud, el escudo, las mechas y la intención del rival. "Cerrar y girar" sin tocar nada recarga lo mismo.
-- Al cerrar, el tambor gira si el arma gira tras recargar, sin gastar giros voluntarios. Los giros voluntarios no se recuperan.
+- Al cerrar, el tambor gira si el arma gira tras recargar, sin gastar giros voluntarios. Los giros voluntarios no se recuperan (salvo con el Trébol, ver "Balas de arma").
+- **Cerrar sin girar (no hecho, D-128):** con un arma que gira al recargar, el jugador puede gastar `hold_spin_cost` giros voluntarios (1, en `src/data/weapons.lua`) para no girar: el puntero queda en la recámara 1 de su carga. Hace falta tener ese giro; con Mediodía no se puede. Vale también en la recarga gratis de La Viuda y, con El Tahúr, sustituye a su elección. El rival no lo usa. Pantalla: "[Espacio] Cerrar y girar" y "[G] Cerrar sin girar (gasta 1 giro): empiezas en la recámara 1". El bot cierra sin girar si le queda un giro y su recámara 1 tiene su mejor bala.
+- **Vistazo (hipótesis, no hecho, D-129):** cada giro voluntario descubriría una recámara más del rival tras su "Después" durante el resto del duelo (`reveal_per_spin` 1). Aplazado hasta después de la prueba del usuario de la Spec 012 (tarea 16); se puede quitar.
 - Se conservan a través de la recarga: el bonus de Rebote, las quemaduras y las mechas.
 - La última carga cerrada es la carga propuesta del duelo siguiente.
 
@@ -170,6 +173,31 @@ Por turnos. Empieza el jugador.
 
 - Orden de cálculo del daño: base, más bonificaciones (Rebote, personaje, Saloon), menos escudo, a la salud. Casos límite en D-009 a D-011 y D-048.
 - `letter` y `color` de `src/data/bullets.lua` están reservados, sin uso (D-090).
+- **Sin bonus planos (regla del usuario, Spec 012):** combos, recarga y giro no suman "+N de daño". Dan estados, impactos o disparos extra, anulan, mueven el puntero, cambian el tiempo o dan información.
+
+### Combos por posición (3, no hecho, D-127)
+
+Un combo es una pareja de recámaras vecinas en el orden de disparo. "Justo antes" es la recámara anterior en ese orden: en el revólver y la Trilladora la anterior a la 1 es la última; en la Carabina la 1 no tiene anterior; en la Recortada el caño izquierdo va antes que el derecho. Como la pareja está dentro del tambor, funciona con cualquier giro. Se comprueba al resolver la bala que lo activa, mirando lo que está cargado en la vecina aunque esté gastada; para el Salto de plata la vecina tiene que ser un hueco (vacía o gastada) en ese momento. Datos en `src/data/combos.lua`.
+
+| Combo | Pareja | Efecto |
+| --- | --- | --- |
+| Mecha corta | Fuego justo antes de Dinamita | La mecha de esa Dinamita estalla en 1 turno tuyo en vez de 2 |
+| Nudo | Lazo justo antes de Punta hueca | Antes del impacto, el escudo del rival pasa a 0; la Punta hueca hace su daño sin escudo. Sin escudo no hace nada; la Esquiva sigue anulando |
+| Salto de plata | Plata justo antes de un hueco | Al terminar el disparo, el puntero salta los huecos seguidos hasta la siguiente bala viva. En un arma no circular sin balas por delante pasa del final (recarga obligatoria); en la Recortada no hace nada |
+
+- Valen para los dos lados, también para rivales y fotos (El Dinamitero y El Juez ya llevan Fuego antes de Dinamita). Con El Chico se comprueba en cada resolución de la recámara 1; en la Trilladora, por recámara, y el salto al terminar el disparo entero. El tope de 2 mechas sigue.
+- La intención del rival marca el combo y tiene en cuenta el salto del puntero; con Tormenta no se ve. Pantalla: marca (cordón con chispa) entre las dos recámaras en la carga y en el duelo, línea del combo en la descripción de la bala, texto flotante y registro al activarse, y "(Nudo)", "(Mecha corta)" o "(Salto)" en "Ahora", "Luego" e "Intención".
+
+### Balas de arma (4, no hecho, D-130)
+
+Cada arma tiene una bala que solo sale en sus recompensas (`weapon_pool` en `src/data/run.lua`, sumado a `reward_pool`); no sale en el vendedor ni en la diligencia ni con otra arma. Las reglas la resuelven igual en cualquier tambor. Sprite e icono en código con la paleta.
+
+| Arma | Bala | Efecto |
+| --- | --- | --- |
+| Recortada | Postas | 1 impacto de 1. En una descarga de los dos caños (F), 3 impactos de 1 (el escudo se aplica a cada uno) |
+| Carabina | Cierre | 1 de daño. Si al dispararla no queda ninguna bala viva por delante, tu siguiente recarga no te cuesta el turno (no se acumula; con La Viuda no añade nada) |
+| Trilladora | Metralla | 1 de daño. Si las 3 recámaras de su ráfaga hacen daño (tras escudo y Esquiva), el rival queda quemado 2 turnos |
+| Revólver | Trébol | 2 de daño. Si dispara justo tras tu giro voluntario de este turno, recuperas ese giro (el giro de recarga no cuenta) |
 
 ## Personajes (5; 4 en la selección)
 
@@ -180,7 +208,7 @@ Todos empiezan con la misma cartuchera, Plomo x4 y Fogueo, cargada como Plomo, P
 | --- | --- | --- |
 | El Chico | 20 | La recámara 1 dispara dos veces seguidas |
 | El Tahúr | 21 | En cada giro ve dos resultados al azar y elige uno |
-| La Viuda | 19 | Su recarga obligatoria no le cuesta el turno; no puede recargar por voluntad |
+| La Viuda | 19 | Su recarga obligatoria no le cuesta el turno; no puede recargar por voluntad. **No hecho (D-125):** la recarga será obligatoria también con 1 bala viva |
 | Juana Desastre | 19 | Su Plomo también le da 1 de escudo y su Fogueo también hace 1 de daño |
 | El Predicador (bloqueado) | 19 | Repetir la bala del disparo anterior le suma +1 |
 
@@ -189,6 +217,7 @@ La salud máxima en la partida es la del personaje más el `max_hp_mod` del arma
 - **El Chico:** la recámara 1 resuelve dos veces y después queda gastada; si está gastada, un solo clic.
 - **El Tahúr:** al girar ve dos resultados distintos y elige uno, en todos los giros (al empezar, tras recargar y voluntarios). Solo los voluntarios gastan giro (D-011).
 - **La Viuda:** cuando su recarga es obligatoria, tras recargar y girar sigue su turno. Sin recarga voluntaria: el botón no aparece.
+- **La Viuda, rasgo nuevo (no hecho, D-125):** su recarga es obligatoria cuando al empezar su turno le quedan `forced_reload_at` balas vivas o menos (1, en `src/data/characters.lua`; en armas no circulares, por delante del puntero), con tope `capacidad - 2` (con la Recortada queda en 0). La bala viva vuelve a la cartuchera. Texto del rasgo: "Recarga gratis con 1 bala o ninguna; nunca por voluntad"; cartel "ÚLTIMA BALA: RECARGA". Reserva si no basta: salud 22 con la regla de hoy.
 - **Juana Desastre:** el extra no recibe Rebote, cadena ni Saloon; lo paran el escudo y la Esquiva; no se hace si el rival ya cayó (D-074).
 - **El Predicador:** misma bala que en su disparo anterior = +1 a su número (daño; escudo en Fogueo; en Doble, al primer impacto), sin acumular. La rompen un clic, una bala distinta o una recarga; girar no.
 - Cada rasgo emite un evento propio y el registro lo muestra.
@@ -225,6 +254,23 @@ Desde el duelo 2, un duelo que no es de jefe trae condición con probabilidad 1 
 
 - Se anuncia en la carga ("condición del duelo") y se ve durante el duelo con su icono y una frase.
 
+## Sucesos del duelo (4, no hecho, D-126)
+
+Desde el duelo 3 (`from_duel`), en duelos sin jefe y sin condición, con probabilidad 1 de 2 (`chance`) sale como mucho un suceso. Nunca en el duelo 1, con jefes, en práctica ni con condición. Sale en `camino`, `pve`, `daily` y `pvp`. Datos en `src/data/incidents.lua`.
+
+- **Azar:** con el generador del duelo en `Duel.new`, tras los giros iniciales: si hay suceso, cuál (uniforme) y en qué turno del jugador se avisa (del 2 al 4).
+- **Aviso:** al empezar ese turno del jugador, después de quemaduras, mechas y pérdida de escudo, cartel "SUCESO" con su frase y "Al rival le pasa lo mismo". Afecta a los dos. Cada lado paga al empezar su turno siguiente (primero el jugador, después el rival), así que los dos tienen un turno para reaccionar. Si el duelo acaba antes, no se paga. A quien espera una recarga de varios turnos se le cobra en su siguiente turno real.
+- **Pago con bala:** balas vivas del propio tambor del tipo pedido; se gastan las que dispararían más tarde desde el puntero (en la Recortada, el caño derecho antes). La recámara queda gastada sin efecto y el puntero no se mueve.
+- **Castigo:** quien no tiene balas válidas paga el castigo; quien las tiene elige ([1] bala, [2] castigo). La pérdida de salud no es daño: no la paran escudo ni Esquiva y nunca baja de 1. La quemadura del granero es una quemadura normal.
+- **Rival y bot:** el rival paga con bala si puede. El bot paga con castigo solo si su salud es mayor que el triple del castigo y la bala que perdería no es Plomo ni Fogueo.
+
+| Suceso | Paga con | Si no |
+| --- | --- | --- |
+| Bandidos en la cresta | 1 Plomo | 2 de salud |
+| Estampida | 1 Fogueo | 3 de salud |
+| Fuego en el granero | 1 bala que no sea Plomo | Quemado 2 turnos |
+| Cazarrecompensas | 2 balas cualesquiera | 4 de salud |
+
 ## Eventos del camino (4)
 
 Tras ganar un duelo que no es de jefe, y tras la curación, hay evento antes de la recompensa: seguro cada 2 victorias contra rivales que no son jefe (con jefes en 5 y 10, tras los duelos 2, 4, 7, 9, 12, 14...) y un 25 % en las demás (D-099). Tras un jefe, nunca. Sale uno al azar, sin repetir el anterior. Cada evento es una pantalla con una frase, sus opciones y "Seguir" (Espacio) (D-050, D-053).
@@ -240,7 +286,7 @@ Tras ganar un duelo que no es de jefe, y tras la curación, hay evento antes de 
 
 ## Recompensa
 
-Tras ganar un duelo: 3 balas distintas al azar del grupo Rebote, Doble, Fuego, Dinamita, Punta hueca, Plata, Esquiva, Whisky y Lazo (`reward_pool`). Tras un jefe, 4. Tras un Most Wanted de La Horca, 4. Eliges una (a la cartuchera) o pasas.
+Tras ganar un duelo: 3 balas distintas al azar del grupo Rebote, Doble, Fuego, Dinamita, Punta hueca, Plata, Esquiva, Whisky y Lazo (`reward_pool`). Tras un jefe, 4. Tras un Most Wanted de La Horca, 4. Eliges una (a la cartuchera) o pasas. Con la Spec 012 el grupo sumará la bala propia del arma de la partida (ver "Balas de arma", **no hecho**).
 
 ## Mejor racha, números y trofeos
 
@@ -371,4 +417,5 @@ Cada disparo debe verse sin leer texto:
 - Spec 007: ¿entrar por la puerta de un saloon hace que apetezca otra partida? ¿Retar a una foto se siente distinto de un rival diseñado?
 - Spec 008: quedan capturas de curación/escudo en el duelo y la prueba global de usuario se hará tras cerrar las Specs aprobadas.
 - Spec 009: rivales y ritmo de la racha; incluye armas por lado, IA rival, curva, equilibrio de balas, desbloqueos y PvP. Absorbe la antigua Spec 010.
+- Spec 012: ¿se montan parejas de combo a propósito y se entiende cuándo saltan? ¿Algún suceso cambia lo que ibas a hacer en tu turno? ¿Se cierra alguna recarga sin girar? ¿La Viuda deja de sentirse la peor?
 - Spec 011 (hito 6): ¿retar a las construcciones de otros jugadores es más divertido que la racha contra el pueblo? Éxito: tres o más amigos juegan una semana, se retan entre sus fotos, salen en la tabla semanal y juegan al menos 5 duelos en directo sin partidas rechazadas por error ni caídas del servidor.

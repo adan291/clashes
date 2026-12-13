@@ -2244,3 +2244,14 @@ Falta: la Viuda queda muy por debajo (no recarga por voluntad y pierde Fuego y P
 
 ## Mudanza al repositorio clashes
 Petición del usuario (2026-12-12): sacar Revolver de FrontierGame. Commit de lo pendiente en FrontierGame (`revolver/inicio`, 2852269); copia filtrada con `git filter-branch` (Revolver/, .kiro de Revolver, AGENTS.md, .gitignore) desde la reorganización (13 commits, contenido idéntico); AGENTS.md sin FrontierGame, .gitignore sin Godot, README nuevo; push a `https://github.com/adan291/clashes` (`main`). En la copia nueva: `lovec Revolver --test` 802 correctas, 0 fallidas. FrontierGame no se ha tocado más allá del commit. Spec 012 escrita por revolver-designer y aprobada por delegación (D-124).
+## Spec 012, tarea 1: diseño al día
+Sin código. Lo aprobado por delegación (D-124) pasa a los documentos, marcado **(no hecho)**.
+- `DISENO.md` v0.8: rasgo nuevo de La Viuda (personajes), sucesos del duelo (sección nueva tras las condiciones), combos por posición y balas de arma (subsecciones de Balas, con la regla del usuario de no dar bonus planos), cerrar sin girar y Vistazo como hipótesis aplazada (Recargar), nota en Recompensa, fila en "Qué hay hoy" y preguntas de la Spec en "Qué queremos averiguar".
+- `ROADMAP.md`: fila "3f. Combos y sucesos" con la Spec 012.
+- `DECISIONES.md`: D-125 (La Viuda), D-126 (sucesos), D-127 (combos), D-128 (cerrar sin girar), D-129 (Vistazo, aplazado) y D-130 (balas de arma), provisionales por delegación. El usuario no cambió nada de la Spec.
+- `tasks.md` de la Spec 012: tarea 1 marcada.
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` | 802 correctas, 0 fallidas, 62 archivos |
+| `tools/check.ps1` | TODO CORRECTO; avisos FUERA DE RANGO de la curva y relación de armas 6,00 (sin cambios, como tras D-123) |
+Falta: tarea 2 (La Viuda: reglas y bot). `rules_version` no cambia (no hay cambio de reglas).
