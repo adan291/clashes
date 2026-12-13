@@ -2241,3 +2241,6 @@ Petición del usuario: empezar con 4 Plomo y 1 Fogueo; el Plomo no se cambia y s
 | captura de la carga (La Viuda) | 5 balas, recámara 6 vacía, salud 19 |
 - Sin comprobar en pantalla: el candado del Plomo en la recompensa llena (dos capturas no llegaron a ese paso; lo cubren las pruebas).
 Falta: la Viuda queda muy por debajo (no recarga por voluntad y pierde Fuego y Punta hueca); Recortada, Carabina y Trilladora quedan más fáciles que el revólver para el bot. Commit no hecho.
+
+## Mudanza al repositorio clashes
+Petición del usuario (2026-12-12): sacar Revolver de FrontierGame. Commit de lo pendiente en FrontierGame (`revolver/inicio`, 2852269); copia filtrada con `git filter-branch` (Revolver/, .kiro de Revolver, AGENTS.md, .gitignore) desde la reorganización (13 commits, contenido idéntico); AGENTS.md sin FrontierGame, .gitignore sin Godot, README nuevo; push a `https://github.com/adan291/clashes` (`main`). En la copia nueva: `lovec Revolver --test` 802 correctas, 0 fallidas. FrontierGame no se ha tocado más allá del commit. Spec 012 escrita por revolver-designer y aprobada por delegación (D-124).

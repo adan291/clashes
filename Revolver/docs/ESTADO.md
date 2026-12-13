@@ -1,6 +1,11 @@
-﻿# Estado
+# Estado
+Última actualización: 2026-12-12 (traspaso al repositorio `clashes`). Registro de cada tarea en `BITACORA.md`; diseño al día en `DISENO.md`.
 
-Última actualización: 2026-12-11 (Spec 011, tarea 12). Registro de cada tarea en `BITACORA.md`; diseño al día en `DISENO.md` (v0.7, con el online diseñado y sin construir).
+## Siguiente sesión: empezar aquí
+- Repositorio: `https://github.com/adan291/clashes` (rama `main`), copia de trabajo en `D:\Clashes`. Revolver ya no se trabaja en FrontierGame.
+- Siguiente tarea: **Spec 012 (`.kiro/specs/012-combos-y-sucesos/`), tarea 1 (diseño al día)**; después tareas 2 y 3 (La Viuda) y 4 a 6 (sucesos del duelo). Una tarea cada vez; al terminar cada una, commit propuesto y parar.
+- Spec 012 aprobada por delegación del usuario (D-124): el Trébol del revólver se queda, los combos valen también para los rivales y Vistazo (tarea 11) se deja para después de la prueba del usuario (tarea 16).
+- Pedir en la nueva sesión: `Ejecuta la tarea 1 de .kiro/specs/012-combos-y-sucesos/tasks.md.`
 
 ## Fase
 
