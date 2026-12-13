@@ -72,8 +72,43 @@ function S.test_spin_lines()
         "Giras el tambor: recámara 4 (queda 1 giro).")
     t.eq(Text.describe({ { type = "spin", who = "player", slot = 2, spins_left = 0, chosen = 1 } }, names)[1],
         "Eliges recámara 2 (quedan 0 giros).")
-    -- El giro inicial del duelo no se cuenta en el registro.
-    t.eq(#Text.describe({ { type = "spin", who = "player", slot = 2 } }, names), 0)
+end
+
+-- Spec 009 R4.3: el registro dice dónde se para el giro inicial de cada tambor; con El Tahúr, que
+-- elige él; el giro del rival y su recarga dicen dónde se paran.
+function S.test_giro_inicial_y_del_rival()
+    local l = Text.describe({ { type = "spin", who = "player", slot = 4 }, { type = "spin", who = "rival", slot = 2 } }, names)
+    t.eq(l[1], "El tambor se para en la recámara 4.")
+    t.eq(l[2], "El tambor de El Forastero se para en la recámara 2.")
+    t.eq(Text.describe({ { type = "spin_options", who = "player", options = { 3, 5 }, start = true } }, names)[1],
+        "Eliges tú dónde se para el tambor: recámara 3 o 5.")
+    t.eq(Text.describe({ { type = "spin", who = "player", slot = 5, chosen = 2, start = true } }, names)[1],
+        "Eliges la recámara 5.")
+    t.eq(Text.describe({ { type = "spin", who = "rival", slot = 3, spins_left = 0, voluntary = true } }, names)[1],
+        "El Forastero gira el tambor: se para en la recámara 3 (quedan 0 giros).")
+    l = Text.describe({ { type = "reload", who = "rival", bullets = {}, forced = true },
+        { type = "spin", who = "rival", slot = 6, reload = true } }, names)
+    t.eq(#l, 1)
+    t.eq(l[1], "El Forastero recarga el tambor. Se para en la recámara 6.")
+    -- Tu giro tras recargar no lleva línea: ya lo cuentan el tambor y "Ahora".
+    t.eq(#Text.describe({ { type = "spin", who = "player", slot = 2, reload = true } }, names), 0)
+end
+
+-- Recarga de varios turnos (Trilladora): cada turno perdido tiene su línea.
+function S.test_sigue_recargando()
+    t.eq(Text.describe({ { type = "reload_wait", who = "rival", turns_left = 1 } }, names)[1],
+        "El Forastero sigue recargando (le queda 1 turno).")
+    t.eq(Text.describe({ { type = "reload_wait", who = "player", turns_left = 0 } }, names)[1],
+        "Sigues recargando (último turno).")
+end
+
+-- Spec 009 R8: un disparo de varias balas con su daño total.
+function S.test_volley_desc()
+    local vol = { count = 3, total = 7, absorbed = 2, dodged = 0, shots = {
+        { bullet = "plomo" }, { bullet = "fuego" }, { spent = true, bullet = nil } } }
+    t.eq(Text.volley_desc(vol, { target = "player" }), "Un disparo de 3: Plomo + Fuego + gastada; 7 de daño en total (tu escudo para 2)")
+    vol = { count = 2, total = 0, absorbed = 0, dodged = 0, shield = 3, shots = { { bullet = "fogueo" }, {} } }
+    t.eq(Text.volley_desc(vol), "Un disparo de 2: Fogueo + vacía; sin daño; +3 de escudo")
 end
 
 function S.test_every_bullet_has_text()
@@ -129,9 +164,9 @@ end
 function S.test_shot_desc_examples()
     t.eq(Text.shot_desc(shot("plomo", { hit(2, { rebote = 2 }) }, { rebote = 2 })), "Plomo: 4 de daño (2 +2 Rebote)")
     t.eq(Text.shot_desc(shot("plomo", { hit(2), hit(2) }, { twice = true, slot = 1 })),
-        "Plomo: 4 de daño (2 y 2, recámara 1 dos veces)")
+        "Plomo: 4 de daño (2 y 2, dos veces)")
     t.eq(Text.shot_desc(shot("rebote", { hit(1), hit(1, { rebote = 2 }) }, { twice = true, slot = 1, rebote = 2 })),
-        "Rebote: 4 de daño (1 y 1 +2 Rebote, recámara 1 dos veces); tu siguiente disparo +2")
+        "Rebote: 4 de daño (1 y 1 +2 Rebote, dos veces); tu siguiente disparo +2")
     t.eq(Text.shot_desc(shot("plata", { hit(1, { plata = 2, dead = 2 }) }, { plata = 2, dead = 2 })),
         "Plata: 3 de daño (1 +2 por 2 recámaras vacías o gastadas, tope +3)")
     t.eq(Text.shot_desc(shot("plata", { hit(1, { plata = 1, dead = 1 }) }, { plata = 1, dead = 1 })),
@@ -189,7 +224,7 @@ function S.test_plan_desc_chico_load()
     local plan = Preview.plan(CHICO, { trait = "double_first_slot" })
     t.eq(Text.plan_desc(plan[5], plan), "4 de daño tras el Rebote de la recámara 4 (2 +2)")
     t.eq(Text.plan_desc(plan[4], plan), "1 de daño; da +2 a Plomo (recámara 5)")
-    t.eq(Text.plan_desc(plan[1], plan), "4 de daño (2 y 2, recámara 1 dos veces)")
+    t.eq(Text.plan_desc(plan[1], plan), "4 de daño (2 y 2, dos veces)")
     t.eq(Text.plan_desc(plan[3], plan), Text.bullet_desc("plomo"))
     t.eq(Text.plan_desc(plan[2], plan), Text.bullet_desc("fogueo"))
     t.eq(Text.plan_tag(plan[5]), "+2")
@@ -205,7 +240,7 @@ function S.test_plan_desc_rebote_cases()
     local e = { slot = 2, bullet = "rebote", nominal = shot("rebote", { hit(1) }) }
     t.eq(Text.plan_desc(e), "1 de daño; ninguna bala con daño recibe su +2")
     local first = Preview.plan({ "rebote", "plomo" }, { trait = "double_first_slot" })
-    t.eq(Text.plan_desc(first[1], first), "4 de daño (1 y 1 +2 Rebote, recámara 1 dos veces); da +2 a Plomo (recámara 2)")
+    t.eq(Text.plan_desc(first[1], first), "4 de daño (1 y 1 +2 Rebote, dos veces); da +2 a Plomo (recámara 2)")
 end
 
 function S.test_plan_desc_chain_saloon_plata_punta()
@@ -237,5 +272,21 @@ end
 -- Spec 008 R5.5: la Plata dice que cuentan también las gastadas y su tope (números de datos).
 function S.test_texto_de_plata_con_gastadas_y_tope()
     t.eq(Text.bullet_desc("plata"), "1 de daño +1 por recámara vacía o gastada (máx. +3)")
+end
+-- El escudo que se pierde al empezar el turno tiene línea en el registro (antes pasaba sin explicar).
+function S.test_escudo_perdido_tiene_linea()
+    local lines = Text.describe({ { type = "shield_lost", target = "player", amount = 3 } }, names)
+    t.eq(lines[1], "Tu escudo (3) se pierde al empezar tu turno.")
+    lines = Text.describe({ { type = "shield_lost", target = "rival", amount = 1 } }, names)
+    t.eq(lines[1], "El Forastero pierde su escudo (1) al empezar su turno.")
+end
+-- La regla propia se dice para el arma: caño izquierdo con la Recortada; Tahúr sin efecto si no gira.
+function S.test_rasgo_segun_arma()
+    local Weapons = require("src.data.weapons")
+    t.eq(Text.trait_text(Characters.chico, Weapons.revolver), Characters.chico.trait_text)
+    t.eq(Text.trait_text(Characters.chico, Weapons.shotgun), "El caño izquierdo dispara dos veces seguidas")
+    t.eq(Text.trait_text(Characters.tahur, Weapons.revolver), Characters.tahur.trait_text)
+    t.truthy(Text.trait_text(Characters.tahur, Weapons.carbine):find("sin efecto", 1, true))
+    t.eq(Text.trait_text(Characters.viuda, nil), Characters.viuda.trait_text)
 end
 return S

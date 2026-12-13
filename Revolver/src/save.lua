@@ -256,6 +256,63 @@ function M.save_name(raw)
     return M.save_progress(p)
 end
 
+-- Red (Spec 011 R3 y R6.4), en su propio archivo para no tocar el formato del progreso. Una clave
+-- por línea:
+--   server=host:puerto   dirección del servidor; sin la línea, ninguna (sin conexión)
+--   id=7                 identificador de jugador que dio el servidor
+--   token=<32 hex>       token aleatorio de ese jugador (sin contraseña; perderlo es perder la identidad)
+--   for=host:puerto      servidor al que pertenecen id y token; con otro servidor no se usan
+-- Un archivo inexistente o con cualquier línea no válida se lee como vacío (sin conexión).
+M.NET_FILE = "net.txt"
+local net_file = M.NET_FILE
+
+function M.set_net_file(name)
+    net_file = name or M.NET_FILE
+end
+
+function M.load_net()
+    local net = {}
+    if not love.filesystem.getInfo(net_file, "file") then return net end
+    local ok, text = pcall(love.filesystem.read, net_file)
+    if not ok or type(text) ~= "string" then return {} end
+    local Identity = require("src.net.identity")
+    for line in (text .. "\n"):gmatch("([^\n]*)\n") do
+        line = line:gsub("\r$", "")
+        if line ~= "" then
+            local key, value = line:match("^(%a+)=(.+)$")
+            if key == "server" or key == "for" then
+                local addr = Identity.parse_address(value)
+                if not addr or addr ~= value then return {} end
+                net[key] = addr
+            elseif key == "id" then
+                local n = parse_count(value)
+                if not n or n < 1 then return {} end
+                net.id = n
+            elseif key == "token" then
+                if not Identity.valid_token(value) then return {} end
+                net.token = value
+            else
+                return {}
+            end
+        end
+    end
+    return net
+end
+
+-- Escribe la configuración de red completa. true, o false y el motivo.
+function M.save_net(net)
+    local lines = {}
+    if net.server then lines[#lines + 1] = "server=" .. net.server end
+    if net.id and net.token and net["for"] then
+        lines[#lines + 1] = "id=" .. string.format("%d", net.id)
+        lines[#lines + 1] = "token=" .. net.token
+        lines[#lines + 1] = "for=" .. net["for"]
+    end
+    local ok, err = love.filesystem.write(net_file, table.concat(lines, "\n") .. (#lines > 0 and "\n" or ""))
+    if not ok then return false, tostring(err) end
+    return true
+end
+
 -- Preferencias de sonido (Spec 006 tarea 6), en su propio archivo para no tocar el formato de las
 -- progreso (D-070: se quedan aparte; unirlos obligaría a tocar música sin ganar nada). Una clave por línea:
 --   mute_music=1

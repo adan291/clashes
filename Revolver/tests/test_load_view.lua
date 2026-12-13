@@ -457,4 +457,6 @@ function S.test_entrar_dos_veces_con_el_modulo_como_pantalla()
     t.truthy(ok, tostring(err))
     t.eq(table.concat(clobbered, ","), "", "funciones pisadas por enter")
 end
+-- Mecánica con las cargas de antes del bloque D (tests/fixtures.lua, D-123).
+S.FIXTURE = "legacy_characters"
 return S

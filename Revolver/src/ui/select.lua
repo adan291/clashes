@@ -22,6 +22,7 @@ local Figure = require("src.ui.figure")
 local Figures = require("src.data.figures")
 local Weapons = require("src.data.weapons")
 local Looks = require("src.ui.looks")
+local PhotosOnline = require("src.photos_online")
 
 local M = {}
 
@@ -40,14 +41,19 @@ function M.run_line(mode)
         return "Racha PvP: sin eventos ni jefes. Al ganar, +" .. Balance.heal_between_duels
             .. " salud y recompensa. Al perder, de cero"
     end
+    if mode == "camino" then
+        return Balance.camino.duels .. " duelos con final: jefe en el " .. Rivals.bosses.every .. " y jefe final en el "
+            .. Balance.camino.duels .. ". Al ganar, +" .. Balance.heal_between_duels .. " salud y recompensa"
+    end
     return "Racha hasta perder. Jefe cada " .. Rivals.bosses.every .. " duelos. Al ganar, +"
         .. Balance.heal_between_duels .. " salud y recompensa"
 end
 
-M.MODES = { pve = true, pvp = true, practice = true, daily = true }
+M.MODES = { pve = true, pvp = true, practice = true, daily = true, camino = true }
 
 -- Títulos por modo (el del desafío lleva además la fecha).
-M.TITLES = { pve = "ELIGE PERSONAJE Y ARMA", pvp = "RACHA PVP", practice = "PRÁCTICA", daily = "DESAFÍO DEL DÍA" }
+M.TITLES = { pve = "LA RACHA", pvp = "RACHA PVP", practice = "PRÁCTICA", daily = "DESAFÍO DEL DÍA",
+    camino = "EL CAMINO" }
 
 -- Fecha local de hoy como { año, mes, día } (la pantalla da la fecha; las reglas no leen el reloj).
 function M.today()
@@ -73,12 +79,48 @@ function M:enter(seed, weapon, mode, opts)
     self.rival_i = 1
     self.daily = nil
     if self.mode == "daily" then
-        local date = opts.date or M.today()
-        self.daily = Daily.from_date(date[1], date[2], date[3])
-        -- Un intento al día (R3.3): el registro guardado dice si ya se jugó y con qué racha.
-        self.daily_record = Save.load_progress().daily
-        self.daily_open = Daily.can_play(self.daily_record, self.daily.seed)
+        -- Con servidor (Spec 011 R4.5) la fecha es la suya y el intento lo controla él; sin él, o
+        -- con opts.date (pruebas), la fecha local de siempre.
+        self.fixed_date = opts.date ~= nil
+        self:set_daily(opts.date or M.today())
+        if not self.fixed_date then PhotosOnline.ask("daily", true) end
     end
+end
+
+-- Fija el reto de una fecha { año, mes, día } y recalcula si se puede jugar.
+function M:set_daily(date)
+    self.daily = Daily.from_date(date[1], date[2], date[3])
+    -- Un intento al día (R3.3): el registro guardado dice si ya se jugó y con qué racha.
+    self.daily_record = Save.load_progress().daily
+    self.server_info = nil
+    self.daily_waiting = false
+    self.daily_open = Daily.can_play(self.daily_record, self.daily.seed)
+    if not self.fixed_date then self:sync_server() end
+end
+
+-- Pone al día el reto con lo que dice el servidor (R4.5): su fecha manda y, si ya gastaste el
+-- intento allí, no se puede jugar aunque este PC no lo sepa. Sin conexión no cambia nada (R4.6).
+function M:sync_server()
+    if not PhotosOnline.connected() then
+        self.server_info, self.daily_waiting = nil, false
+        return
+    end
+    local info = PhotosOnline.daily()
+    if not info then
+        self.daily_waiting = true
+        return
+    end
+    self.daily_waiting = false
+    local s = info.date
+    local date = { math.floor(s / 10000), math.floor(s / 100) % 100, s % 100 }
+    if s ~= self.daily.seed then
+        local ok, d = pcall(Daily.from_date, date[1], date[2], date[3])
+        if not ok then return end
+        self.daily = d
+        self.daily_record = Save.load_progress().daily
+    end
+    self.server_info = info
+    self.daily_open = Daily.can_play(self.daily_record, self.daily.seed) and info.state == 0
 end
 
 -- Botón de la pantalla de aspectos (tecla A, Spec 006 R4.5), arriba a la derecha.
@@ -126,6 +168,10 @@ M.START = { x = 200, y = 296, w = 240, h = 22, label = "[Intro] Empezar el desaf
 function M:daily_done_line()
     if self.daily_open then return nil end
     local r = self.daily_record
+    local info = self.server_info
+    if not (r and r.date == self.daily.seed) and info and info.state ~= 0 then
+        r = { done = info.state == 2 and 1 or 0, streak = info.mine } -- gastado en otro PC
+    end
     if r.done ~= 1 then return "Ya has usado el intento de hoy (lo dejaste a medias). Vuelve mañana." end
     local n = r.streak or 0
     return "Intento de hoy gastado: racha de " .. n .. (n == 1 and " duelo" or " duelos") .. ". Vuelve mañana."
@@ -133,6 +179,11 @@ end
 
 function M:start_daily()
     local d = self.daily
+    if self.daily_waiting then
+        Sfx.play("click")
+        self.msg = "Consultando al servidor..."
+        return
+    end
     if not self.daily_open then
         Sfx.play("click")
         self.msg = self:daily_done_line()
@@ -228,6 +279,7 @@ function M:keypressed(key)
     if key == "backspace" then return self:back() end
     if self.mode == "daily" then
         if key == "return" or key == "kpenter" or key == "space" then return self:start_daily() end
+        if key == "t" then return self:open_board() end
         return
     end
     if self.mode == "practice" and (key == "left" or key == "right") then
@@ -246,6 +298,7 @@ function M:pointer_down(x, y)
     if Style.inside(M.BACK, x, y) then return self:back() end
     if self.mode == "daily" then
         if Style.inside(M.START, x, y) then return self:start_daily() end
+        if Style.inside(M.BOARD, x, y) then return self:open_board() end
         return
     end
     if self.mode == "practice" then
@@ -306,7 +359,7 @@ local function draw_card(c, F, hover, best, t, weapon)
 
     -- Regla propia (hasta dos líneas)
     Style.color("tinta")
-    Style.wrap("Regla propia: " .. ch.trait_text .. ".", x0, c.y + 26, c.w - 16, "left")
+    Style.wrap("Regla propia: " .. Text.trait_text(ch, Weapons[weapon]) .. ".", x0, c.y + 26, c.w - 16, "left")
 
     -- Carga inicial (izquierda): las 6 recámaras en orden con su número
     local cx, cy = x0, c.y + 51
@@ -349,6 +402,18 @@ end
 
 function M:update(dt)
     self.t = (self.t or 0) + dt
+    if self.mode == "daily" and not self.fixed_date then
+        PhotosOnline.ask("daily")
+        self:sync_server()
+    end
+end
+
+-- Tabla del día (Spec 011 R4.5), arriba a la derecha en el desafío.
+M.BOARD = { x = 522, y = 9, w = 96, h = 16, label = "[T] Tabla" }
+
+function M:open_board()
+    Sfx.play("ui")
+    Screens.switch(require("src.ui.board_view"), self.seed, "day", "daily")
 end
 
 -- Ficha de un arma: nombre con su tecla y capacidad o, si está bloqueada, la racha que pide.
@@ -399,8 +464,12 @@ function M:draw_daily(F)
     love.graphics.setFont(F.body)
     Style.color("sello")
     Style.wrap(line2, 70, cy + 6, 500, "center")
+    Style.button(M.BOARD, F.body, Style.inside(M.BOARD, self.mx, self.my))
     local done = self:daily_done_line()
-    if done then
+    if self.daily_waiting then
+        Style.button({ x = M.START.x, y = M.START.y, w = M.START.w, h = M.START.h, label = "Consultando al servidor..." },
+            F.body, false, false)
+    elseif done then
         -- Intento gastado: botón apagado y el resultado guardado debajo.
         Style.button({ x = M.START.x, y = M.START.y, w = M.START.w, h = M.START.h, label = "Intento de hoy gastado" },
             F.body, false, false)

@@ -12,18 +12,18 @@ return {
     chico = {
         id = "chico",
         name = "El Chico",
-        hp = 10,
-        bandolier = { "plomo", "plomo", "plomo", "plomo", "rebote", "fogueo", "fogueo" },
-        bullets = { "plomo", "fogueo", "plomo", "rebote", "plomo", "plomo" },
+        hp = 20,
+        bandolier = { "plomo", "plomo", "plomo", "plomo", "fogueo" },
+        bullets = { "plomo", "plomo", "fogueo", "plomo", "plomo", false },
         trait = "double_first_slot",
         trait_text = "La recámara 1 dispara dos veces seguidas",
     },
     tahur = {
         id = "tahur",
         name = "El Tahúr",
-        hp = 11, -- D-052: 10 -> 11 (R7, el más débil con el bot)
-        bandolier = { "plomo", "plomo", "plomo", "fogueo", "fogueo", "doble", "rebote" },
-        bullets = { "plomo", "fogueo", "doble", "plomo", "rebote", "plomo" },
+        hp = 21, -- D-052: 10 -> 11 (R7, el más débil con el bot)
+        bandolier = { "plomo", "plomo", "plomo", "plomo", "fogueo" },
+        bullets = { "plomo", "plomo", "fogueo", "plomo", "plomo", false },
         trait = "choose_spin",
         trait_text = "En cada giro elige entre dos resultados",
     },
@@ -31,18 +31,18 @@ return {
     viuda = {
         id = "viuda",
         name = "La Viuda",
-        hp = 9,
-        bandolier = { "plomo", "plomo", "plomo", "fogueo", "fogueo", "fuego", "punta_hueca" },
-        bullets = { "plomo", "fuego", "plomo", "punta_hueca", "fogueo", "plomo" },
+        hp = 19,
+        bandolier = { "plomo", "plomo", "plomo", "plomo", "fogueo" },
+        bullets = { "plomo", "plomo", "fogueo", "plomo", "plomo", false },
         trait = "free_forced_reload",
         trait_text = "Su recarga obligatoria no le cuesta el turno; no recarga por voluntad",
     },
     predicador = {
         id = "predicador",
         name = "El Predicador",
-        hp = 9,
-        bandolier = { "plomo", "plomo", "plomo", "plomo", "fogueo", "fogueo", "doble" },
-        bullets = { "plomo", "plomo", "plomo", "fogueo", "fogueo", "doble" },
+        hp = 19,
+        bandolier = { "plomo", "plomo", "plomo", "plomo", "fogueo" },
+        bullets = { "plomo", "plomo", "fogueo", "plomo", "plomo", false },
         trait = "chain_bonus",
         chain_bonus = 1, -- +N al repetir la bala del disparo anterior (provisional)
         trait_text = "Repetir la bala del disparo anterior le suma +1",
@@ -51,9 +51,9 @@ return {
     juana = {
         id = "juana",
         name = "Juana Desastre",
-        hp = 9,
-        bandolier = { "plomo", "plomo", "plomo", "fogueo", "fogueo", "fogueo", "rebote" },
-        bullets = { "plomo", "fogueo", "plomo", "rebote", "fogueo", "plomo" },
+        hp = 19,
+        bandolier = { "plomo", "plomo", "plomo", "plomo", "fogueo" },
+        bullets = { "plomo", "plomo", "fogueo", "plomo", "plomo", false },
         trait = "cross_rounds",
         cross_shield = 1, -- su Plomo también le da este escudo
         cross_damage = 1, -- su Fogueo también hace este daño al rival

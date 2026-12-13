@@ -189,9 +189,11 @@ function S.test_recompensa_con_cartuchera_llena_el_jugador_elige_cual_sale()
     t.eq(run.phase, "reward", "aún no se ha aplicado")
     t.eq(find(Reward:targets(), "confirm"), nil, "sin marca no hay confirmar")
     t.eq(capture(function() Reward:keypressed("return") end), nil)
-    -- 2 marca la posición 2 (no la tarjeta 2) y la cambia
+    -- 2 es Plomo, fijo (D-123): no se marca; 5 marca la posición 5 (no una tarjeta)
     Reward:keypressed("2")
-    t.eq(Reward.out, 2)
+    t.eq(Reward.out, nil, "el Plomo no sale")
+    Reward:keypressed("5")
+    t.eq(Reward.out, 5)
     t.eq(Reward.chosen, picked, "el número no cambia la bala elegida")
     Reward:keypressed("0")
     t.eq(Reward.out, 10)
@@ -208,8 +210,8 @@ function S.test_recompensa_llena_retroceso_y_pasar()
     local run = full_reward("tahur")
     local before = table.concat(run.bandolier:list(), ",")
     Reward:keypressed("2")
-    Reward:keypressed("3")
-    t.eq(Reward.out, 3)
+    Reward:keypressed("4")
+    t.eq(Reward.out, 4)
     Reward:keypressed("backspace")
     t.eq(Reward.out, nil, "Retroceso quita la marca")
     t.eq(Reward.step, "discard")
@@ -228,10 +230,10 @@ function S.test_recompensa_llena_con_raton()
     local card = find(Reward:targets(), "bullet", "key", "2")
     capture(function() Reward:mousepressed((card.x + 5) * 2, (card.y + 5) * 2, 1) end)
     t.eq(Reward.step, "discard")
-    local loop = find(Reward:targets(), "loop", "pos", 4)
+    local loop = find(Reward:targets(), "loop", "pos", 6)
     Reward:mousepressed((loop.x + 3) * 2, (loop.y + 10) * 2, 1)
-    t.eq(Reward.out, 4)
-    local removed = run.bandolier:list()[4]
+    t.eq(Reward.out, 6)
+    local removed = run.bandolier:list()[6]
     local fogs = run.bandolier:count(removed)
     local ok = find(Reward:targets(), "confirm")
     local go = capture(function() Reward:mousepressed((ok.x + 3) * 2, (ok.y + 3) * 2, 1) end)
@@ -252,7 +254,7 @@ function S.test_efecto_del_descarte_coincide_con_la_carga()
         if id ~= "rebote" then picked = picked or id end
     end
     local saw_empty, saw_same = false, false
-    for pos = 1, run.bandolier:size() do
+    for _, pos in ipairs(run.bandolier:free_positions()) do -- el Plomo no sale (D-123)
         local predicted = Reward.discard_effect(run, picked, pos)
         if predicted then saw_empty = true else saw_same = true end
         -- comprobar contra una copia de la partida aplicando la regla de verdad
@@ -377,4 +379,6 @@ function S.test_final_resume_y_otra_partida_vuelve_a_seleccion()
     if not ok then error(err, 0) end
 end
 
+-- Mecánica con las cargas de antes del bloque D (tests/fixtures.lua, D-123).
+S.FIXTURE = "legacy_characters"
 return S

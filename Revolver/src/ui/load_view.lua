@@ -29,8 +29,7 @@ local Figure = require("src.ui.figure")
 local Figures = require("src.data.figures")
 local Weapons = require("src.data.weapons")
 local Looks = require("src.ui.looks")
-local Save = require("src.save")
-local Daily = require("src.rules.daily")
+local Session = require("src.session")
 
 local M = {}
 
@@ -282,15 +281,8 @@ end
 
 -- El intento del desafío del día se gasta al cerrar la primera carga, cuando el tambor gira y el
 -- azar del día queda a la vista (Spec 008 R2.3, D-092): abandonar antes no lo gasta; después, sí.
--- El resultado final lo guarda la pantalla final.
-function M.spend_daily(run)
-    if run.mode ~= "daily" or run:duel_number() ~= 1 then return end
-    local progress = Save.load_progress()
-    if Daily.can_play(progress.daily, run.seed) then
-        progress.daily = Daily.start(run.seed)
-        Save.save_progress(progress)
-    end
-end
+-- El resultado final se guarda al terminar. Lo decide src/session.lua.
+M.spend_daily = Session.first_load
 
 function M:close()
     if self.reload then
@@ -817,9 +809,9 @@ function M:banner_lines()
     local run, o = self.run, self.run.opponent
     local c = self:condition_info()
     return {
-        title = "JEFE",
+        title = (run.mode == "camino" and run:duel_number() >= Balance.camino.duels) and "JEFE FINAL" or "JEFE",
         rival = Rivals[o.id].name,
-        info = "Duelo " .. run:duel_number() .. ". " .. Text.streak(run.streak) .. ". Salud del jefe: " .. o.hp .. ".",
+        info = "Duelo " .. run:duel_number() .. ". " .. Text.progress(run) .. ". Salud del jefe: " .. o.hp .. ".",
         condition = c and (c.name .. ": " .. c.desc .. ".") or nil,
         icon = c and c.icon,
         hint = "[Espacio] Seguir a la carga",
@@ -946,7 +938,7 @@ function M:draw()
     -- racha junto al título (R1.3)
     love.graphics.setFont(F.name)
     color("tinta")
-    local streak = Text.streak(run.streak)
+    local streak = Text.progress(run)
     local streak_x = 20 + F.title:getWidth(title) + 12
     love.graphics.print(streak, streak_x, 18 + math.floor((F.title:getHeight() - F.name:getHeight()) / 2))
     -- personaje y arma a la derecha, en el hueco que deja la racha (si no cabe, letra pequeña)
@@ -970,7 +962,7 @@ function M:draw()
     love.graphics.printf(who, head_x, 18, head_w, "right")
     love.graphics.setFont(F.body)
     color("tinta_suave")
-    love.graphics.printf(run.character.trait_text .. ".", head_x, 34, head_w, "right")
+    love.graphics.printf(Text.trait_text(run.character, self.weapon) .. ".", head_x, 34, head_w, "right")
 
     draw_drum(self, F)
     -- Pistolero en pequeño (x1) junto al tambor, mirando a la cartuchera (Spec 006, R1.1).

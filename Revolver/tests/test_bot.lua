@@ -51,7 +51,7 @@ function S.test_bot_carga_valida_de_cada_personaje()
         t.eq(#load, 6, "6 recámaras")
         local lo = Loadout.from_data(b, load) -- error si no es válida
         t.truthy(lo:is_valid(), "válida " .. id)
-        for slot = 1, 6 do t.truthy(load[slot], "llena " .. id .. " " .. slot) end
+        for slot = 1, math.min(6, #c.bandolier) do t.truthy(load[slot], "llena " .. id .. " " .. slot) end
         t.eq(#b:list(), #c.bandolier, "no toca la cartuchera")
     end
     -- Menos de 6 balas: el resto vacío.
@@ -531,6 +531,104 @@ S_extend("test_sim_relacion_mejor_peor", function()
     t.eq(Sim.balance(rep(0, 1)).ok, false, "peor 0 y mejor > 0")
     t.eq(Sim.balance(rep(0, 0)).ok, true)
     t.eq(Sim.balance({}), nil)
+end)
+
+-- Spec 009 tarea 7: curva (R5.1, R5.3), bot no fiable (R5.4) e informe por bala (R6.2).
+local Curve = require("src.data.curve")
+
+S_extend("test_curva_por_personaje_con_hitos", function()
+    local streaks = {}
+    for i = 1, 100 do streaks[i] = (i <= 10) and 0 or (i <= 30) and 1 or (i <= 50) and 3 or (i <= 80) and 9 or 10 end
+    local c = Sim.curve({ streaks = streaks })
+    local by = {}
+    for _, m in ipairs(c) do by[m.key] = m end
+    t.eq(by.d1.pct, 90, "gana el duelo 1: 90 de 100")
+    t.eq(by.d2.pct, 70, "gana el 2")
+    t.eq(by.d3.pct, 70, "gana el 3")
+    t.eq(by.boss1.pct, 50, "racha >= 5")
+    t.eq(by.d10.pct, 50, "llega al duelo 10: racha >= 9")
+    t.eq(by.juez.pct, 20, "pasa a El Juez: racha >= 10")
+    t.eq(by.d1.ok, true, "90 %% dentro de 75-90"); t.eq(by.d2.ok, false, "70 %% fuera")
+    t.eq(by.juez.ok, false, "20 %% fuera de 5-15")
+    local rep = Sim.run(6, false, Weapons.order)
+    local text = Sim.format_curve(rep)
+    t.truthy(text:find("pasa a El Juez", 1, true) and text:find("llega al duelo 10", 1, true), "texto")
+    t.truthy(text:find("bot no fiable", 1, true), "Trilladora anotada (R5.4)")
+end)
+
+S_extend("test_curva_falla_solo_fuera_de_50_a_99", function()
+    local function entry(wins_d1, weapon)
+        local s = {}
+        for i = 1, 100 do s[i] = i <= wins_d1 and 1 or 0 end
+        return { name = "p", weapon = weapon or Weapons.default, weapon_name = "w", streaks = s, games = 100 }
+    end
+    t.eq(#Sim.hard_failures({ entry(50) }), 0, "50 %% vale")
+    t.eq(#Sim.hard_failures({ entry(49) }), 1, "menos de 50 %%")
+    t.eq(#Sim.hard_failures({ entry(99) }), 0, "99 %% vale")
+    t.eq(#Sim.hard_failures({ entry(100) }), 1, "más de 99 %%")
+    t.eq(#Sim.hard_failures({ entry(100, "shotgun") }), 0, "solo con el arma por defecto")
+    t.truthy(Sim.format_curve({ entry(100) }):find("FALLO DE CURVA", 1, true), "lo dice el informe")
+    t.eq(Sim.format_curve({ entry(80) }):find("FALLO DE CURVA", 1, true), nil, "sin fallo")
+    t.truthy(Curve.unreliable_bot.gatling, "la Trilladora está anotada")
+end)
+
+S_extend("test_informe_por_bala_con_valores_variables", function()
+    local s = Bot.play_run("chico", 3)
+    local dmg, shots = 0, 0
+    for _, b in pairs(s.bullets) do dmg = dmg + b.damage; shots = shots + b.shots end
+    t.truthy(shots > 0, "cuenta disparos")
+    t.truthy(dmg <= s.damage_dealt and dmg > 0, "el daño por bala no pasa del total")
+    -- with_values cambia el valor y restaura, también si falla.
+    local before = Bot.value("plomo")
+    t.eq(Bot.with_values({ plomo = 9 }, function() return Bot.value("plomo") end), 9)
+    t.eq(Bot.value("plomo"), before, "restaurado")
+    t.eq(pcall(Bot.with_values, {}, function() error("x") end), false, "el fallo se propaga")
+    t.eq(Bot.value("plomo"), before, "restaurado tras un fallo")
+    local list = Sim.run_bullets(6)
+    local seen = {}
+    for _, b in ipairs(list) do seen[b.id] = b end
+    for _, id in ipairs({ "plomo", "esquiva", "whisky", "lazo", "dinamita" }) do t.truthy(seen[id], "informa " .. id) end
+    t.truthy(seen.plomo.shots > 0, "Plomo se dispara")
+    local again = Sim.run_bullets(6)
+    for i, b in ipairs(list) do t.eq(again[i].damage, b.damage, "reproducible " .. b.id) end
+    local text = Sim.format_bullets(list, 6)
+    t.truthy(text:find("esquiva", 1, true) and text:find("whisky", 1, true) and text:find("lazo", 1, true), "texto")
+end)
+
+-- Spec 009 tarea 9: desbloqueo de armas (R7.1) y tope de la racha PvP (R7.2).
+S_extend("test_alcance_del_umbral_de_las_armas", function()
+    local function entry(name, weapon, streaks)
+        return { name = name, weapon = weapon, weapon_name = "w", streaks = streaks, games = #streaks }
+    end
+    local a, b = {}, {}
+    for i = 1, 10 do a[i] = i <= 2 and 10 or 3 end -- 20 % llega a 10
+    for i = 1, 10 do b[i] = 0 end                 -- nadie llega
+    local rep = { entry("A", Weapons.default, a), entry("B", Weapons.default, b), entry("A", "gatling", { 99, 99 }) }
+    local by = {}
+    for _, u in ipairs(Sim.weapon_gates(rep)) do by[u.weapon] = u end
+    t.eq(by.revolver, nil, "el arma sin umbral no sale")
+    local g = by.gatling
+    t.eq(g.threshold, Weapons.gatling.unlock_streak)
+    t.eq(g.pct, 10, "personajes juntos y solo con el arma por defecto: 2 de 20")
+    t.eq(#g.per, 2); t.eq(g.per[1].pct, 20); t.eq(g.per[2].pct, 0)
+    t.eq(g.ok, g.pct >= Curve.unlock_targets.gatling.min and g.pct <= Curve.unlock_targets.gatling.max)
+    t.eq(by.shotgun.ok, nil, "sin objetivo")
+    t.truthy(Sim.format_weapon_gates(rep):find("Trilladora", 1, true), "texto")
+    for i = 1, 10 do a[i] = 10 end
+    t.truthy(Sim.format_weapon_gates({ entry("A", Weapons.default, a) }):find("FUERA DE RANGO", 1, true), "100 %% avisa")
+end)
+
+S_extend("test_tope_pvp_avisa_por_encima_del_maximo", function()
+    local max = Curve.pvp_cap_max
+    local ok = { name = "p", weapon_name = "w", games = 100, avg_streak = 1, median_streak = 1, max_streak = 50,
+        wanted_won = 0, wanted_fought = 0, capped = max }
+    local bad = {}
+    for k, v in pairs(ok) do bad[k] = v end
+    bad.capped = max + 1
+    t.eq(Sim.pvp_capped_too_often(ok), false, "justo el máximo vale")
+    t.eq(Sim.pvp_capped_too_often(bad), true)
+    t.eq(Sim.format_pvp({ ok }):find("FUERA DE RANGO", 1, true), nil)
+    t.truthy(Sim.format_pvp({ bad }):find("FUERA DE RANGO", 1, true))
 end)
 
 return S

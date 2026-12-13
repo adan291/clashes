@@ -84,7 +84,13 @@ end
 
 function resolvers.dinamita(ctx, events, d)
     -- La mecha vive en el tirador (cuenta sus turnos); al agotarse daña al rival.
+    -- Tope de mechas activas (R6.1): con max_fuses encendidas, la nueva no prende (evento capped).
     local fuses = ctx.shooter.fuses
+    if d.max_fuses and #fuses >= d.max_fuses then
+        events[#events + 1] = { type = "fuse", target = ctx.target.side, turns = d.fuse_turns, amount = 0,
+            capped = true, max = d.max_fuses }
+        return
+    end
     local amount = d.fuse_damage + extra(ctx)
     fuses[#fuses + 1] = { turns = d.fuse_turns, damage = amount }
     events[#events + 1] = { type = "fuse", target = ctx.target.side, turns = d.fuse_turns, amount = amount,

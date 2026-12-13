@@ -138,7 +138,9 @@ end
 -- Elección de asalto válida con las primeras posiciones como descarte (solo para ver la salud).
 local function rob_sample(self)
     local d = {}
-    for p = 1, Events.rob_discards(self.run, self.ev) do d[p] = p end
+    -- Solo balas que pueden salir: el Plomo es fijo (D-123).
+    local free = self.run.bandolier:free_positions()
+    for p = 1, Events.rob_discards(self.run, self.ev) do d[p] = free[p] end
     return { rob = true, discards = d }
 end
 
@@ -217,6 +219,10 @@ end
 function M:pickable(p)
     local id = self.run.bandolier:list()[p]
     if not id or not BELT_MODES[self.mode] then return false end
+    -- D-123: el Plomo no se cambia ni se descarta; solo el Enterrador lo quita.
+    if (self.mode == "give" or self.mode == "discard" or self.mode == "rob") and Bandolier.is_locked_id(id) then
+        return false
+    end
     if self.mode == "give" then
         for _, s in ipairs(self.pairs) do if s.give == p then return false end end
     elseif self.mode == "bonus" then

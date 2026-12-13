@@ -93,7 +93,7 @@ local function body(s, o)
         if s.rebote or s.chain or s.saloon or s.twice or s.plata then
             b = table.concat(strs, " y ")
             if s.plata then b = b .. ", tope +" .. Data.plata.max_bonus end
-            if s.twice then b = b .. ", recámara " .. s.slot .. " dos veces" end
+            if s.twice then b = b .. ", dos veces" end
             inner[#inner + 1] = b
         end
         if id == "punta_hueca" and o.both_values then
@@ -127,7 +127,7 @@ local function body(s, o)
     end
     if s.chain then inner[#inner + 1] = "+" .. s.chain .. " cadena" end
     if s.saloon then inner[#inner + 1] = "+" .. s.saloon .. " Saloon" end
-    if s.twice then inner[#inner + 1] = "recámara " .. s.slot .. " dos veces" end
+    if s.twice then inner[#inner + 1] = "dos veces" end
     if #inner > 0 then main = main .. " (" .. table.concat(inner, ", ") .. ")" end
     return main
 end
@@ -152,6 +152,38 @@ function M.shot_desc(s, opts)
         text = text .. "; " .. (opts.target == "player" and "su" or "tu") .. " siguiente disparo +" .. Data.rebote.next_bonus
     end
     return M.bullet_name(id) .. ": " .. text .. M.cross_note(s)
+end
+
+-- Nombre corto de una recámara dentro de un disparo de varias: bala, "gastada", "vacía" o "clic (lazo)".
+-- v: { bullet, spent, lassoed } (entrada de Preview.volley o de la lista visible).
+function M.volley_name(v)
+    if v.lassoed then return "clic (lazo)" end
+    if v.spent then return "gastada" end
+    if v.bullet then return M.bullet_name(v.bullet) end
+    return "vacía"
+end
+
+-- "Un disparo de N: A + B + C; D de daño en total" (Spec 009 R8) a partir de Preview.volley.
+-- opts.target: a quién va ("rival" desde el jugador, "player" desde el rival), para la nota del
+-- escudo y la Esquiva. Sin daño: "; sin daño". Fogueo y Whisky del disparo se suman al final.
+function M.volley_desc(vol, opts)
+    opts = opts or {}
+    local names = {}
+    for i, v in ipairs(vol.shots) do names[i] = M.volley_name(v) end
+    local text = "Un disparo de " .. vol.count .. ": " .. table.concat(names, " + ")
+    if vol.total > 0 then
+        text = text .. "; " .. vol.total .. " de daño en total"
+        local notes = {}
+        local whose = opts.target == "player" and "tu" or "su"
+        if vol.absorbed > 0 then notes[#notes + 1] = whose .. " escudo para " .. vol.absorbed end
+        if vol.dodged > 0 then notes[#notes + 1] = whose .. " Esquiva anula " .. vol.dodged end
+        if #notes > 0 then text = text .. " (" .. table.concat(notes, ", ") .. ")" end
+    else
+        text = text .. "; sin daño"
+    end
+    if vol.shield then text = text .. "; +" .. vol.shield .. " de escudo" end
+    if vol.heal then text = text .. "; +" .. vol.heal .. " de salud" end
+    return text
 end
 
 -- Extra de Juana Desastre en un resumen de Preview (s.cross): "; Desastre: +1 de escudo" o "".
@@ -239,9 +271,32 @@ function M.condition_short(id)
     return CONDITIONS[id] and CONDITIONS[id].short
 end
 
+-- Regla propia del personaje dicha para el arma que lleva (sin punto final). Con la Recortada la
+-- recámara 1 es el caño izquierdo; El Tahúr no tiene efecto con un arma que no gira.
+function M.trait_text(character, weapon)
+    local text = character.trait_text
+    if not weapon then return text end
+    if character.trait == "double_first_slot" and weapon.independent_barrels then
+        return "El caño izquierdo dispara dos veces seguidas"
+    end
+    if character.trait == "choose_spin" and not (weapon.spin_on_start or weapon.spin_on_reload
+        or (weapon.voluntary_spins or 0) > 0) then
+        return text .. " (sin efecto: " .. (weapon.name or "esta arma") .. " no gira)"
+    end
+    return text
+end
+
 -- "Racha N": duelos ganados seguidos (R1.3).
 function M.streak(n)
     return "Racha " .. n
+end
+
+-- Marcador de la partida: "Racha N" o, en El Camino (D-122), "Camino N de 10" (duelos ganados).
+function M.progress(run)
+    if run.mode == "camino" then
+        return "Camino " .. run.streak .. " de " .. require("src.data.run").camino.duels
+    end
+    return M.streak(run.streak)
 end
 
 -- "El Forastero" -> "al Forastero"; el jugador -> "a ti".
@@ -344,7 +399,9 @@ local function fire_line(g, names)
     if burn then
         parts[#parts + 1] = (burn.target == "player" and "te quema " or "lo quema ") .. plural(burn.turns, "turno", "turnos")
     end
-    if fuse then
+    if fuse and fuse.capped then
+        parts[#parts + 1] = "la mecha no prende (ya hay " .. fuse.max .. " encendidas)"
+    elseif fuse then
         parts[#parts + 1] = "enciende una mecha (" .. fuse.amount .. " de daño " .. to_whom(fuse.target, names)
             .. " en " .. plural(fuse.turns, "turno", "turnos") .. ")"
     end
@@ -373,7 +430,8 @@ local BULLET_EFFECTS = { damage = true, shield = true, burn = true, fuse = true,
 
 -- Convierte una lista de eventos en líneas de registro en lenguaje claro, en orden.
 -- names = { player = "El Chico", rival = "El Forastero" }.
--- Se omiten los eventos que la pantalla ya muestra (giro inicial, turnos, ticks de mecha, escudo perdido).
+-- Se omiten los eventos que la pantalla ya muestra (turnos, ticks de mecha, escudo perdido y el giro
+-- tras tu recarga). El giro inicial sí tiene línea (Spec 009 R4.3).
 -- Segundo valor: starts[k] = índice del evento con el que empieza la línea k (para la animación).
 function M.describe(events, names)
     local lines, starts = {}, {}
@@ -407,10 +465,35 @@ function M.describe(events, names)
             elseif ev.type == "damage" and ev.cause == "fuse" then
                 add("Estalla la Dinamita: " .. ev.amount .. " de daño " .. to_whom(ev.target, names) .. absorbed_note(ev) .. ".", i)
             elseif ev.type == "spin" and ev.who == "rival" and ev.voluntary then
-                add(names.rival .. " gira el tambor (quedan " .. plural(ev.spins_left, "giro", "giros") .. ").", i)
+                add(names.rival .. " gira el tambor: se para en la recámara " .. ev.slot
+                    .. (ev.spins_left == 1 and " (queda " or " (quedan ") .. plural(ev.spins_left, "giro", "giros") .. ").", i)
             elseif ev.type == "spin" and ev.who == "player" and ev.spins_left then
                 local verb = ev.chosen and "Eliges" or "Giras el tambor:"
                 add(capital(verb .. " recámara " .. ev.slot .. (ev.spins_left == 1 and " (queda " or " (quedan ") .. plural(ev.spins_left, "giro", "giros") .. ")."), i)
+            elseif ev.type == "spin" and ev.chosen then
+                -- El Tahúr elige en el giro inicial o tras recargar (Spec 009 R4.3)
+                add("Eliges la recámara " .. ev.slot .. ".", i)
+            elseif ev.type == "spin" and not ev.reload then
+                -- Giro inicial (Spec 009 R4.3): dónde se para cada tambor
+                if ev.who == "player" then
+                    add("El tambor se para en la recámara " .. ev.slot .. ".", i)
+                else
+                    add("El tambor de " .. names.rival .. " se para en la recámara " .. ev.slot .. ".", i)
+                end
+            elseif ev.type == "spin_options" and ev.start then
+                add("Eliges tú dónde se para el tambor: recámara " .. ev.options[1] .. " o " .. ev.options[2] .. ".", i)
+            elseif ev.type == "shield_lost" then
+                -- El escudo dura hasta el inicio del turno siguiente de quien lo tiene (D-010).
+                if ev.target == "player" then
+                    add("Tu escudo (" .. ev.amount .. ") se pierde al empezar tu turno.", i)
+                else
+                    add(names.rival .. " pierde su escudo (" .. ev.amount .. ") al empezar su turno.", i)
+                end
+            elseif ev.type == "reload_wait" then
+                -- Recarga de varios turnos (Trilladora): quién sigue recargando y cuánto le queda
+                local left = ev.turns_left > 0 and (" (" .. (ev.who == "player" and "te" or "le") .. " queda "
+                    .. plural(ev.turns_left, "turno", "turnos") .. ")") or " (último turno)"
+                add((ev.who == "player" and "Sigues recargando" or (names.rival .. " sigue recargando")) .. left .. ".", i)
             elseif ev.type == "reload" then
                 if ev.who == "player" then
                     -- La Viuda: el evento trait de la misma recarga dice que sigue el turno.
@@ -422,7 +505,13 @@ function M.describe(events, names)
                     end
                     add(keeps and "Recargas el tambor." or "Recargas el tambor y pierdes el turno.", i)
                 else
-                    add(names.rival .. " recarga el tambor.", i)
+                    -- Si su arma gira al recargar, en la misma línea dónde se para (Spec 009 R4.3).
+                    local stop = ""
+                    local nxt = events[i + 1]
+                    if nxt and nxt.type == "spin" and nxt.who == "rival" and nxt.reload then
+                        stop = " Se para en la recámara " .. nxt.slot .. "."
+                    end
+                    add(names.rival .. " recarga el tambor." .. stop, i)
                 end
             elseif ev.type == "trait" and ev.trait == "free_forced_reload" then
                 add((names.player or "Rasgo") .. ": recarga sin perder el turno; puedes disparar o girar.", i)

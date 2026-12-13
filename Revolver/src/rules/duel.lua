@@ -12,6 +12,12 @@
 -- Cada acción devuelve la lista ordenada de eventos que produjo; d.history guarda todos.
 -- Una acción no permitida en la fase actual lanza un error (la UI y el bot consultan can_*).
 --
+-- Registro de acciones (Spec 011 R1.1): d.actions es la lista de acciones aplicadas, en orden, solo
+-- las válidas: { t = "spin" }, { t = "choose", i }, { t = "fire", n } (n puede faltar),
+-- { t = "barrels", slots } (dos caños), { t = "reload", bullets } y { t = "rival" } (rival_turn).
+-- Con la semilla, las definiciones y este registro el duelo se repite igual (src/rules/replay.lua).
+-- Run sustituye d.actions por su propio registro para que el de la partida lo tenga todo.
+--
 -- Inicio de turno del que va a actuar: quemaduras, mechas y después pierde su escudo.
 -- El escudo absorbe también quemaduras y mechas (D-010).
 -- El fin se comprueba al terminar cada resolución (un disparo o un inicio de turno completo):
@@ -75,6 +81,12 @@ end
 
 local function other(side)
     return side == "player" and "rival" or "player"
+end
+
+-- Apunta una acción ya validada en el registro (R1.1).
+local function record(self, entry)
+    local a = self.actions
+    a[#a + 1] = entry
 end
 
 function M:fighter(side)
@@ -223,9 +235,13 @@ end
 -- Un disparo de varias recámaras (shots_per_fire, can_fire_all) resuelve cada una entera, en orden,
 -- con su "fire" (con volley = k y volley_of = n), sus efectos y su "spent"; los rasgos del personaje
 -- se aplican por recámara resuelta. Se corta si algún lado cae a 0. El "win" va al final (D-067).
-local function fire_one(self, events, side, volley, volley_of, selected_slot)
-    local shooter = self:fighter(side)
-    local target = self:fighter(other(side))
+-- Duel.shot_events(shooter, target, volley, volley_of, selected_slot): resuelve una recámara del
+-- disparo sobre los dos combatientes que se pasan (avanza el tambor, gasta la recámara, aplica los
+-- efectos) y devuelve sus eventos. No usa el generador ni el historial: Preview.volley la llama
+-- sobre copias para prever un disparo de varias balas con la misma regla.
+function M.shot_events(shooter, target, volley, volley_of, selected_slot)
+    local events = {}
+    local side = shooter.side
     local cyl = shooter.cylinder
     local dead_slots = cyl:empty_count() + cyl:spent_count()
     local bullet, slot, was_spent
@@ -240,20 +256,26 @@ local function fire_one(self, events, side, volley, volley_of, selected_slot)
     if shooter.lassoed then
         shooter.lassoed = false
         shooter.last_fired = nil
-        push(self, events, { type = "fire", who = side, slot = slot, bullet = bullet, was_spent = was_spent or nil, lassoed = true, volley = v, volley_of = vn })
-        push(self, events, { type = "click", source = side, lasso = true })
+        events[#events + 1] = { type = "fire", who = side, slot = slot, bullet = bullet, was_spent = was_spent or nil, lassoed = true, volley = v, volley_of = vn }
+        events[#events + 1] = { type = "click", source = side, lasso = true }
         if bullet and cyl:spend(slot) then
-            push(self, events, { type = "spent", who = side, slot = slot, bullet = bullet })
+            events[#events + 1] = { type = "spent", who = side, slot = slot, bullet = bullet }
         end
-        return
+        return events
     end
-    push(self, events, { type = "fire", who = side, slot = slot, bullet = bullet, was_spent = was_spent or nil, volley = v, volley_of = vn })
+    events[#events + 1] = { type = "fire", who = side, slot = slot, bullet = bullet, was_spent = was_spent or nil, volley = v, volley_of = vn }
     for _, ev in ipairs(M.resolve_shot(shooter, target, bullet, slot, dead_slots)) do
-        push(self, events, ev)
+        events[#events + 1] = ev
     end
     if bullet and cyl:spend(slot) then
-        push(self, events, { type = "spent", who = side, slot = slot, bullet = bullet })
+        events[#events + 1] = { type = "spent", who = side, slot = slot, bullet = bullet }
     end
+    return events
+end
+
+local function fire_one(self, events, side, volley, volley_of, selected_slot)
+    local list = M.shot_events(self:fighter(side), self:fighter(other(side)), volley, volley_of, selected_slot)
+    for _, ev in ipairs(list) do push(self, events, ev) end
 end
 
 -- Recámaras que resuelve un disparo de `n` (D-067): sin tambor circular no pasa de la última; con
@@ -262,6 +284,7 @@ local function volley_size(cyl, n)
     local most = cyl.circular and cyl:size() or math.max(cyl:size() - cyl.pointer + 1, 1)
     return math.max(1, math.min(n, most))
 end
+M.volley_count = volley_size
 
 local function weapon_for(self, side)
     return side == "player" and self.player_weapon or self.rival_weapon
@@ -315,6 +338,7 @@ function M.new(player_def, rival_def, seed, player_weapon, condition, rival_weap
     self.phase = "start"
     self.winner = nil
     self.history = {}
+    self.actions = {}
 
     local events = {}
     for _, ev in ipairs(Conditions.on_start(self)) do push(self, events, ev) end
@@ -416,8 +440,9 @@ function M:player_reload_close(load)
     if not list then return nil, why end
     local p = self.player
     p.cylinder:reload(list)
-    local copy = {}
-    for i, id in ipairs(list) do copy[i] = id end
+    local copy, logged = {}, {}
+    for i, id in ipairs(list) do copy[i] = id; logged[i] = id end
+    record(self, { t = "reload", bullets = logged })
     p.last_load = list
     p.last_fired = nil -- la recarga rompe la cadena de El Predicador (R7.2)
     -- La Viuda (R7.1): con recarga obligatoria sigue su turno tras recargar y girar.
@@ -455,6 +480,7 @@ end
 function M:player_spin()
     if not self:can_spin() then error("no se puede girar ahora (fase " .. self.phase .. ")", 2) end
     self.spins_left = self.spins_left - 1
+    record(self, { t = "spin" })
     local events = {}
     if self.player.trait == "choose_spin" then
         offer_spin(self, events, "voluntary", "player")
@@ -477,6 +503,7 @@ function M:player_choose_spin(i)
     if not self:can_choose_spin() then error("no hay giro que elegir (fase " .. self.phase .. ")", 2) end
     local slot = self.spin_options[i]
     if not slot then error("opción de giro no válida: " .. tostring(i), 2) end
+    record(self, { t = "choose", i = i })
     local kind = self.choose_kind
     self.player.cylinder.pointer = slot
     self.spin_options = nil
@@ -513,6 +540,10 @@ local function rival_blocked_by_shield(self)
     local r, p = {}, {}
     for k, v in pairs(self.rival) do r[k] = v end
     for k, v in pairs(self.player) do p[k] = v end
+    -- Dinamita añade a shooter.fuses: listas propias para no dejar mechas fantasma en el duelo.
+    r.fuses, p.fuses = {}, {}
+    for i, f in ipairs(self.rival.fuses) do r.fuses[i] = { turns = f.turns, damage = f.damage } end
+    for i, f in ipairs(self.player.fuses) do p.fuses[i] = { turns = f.turns, damage = f.damage } end
     local slot = r.cylinder.pointer
     local bullet = r.cylinder:live(slot)
     if not bullet then return false end
@@ -645,6 +676,7 @@ function M:player_fire(n)
         end
         if #slots ~= count then error("no quedan " .. count .. " caños cargados", 2) end
     end
+    record(self, { t = "fire", n = n })
     local events = {}
     if not fire(self, events, "player", n, slots) then
         self.phase = "rival"
@@ -665,6 +697,9 @@ function M:player_fire_slots(slots)
         end
         seen[slot] = true
     end
+    local logged = {}
+    for k, slot in ipairs(slots) do logged[k] = slot end
+    record(self, { t = "barrels", slots = logged })
     local events = {}
     if not fire(self, events, "player", nil, slots) then self.phase = "rival" end
     return events
@@ -693,6 +728,7 @@ end
 -- entonces recarga y no dispara (R4.1).
 function M:rival_turn()
     if self.phase ~= "rival" then error("no es el turno del rival (fase " .. self.phase .. ")", 2) end
+    record(self, { t = "rival" })
     local events = {}
     -- Con reload_turns > 1 quien recargó pierde los turnos siguientes (evento "reload_wait"): el otro
     -- lado actúa sin que él lo haga ni se le apliquen quemaduras, mechas o pérdida de escudo.
@@ -703,7 +739,8 @@ function M:rival_turn()
             push(self, events, { type = "reload_wait", who = "rival", turns_left = self.rival.reload_wait })
         else
             if start_turn(self, events, "rival") then return events end
-            local action = M.rival_action(self)
+            -- rival_decider (opcional, directo de la Spec 011): lo decide una persona en vez de la IA.
+            local action = self.rival_decider and self.rival_decider(self) or M.rival_action(self)
             if action == "reload" then
                 rival_reload(self, events)
             else

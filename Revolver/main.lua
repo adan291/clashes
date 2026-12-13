@@ -2,6 +2,8 @@
 --   (sin argumentos)          juego
 --   --test                    pruebas, exit 1 si alguna falla
 --   --sim N                   simulación con bot
+--   --determinism N [--out F] N partidas del bot por personaje y arma, una línea por partida, en F
+--                             (o determinism.txt en la carpeta de guardado); Spec 011 R1.5
 --   --frames N [--shot F]     arranca, captura en el fotograma N y sale con 0
 --   --char ID --seed N        salta la selección: pantalla de carga de ese personaje (Espacio la
 --                             cierra y empieza el duelo); --seed fija la semilla (1 con --frames)
@@ -17,10 +19,16 @@
 --                             condición si se pide); busca desde --seed (solo capturas)
 --   --reward                  con --duel N, abre la recompensa tras ganar el duelo N-1
 --   --final                   con --char, el bot juega la racha entera y abre la pantalla final
+--   --board week|day          pantalla de la tabla con datos de ejemplo (solo capturas; Spec 011)
+--   --live ESTADO             La Horca con el panel del duelo en directo (searching, offer, matched,
+--                             failed) con datos de ejemplo (solo capturas; Spec 011 R5.1)
 --   --pvp                     con --char, el bot gana un reto PvP a un Most Wanted y se abre la
 --                             recompensa de 4 balas; S la pasa y vuelve a La Horca (solo capturas)
 --   --savefile F              usa F (carpeta de guardado) para la mejor racha en vez de best.txt
 --                             (capturas sin tocar la marca real)
+--   --server                  servidor de red sin ventana ni audio (Spec 011); lee server.cfg de la
+--                             carpeta de guardado (lo crea con los valores por defecto)
+--   --ping HOST:PUERTO        cliente sin ventana: envía un ping al servidor y muestra la respuesta
 --                             Música solo al jugar (no con --test, --sim ni --frames).
 --                             M silencia la música y N los efectos (se guarda en prefs.txt).
 --   --sprites                 hoja de prueba del estilo pixel (lienzo, paleta, sprites, fuentes)
@@ -33,6 +41,10 @@ local function parse(args)
     for i, a in ipairs(args) do
         if a == "--test" then mode.kind = "test" end
         if a == "--sim" then mode.kind = "sim"; mode.sims = tonumber(args[i + 1]) or 100 end
+        if a == "--determinism" then mode.kind = "determinism"; mode.sims = tonumber(args[i + 1]) or 200 end
+        if a == "--server" then mode.kind = "server" end
+        if a == "--ping" then mode.kind = "ping"; mode.address = args[i + 1] end
+        if a == "--out" then mode.out = args[i + 1] end
         if a == "--frames" then mode.frames = tonumber(args[i + 1]) end
         if a == "--shot" then mode.shot = args[i + 1] end
         if a == "--char" then mode.char = args[i + 1] end
@@ -47,6 +59,8 @@ local function parse(args)
         if a == "--final" then mode.final = true end
         if a == "--pvp" then mode.pvp = true end
         if a == "--savefile" then mode.savefile = args[i + 1] end
+        if a == "--live" then mode.live = args[i + 1] end
+        if a == "--board" then mode.board = args[i + 1] == "day" and "day" or "week" end
         if a == "--add" then
             for k in (args[i + 1] or ""):gmatch("[^,]+") do mode.add[#mode.add + 1] = k end
         end
@@ -58,6 +72,7 @@ end
 
 local Screens, Music
 local Canvas, Sheet
+local Server, PingClient
 local Confirm
 
 function love.load(args)
@@ -86,6 +101,41 @@ function love.load(args)
         return
     end
 
+    if mode.kind == "server" then
+        -- Spec 011 R2: sin ventana ni audio (conf.lua). Configuración y registro en la carpeta de
+        -- guardado; el registro no lleva datos personales (ni IP).
+        local Config = require("src.net.config")
+        if not love.filesystem.getInfo("server.cfg") then
+            assert(love.filesystem.write("server.cfg", Config.default_text()))
+        end
+        local cfg, err = Config.parse(love.filesystem.read("server.cfg"))
+        if not cfg then
+            print("ERROR en server.cfg: " .. err)
+            love.event.quit(1)
+            return
+        end
+        love.filesystem.createDirectory(cfg.data_dir)
+        local log_file = cfg.data_dir .. "/server.log"
+        local function log(text)
+            local line = os.date("!%Y-%m-%d %H:%M:%S ") .. text
+            print(line)
+            love.filesystem.append(log_file, line .. "\n")
+        end
+        Server = require("src.net.server")
+        local ok, e = pcall(Server.start, cfg, log, love.timer.getTime)
+        if not ok then
+            print("ERROR: " .. tostring(e))
+            love.event.quit(1)
+        end
+        return
+    end
+
+    if mode.kind == "ping" then
+        PingClient = require("src.net.client").connect(mode.address or "127.0.0.1:24680")
+        mode.ping_start = love.timer.getTime()
+        return
+    end
+
     if mode.kind == "sim" then
         local Sim = require("src.rules.sim")
         -- Spec 006 R3.4: por personaje y arma; el bot aleatorio, para comparar, en las 4 también.
@@ -93,8 +143,34 @@ function love.load(args)
         local report = Sim.run(mode.sims, false, order)
         print(Sim.format(report, Sim.run(mode.sims, true, order)))
         print(Sim.format_matrix(report))
+        -- Spec 009 R5.1/R5.3: curva por personaje; R6.2: balas con el bot de valores variables.
+        print(Sim.format_curve(report))
+        -- Spec 009 R7.1: % de rachas con revólver que llegan al umbral de cada arma.
+        print(Sim.format_weapon_gates(report))
+        print(Sim.format_bullets(Sim.run_bullets(mode.sims), mode.sims))
         -- Spec 007 R4.7: racha PvP con el bot contra los pistoleros del pueblo.
         print(Sim.format_pvp(Sim.run_pvp(mode.sims, order)))
+        love.event.quit(0)
+        return
+    end
+
+    if mode.kind == "determinism" then
+        -- Spec 011 R1.5: una línea por partida del bot para comparar entre sistemas.
+        local D = require("src.determinism")
+        local lines = D.lines(mode.sims)
+        local text = table.concat(lines, "\n") .. "\n"
+        local where
+        if mode.out then
+            local f = assert(io.open(mode.out, "wb"))
+            f:write(text)
+            f:close()
+            where = mode.out
+        else
+            assert(love.filesystem.write("determinism.txt", text))
+            where = love.filesystem.getSaveDirectory() .. "/determinism.txt"
+        end
+        print(lines[1])
+        print(string.format("DETERMINISMO OK lineas=%d huella=%s archivo=%s", #lines, D.digest(lines), where))
         love.event.quit(0)
         return
     end
@@ -128,6 +204,27 @@ function love.load(args)
         if not run then error("no sale el evento " .. tostring(mode.event) .. " en 5000 semillas") end
         print("evento " .. mode.event .. " con la semilla " .. seed)
         Screens.push(require("src.ui.event_view"), run, seed)
+    elseif mode.board then
+        -- Solo capturas (Spec 011 R4.4, R4.5): la pantalla de la tabla con datos de ejemplo
+        -- (no hay servidor); --board week|day elige la tabla.
+        local function list(names)
+            local out = {}
+            for i, n in ipairs(names) do out[i] = { rank = i, name = n, streak = 14 - i } end
+            return out
+        end
+        local names = { "Billy el Rojo", "Ana la Zurda", "Forastero", "Doc Holliday", "Maria Cantina",
+            "Sundance", "El Mudo", "Calamity", "Tuerto Lopez", "Pepe Colt" }
+        local sample = {
+            week = { week = 20261207, rank = 14, mine = 3, total = 21, list = list(names) },
+            day = { date = 20261211, state = 2, rank = 3, mine = 11, total = 7, list = list(names) },
+        }
+        Screens.push(require("src.ui.board_view"), seed, mode.board, "horca", nil, sample)
+    elseif mode.live then
+        -- Solo capturas (Spec 011 R5.1): La Horca con el panel de búsqueda en ese estado.
+        local live = { state = mode.live, since = 0, opponent = { name = "Pepe Luis", streak = 5 } }
+        local horca = require("src.ui.horca_view")
+        Screens.push(horca, seed)
+        horca.sample_live, horca.view, horca.search_t = live, "buscar", 7
     elseif mode.char and mode.pvp then
         -- Solo capturas (Spec 007 R4.7, R4.8): el bot gana el primer reto de una racha PvP contra el
         -- pistolero del pueblo de más racha (Most Wanted) y se abre la recompensa.
@@ -206,9 +303,29 @@ function love.load(args)
 end
 
 function love.update(dt)
+    if Server then Server.update() return end
+    if PingClient then
+        for _, ev in ipairs(PingClient:poll()) do
+            if ev.kind == "connect" then
+                PingClient:send({ t = "ping", n = 1 })
+            elseif ev.kind == "message" then
+                print("RESPUESTA t=" .. ev.msg.t .. " n=" .. tostring(ev.msg.n) .. " pv=" .. tostring(ev.msg.pv))
+                PingClient:close()
+                love.event.quit(0)
+                return
+            end
+        end
+        if love.timer.getTime() - mode.ping_start > 5 then
+            print("ERROR: sin respuesta del servidor en 5 s")
+            love.event.quit(1)
+        end
+        return
+    end
     -- Con --frames el tiempo avanza 1/60 por fotograma: la captura sale siempre en el mismo
     -- momento de la animación, vaya la máquina a los fotogramas que vaya.
     if mode.frames then dt = 1 / 60 end
+    -- Conexión con el servidor (Spec 011 R6.4): sin dirección guardada no hace nada. No en capturas.
+    if Screens and not mode.frames then require("src.net.online").get():update(dt) end
     if Screens then Screens.update(dt) end
     if Music then Music.update(dt) end
     if Sheet and Sheet.update then Sheet.update(dt) end

@@ -11,6 +11,8 @@ local Sfx = require("src.ui.sfx")
 local Save = require("src.save")
 local Settings = require("src.settings")
 local Data = require("src.data.options")
+local Net = require("src.data.net")
+local Online = require("src.net.online")
 
 local M = {}
 
@@ -31,6 +33,7 @@ function M.rows()
     end
     rows[#rows + 1] = { header = "Jugador" }
     rows[#rows + 1] = { id = "name", label = "Nombre" }
+    rows[#rows + 1] = { id = "server", label = "Servidor" }
     local y = M.LIST.y
     for _, r in ipairs(rows) do
         if r.header and y > M.LIST.y then y = y + 4 end
@@ -54,6 +57,7 @@ function M:enter(seed)
     local p = Save.load_progress()
     self.opts = Settings.normalize(p.options)
     self.name = p.name
+    self.server = Online.get():address()
     self.sel = 1
     self.editing = false
     self.buffer = ""
@@ -62,7 +66,7 @@ end
 
 -- true mientras se escribe el nombre: main.lua no usa M, N ni Esc para otra cosa.
 function M:captures_text()
-    return self.editing
+    return self.editing and true or false
 end
 
 function M:current()
@@ -77,9 +81,10 @@ function M:change(id, dir)
     Sfx.play("ui")
 end
 
-function M:start_edit()
-    self.editing = true
-    self.buffer = self.name or ""
+-- field: "name" (por defecto) o "server".
+function M:start_edit(field)
+    self.editing = field or "name"
+    self.buffer = (self.editing == "server" and self.server or self.name) or ""
     self.msg = nil
     Sfx.play("ui")
 end
@@ -98,6 +103,21 @@ function M:confirm_name()
     self.name = name
     self.editing = false
     self.msg = "Nombre guardado."
+    Online.get():set_name(name)
+    Sfx.play("ui")
+    return true
+end
+
+-- Guarda la dirección del servidor (vacía: ninguna, sin conexión). R6.4.
+function M:confirm_server()
+    local ok, why = Online.get():set_address(self.buffer)
+    if not ok then
+        self.msg = "Dirección no válida: " .. tostring(why) .. "."
+        return false
+    end
+    self.server = Online.get():address()
+    self.editing = false
+    self.msg = self.server and "Servidor guardado." or "Sin servidor: juego sin conexión."
     Sfx.play("ui")
     return true
 end
@@ -109,13 +129,20 @@ end
 
 function M:textinput(text)
     if not self.editing then return end
+    if self.editing == "server" then
+        if text:find("^[%w%.%-:]+$") and #self.buffer + #text <= Net.address_max_len then
+            self.buffer = self.buffer .. text
+        end
+        return
+    end
     local list = Settings.chars(self.buffer .. text)
     if list and #list <= Data.name.max then self.buffer = self.buffer .. text end
 end
 
 function M:keypressed(key)
     if self.editing then
-        if key == "return" or key == "kpenter" then self:confirm_name()
+        if key == "return" or key == "kpenter" then
+            if self.editing == "server" then self:confirm_server() else self:confirm_name() end
         elseif key == "escape" then self.editing, self.msg = false, nil
         elseif key == "backspace" then
             local list = Settings.chars(self.buffer) or {}
@@ -130,10 +157,10 @@ function M:keypressed(key)
     elseif key == "down" then self.sel = self.sel % n + 1
     elseif key == "left" or key == "right" then
         local r = self:current()
-        if r.id ~= "name" then self:change(r.id, key == "right" and 1 or -1) end
+        if r.id ~= "name" and r.id ~= "server" then self:change(r.id, key == "right" and 1 or -1) end
     elseif key == "return" or key == "kpenter" or key == "space" then
         local r = self:current()
-        if r.id == "name" then self:start_edit()
+        if r.id == "name" or r.id == "server" then self:start_edit(r.id)
         else self:change(r.id, 1) end
     end
 end
@@ -150,7 +177,7 @@ function M:pointer_down(x, y)
         local box = { x = M.LIST.x, y = r.y, w = M.LIST.w, h = M.LIST.row }
         if Style.inside(box, x, y) then
             self.sel = i
-            if r.id == "name" then return self:start_edit() end
+            if r.id == "name" or r.id == "server" then return self:start_edit(r.id) end
             if x >= M.LIST.value_x then
                 local mid = M.LIST.value_x + (M.LIST.x + M.LIST.w - M.LIST.value_x) / 2
                 self:change(r.id, x < mid and -1 or 1)
@@ -186,12 +213,13 @@ local function draw_list(self, F)
             Style.color("tinta")
             love.graphics.print(r.label, L.x + 12, r.y)
             local value
-            if r.id == "name" then
-                if self.editing then
+            if r.id == "name" or r.id == "server" then
+                if self.editing == r.id then
                     local blink = math.floor((self.t or 0) * 2) % 2 == 0 and "_" or " "
                     value = self.buffer .. blink
                 else
-                    value = self.name or "(sin nombre)"
+                    local own = r.id == "name" and self.name or self.server
+                    value = own or (r.id == "name" and "(sin nombre)" or "(ninguno: sin conexión)")
                 end
             else
                 value = Settings.format(r.id, self.opts[r.id])
@@ -240,11 +268,15 @@ function M:draw()
     if self.msg then
         Style.color("sello")
         love.graphics.print(self.msg, 24, 302)
+    else
+        Style.color("tinta_suave")
+        love.graphics.print("Conexión: " .. Online.get():label(), 24, 302)
     end
     Style.color("tinta_suave")
     local help = self.editing
-        and "[Intro] guardar  [Esc] cancelar  (3 a 16: letras, números, espacios)"
-        or "[Arriba/Abajo] elegir  [Izq/Der] cambiar  [Intro] editar nombre"
+        and (self.editing == "server" and "[Intro] guardar  [Esc] cancelar  (host:puerto; vacío = sin conexión)"
+            or "[Intro] guardar  [Esc] cancelar  (3 a 16: letras, números, espacios)")
+        or "[Arriba/Abajo] elegir  [Izq/Der] cambiar  [Intro] editar nombre o servidor"
     love.graphics.print(help, 24, 322)
     Style.button(M.BACK, F.body, Style.inside(M.BACK, self.mx, self.my))
     Style.color("blanco")

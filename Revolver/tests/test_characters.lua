@@ -47,31 +47,33 @@ end
 
 function S.test_personajes_segun_diseno()
     local chico, tahur = Characters.chico, Characters.tahur
-    t.eq(chico.name, "El Chico"); t.eq(chico.hp, 10); t.eq(chico.trait, "double_first_slot")
-    t.truthy(same_list(chico.bullets, { "plomo", "fogueo", "plomo", "rebote", "plomo", "plomo" }), "tambor del Chico")
-    t.truthy(same_list(chico.bandolier, { "plomo", "plomo", "plomo", "plomo", "rebote", "fogueo", "fogueo" }), "cartuchera del Chico")
-    t.eq(tahur.name, "El Tahúr"); t.eq(tahur.hp, 11); t.eq(tahur.trait, "choose_spin") -- D-052
-    t.truthy(same_list(tahur.bullets, { "plomo", "fogueo", "doble", "plomo", "rebote", "plomo" }), "tambor del Tahúr")
-    t.truthy(same_list(tahur.bandolier, { "plomo", "plomo", "plomo", "fogueo", "fogueo", "doble", "rebote" }), "cartuchera del Tahúr")
+    t.eq(chico.name, "El Chico"); t.eq(chico.hp, 20); t.eq(chico.trait, "double_first_slot") -- D-123
+    t.truthy(same_list(chico.bullets, { "plomo", "plomo", "fogueo", "plomo", "plomo", false }), "tambor del Chico")
+    t.truthy(same_list(chico.bandolier, { "plomo", "plomo", "plomo", "plomo", "fogueo" }), "cartuchera del Chico")
+    t.eq(tahur.name, "El Tahúr"); t.eq(tahur.hp, 21); t.eq(tahur.trait, "choose_spin") -- D-052, D-123
+    t.truthy(same_list(tahur.bullets, { "plomo", "plomo", "fogueo", "plomo", "plomo", false }), "tambor del Tahúr")
+    t.truthy(same_list(tahur.bandolier, { "plomo", "plomo", "plomo", "plomo", "fogueo" }), "cartuchera del Tahúr")
     t.eq(#Characters.order, 4)
 end
 
--- R5: 6 balas cargadas, ninguna vacía, y 1 de reserva que sale de la cartuchera.
-function S.test_cargas_iniciales_llenas_con_una_de_reserva()
+-- D-123: las 5 balas de la cartuchera cargadas y la recámara 6 vacía, sin reserva.
+function S.test_cargas_iniciales_con_toda_la_cartuchera()
     for _, id in ipairs(Characters.order) do
         local ch = Characters[id]
         local left = {}
         for _, b in ipairs(ch.bandolier) do left[b] = (left[b] or 0) + 1 end
         for slot = 1, 6 do
             local b = ch.bullets[slot]
-            t.truthy(b, id .. ": recámara " .. slot .. " cargada")
-            left[b] = (left[b] or 0) - 1
-            t.truthy(left[b] >= 0, id .. ": " .. tostring(b) .. " sale de la cartuchera")
+            t.truthy(slot == 6 and b == false or b, id .. ": recámara " .. slot)
+            if b then
+                left[b] = (left[b] or 0) - 1
+                t.truthy(left[b] >= 0, id .. ": " .. tostring(b) .. " sale de la cartuchera")
+            end
         end
         local reserve = 0
         for _, n in pairs(left) do reserve = reserve + n end
-        t.eq(reserve, 1, id .. ": una bala de reserva")
-        t.eq(#ch.bandolier, 7, id .. ": cartuchera de 7")
+        t.eq(reserve, 0, id .. ": sin reserva")
+        t.eq(#ch.bandolier, 5, id .. ": cartuchera de 5 (D-123)")
     end
 end
 

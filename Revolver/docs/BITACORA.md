@@ -1812,3 +1812,432 @@ No se han tocado rivales, balance ni pruebas en esta tarea. Se para aquí hasta 
 | --- | --- |
 | `lovec Revolver --test` | 637 correctas, 0 fallidas, 50 archivos. |
 | `tools/check.ps1` | TODO CORRECTO; 5 RUN OK. Simulación: relación 2,67, fuera de rango y pendiente de tarea 7. |
+## Spec 009, tarea 4: aprobación
+- El usuario aprueba la propuesta como dirección (D-097): identidades, armas, niveles y frases. Las saludes se fijan en las tareas 7 y 8.
+- Tarea 4 marcada como hecha en `tasks.md`; estado de la propuesta actualizado. Sin cambios de código; no se ejecutó `check.ps1`.
+- Tarea 5 sin marcar: `src/data/rivals.lua` no coincide con la propuesta en El Juez (`fixed` en vez de `tactical`; tambor Punta hueca, Fogueo, Plomo, Dinamita, Rebote, Plata en vez de Lazo, Fuego, Dinamita, Rebote, Punta hueca, Plata). Pendiente de que el usuario elija.
+
+## Spec 008, tarea 9: capturas de curación y escudo (2026-12-11)
+- Sin cambios de código. Se cierran las dos capturas que faltaban de los textos del disparo sobre los pistoleros.
+- Escudo: El Chico, semilla 1, tres disparos. El Plomo contra El Cobrador con escudo saca "Plomo" encima del Chico y "-2 escudo" encima del Cobrador, sin tapar tambor, titular, "Ahora" ni registro.
+- Curación: El Chico, semilla 1, con Whisky añadido y cargado en la recámara 4 (`--add whisky --keys 8,4,...`). Salen "Whisky" y "+2 salud" apilados encima del Chico, sin cortarse ni montarse.
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --frames 30 --char chico --seed 1 --keys space,space,space,space --shot t9_try3.png` | RUN OK; revisada (daño absorbido por escudo) |
+| `lovec Revolver --frames 30 --char chico --seed 1 --add whisky --keys 8,4,space,space,space,space,space --shot t9_heal.png` | RUN OK; revisada (curación) |
+| `tools/check.ps1` | TODO CORRECTO: 637 correctas, 0 fallidas, 50 archivos; 5 RUN OK. La simulación avisa FUERA DE RANGO (2,67), pendiente de la Spec 009, tarea 7 |
+Visto de paso, sin tocar: cuando la línea "Ahora" ocupa dos renglones (Rebote), "Luego" baja hasta quedar pegado al registro, sin pisarlo. Las capturas `t9_*.png` quedan en la carpeta de guardado (temporales).
+## Spec 009, tarea 5: El Juez según la propuesta (2026-12-11)
+- El usuario delega la elección del Juez en el agente. Se elige la propuesta aprobada (D-098): `tactical`, tambor Lazo, Fuego, Dinamita, Rebote, Punta hueca, Plata, salud 13. Archivo: `src/data/rivals.lua`.
+- Fallo encontrado por `test_anim` con el tambor nuevo: la decisión del rival `tactical` (`rival_blocked_by_shield` en `src/rules/duel.lua`) resolvía el disparo sobre copias planas que compartían la lista de mechas. Con Dinamita en la recámara, solo decidir dejaba una mecha fantasma en las reglas (2 en reglas, 1 en pantalla). Ahora copia las mechas de los dos lados antes de resolver.
+- Prueba nueva `test_tactical_decidir_no_enciende_mechas` en `tests/test_rival_behavior.lua`. Sin la corrección, fallan esa prueba y `test_anim`; con ella, pasan las dos.
+- Tarea 5 marcada como hecha en `tasks.md`.
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --sim 2000` (antes del cambio) | Relación 2,67; racha máxima 8-10 sin Trilladora y 13-15 con Trilladora |
+| `lovec Revolver --sim 2000` (después) | Relación 2,67; medianas y paso del primer jefe iguales; racha máxima con Trilladora 13-16 |
+| `lovec Revolver --test` | 638 correctas, 0 fallidas, 50 archivos |
+| `tools/check.ps1` | TODO CORRECTO; 5 RUN OK. La simulación avisa FUERA DE RANGO (2,67), pendiente de la tarea 7 |
+Sin capturas nuevas: solo cambian datos y una regla interna, no la pantalla. Falta: medir cuántas rachas pasan del Juez (la simulación no lo informa; tarea 7).
+- Revisión posterior (2026-12-11): el usuario confirma que la otra sesión ha terminado y delega de nuevo la salud del Juez; se mantiene en 13 (con el escalado llega a 15 en el duelo 10). La prueba del usuario de la Spec 008 se aplaza por decisión del usuario a la prueba global con más gente. `tools/check.ps1`: TODO CORRECTO; aviso FUERA DE RANGO (2,67) pendiente de la tarea 7.
+## Spec 009, tarea 6: ritmo del camino (2026-12-11)
+- Evento del camino seguro cada 2 victorias contra rivales que no son jefe (`run.normal_wins`); en las demás, 25 % (antes 40 %). Tras un jefe, nunca. No se repite el evento anterior (ya era así). D-099.
+- Condiciones: no se repiten en dos duelos seguidos. `run.last_condition` pasa a ser la del duelo anterior (también "ninguna") y el desafío del día la fija con la del duelo 1. El duelo anterior a un jefe no saca la condición del jefe, que conserva la suya.
+- Fallo corregido en `Conditions.roll`: `id == previous and nil or id` devolvía siempre `id`, así que un jefe podía repetir la condición del duelo 4. Lo encontró la prueba nueva.
+- Antes había en `events.lua` un `streak % 2 == 0` sin prueba ni registro (contaba duelos, no victorias normales); se sustituye.
+- Archivos: `src/data/run.lua` (`events.every = 2`, `events.chance = {1, 4}`), `src/rules/events.lua`, `src/rules/conditions.lua`, `src/rules/opponents.lua` (`boss_condition`), `src/rules/run.lua`, `tests/test_events.lua` (firma nueva), `tests/test_ritmo_camino.lua` (nuevo, 9 pruebas); `docs/DISENO.md` (40 % pasa a evento seguro y 25 %; condiciones sin repetir), `DECISIONES.md` (D-099), `ESTADO.md`.
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` (1ª) | 645 correctas, 1 fallida: jefe del duelo 5 con Mediodía tras Mediodía (fallo de `and nil or`) |
+| `lovec Revolver --test` (2ª) | 646 correctas, 1 fallida: `test_conditions` exige que el jefe traiga su condición; se cambia a excluirla en el duelo anterior |
+| `lovec Revolver --test` (3ª) | 647 correctas, 0 fallidas, 51 archivos |
+| `tools/check.ps1` | TODO CORRECTO; 5 RUN OK. Simulación: relación 2,67 FUERA DE RANGO (aviso, tarea 7), medianas sin cambios |
+Sin capturas nuevas: no cambia la pantalla. Falta que el usuario vea eventos con regularidad al jugar (tarea 11).
+## Spec 009, tarea 7: curva medida en la simulación (2026-12-11)
+- `--sim N` imprime la curva por personaje y arma (`Sim.format_curve`): % que gana los duelos 1 a 3, pasa el jefe 1 (racha >= 5), llega al duelo 10 (racha >= 9, porque el 10 es El Juez) y pasa a El Juez (racha >= 10). Hitos, objetivos de R5.2, límites de R5.3, armas con bot no fiable y rango de valores variables, en `src/data/curve.lua`. Los objetivos solo se miden y avisan con el arma por defecto (FUERA DE RANGO); no se reequilibra (tarea 8).
+- `check.ps1`: simula con 2000 partidas, repite todos los FUERA DE RANGO como aviso y falla solo con líneas `FALLO DE CURVA` (duelo 1 por debajo del 50 % o por encima del 99 %, solo con el revólver: las otras armas dan 100 % y no cuentan).
+- R5.4: bot de la Trilladora anotado como no fiable (`unreliable_bot` en datos; salen avisos en la curva y en la matriz). Un intento de arreglo (cargar sin repartir por ráfagas) lo empeoró (medias 7,1 a 7,9 frente a 7,4 a 8,2) y se revirtió. Con la misma cartuchera, la diferencia con el bot aleatorio (9 a 12) debe de venir de recompensas, eventos o orden de carga: sin investigar.
+- R6.2: `Sim.run_bullets` juega con valores de bala multiplicados por un factor entre 0,5 y 1,5 por partida (`Bot.with_values`, determinista por semilla) y suma por bala disparos, daño, veces ofrecida y elegida. Para que cuente el daño, `Bot.play_run` devuelve `stats.bullets` (la mecha cuenta para Dinamita y la quemadura para Fuego).
+- Archivos: `src/data/curve.lua` (nuevo), `src/rules/sim.lua`, `src/rules/bot.lua`, `main.lua`, `tools/check.ps1`, `tests/test_bot.lua` (3 pruebas), `tests/test_preservacion_bonos.lua` (la huella ignora la lista `streaks`, que es una dirección de memoria al imprimirla).
+- Medida (2000 partidas, revólver; objetivo en R5.2). Duelo 1 / 2 / 3 / jefe 1 / duelo 10 / El Juez: Chico 92,8 / 87,1 / 74,4 / 29,9 / 0,5 / 0,1; Tahúr 92,7 / 88,8 / 80,3 / 31,3 / 0,5 / 0,1; Viuda 86,4 / 79,0 / 65,7 / 17,5 / 0 / 0; Juana 88,8 / 79,8 / 68,3 / 18,5 / 0 / 0; Predicador 90,8 / 82,0 / 63,3 / 16,1 / 0 / 0. Todos fuera de objetivo en jefe 1, duelo 10 y El Juez; duelo 3 bajo en 4 de 5.
+- Balas (bot variable, daño por disparo, veces elegida si se ofrece): Punta hueca 3,95 (1,83 x Plomo, 38 %), Dinamita 3,14 (1,46 x, 65 %), Plata 2,43, Fuego 2,30 (52 %), Doble 2,20, Plomo 2,16, Rebote 1,44, Lazo 1,13 (19 %), Fogueo 0,38, Esquiva 0 (8 %), Whisky 0 (6 %). Ninguna llega al doble de Plomo (R6.3). Esquiva y Whisky casi no se eligen, pero el bot no valora su efecto, así que no prueba que sobren; Lazo cae a 0,53 x Plomo en daño directo.
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` / `check.ps1` (1ª) | 648 correctas, 2 fallidas: `Sim.run` por defecto no incluye la Trilladora (prueba mal planteada) y la huella imprimía la dirección de `streaks` |
+| `tools/check.ps1` (2ª) | 650 correctas, 0 fallidas, 51 archivos; TODO CORRECTO; 5 RUN OK; aviso FUERA DE RANGO de la curva de los 5 personajes y de la relación de armas 2,67 |
+Sin capturas: no cambia la pantalla. Falta: reequilibrar hacia R5.2 y R6.3 (tarea 8) y decidir si la Trilladora se arregla en el bot.
+## Spec 009, tarea 8: equilibrio de la curva y de las balas (2026-12-11)
+- Punto de partida: un intento anterior cancelado dejó sin medir curación 6 -> 9, tramo 2 a 6, tramo 3 a 5 y El Capitán a 9 (El Juez en 13 venía de la tarea 5). Se midieron y se corrigieron. D-100 y D-101.
+- R6.1: tope de mechas activas por tirador, `max_fuses = 2` en `src/data/bullets.lua`. En `src/rules/bullets.lua`, con 2 encendidas la Dinamita emite `fuse` con `capped = true` y no añade mecha; el registro dice "la mecha no prende (ya hay 2 encendidas)" (`src/ui/text.lua`) y la animación flota "no prende" sin añadir mecha (`src/ui/anim.lua`). Prueba `test_dinamita_respeta_tope_de_mechas` en `tests/test_bullets.lua`.
+- Escalado desde el duelo 11 (antes 8). `tests/test_opponents.lua` (`test_escalado_de_salud`) pasa a comprobar el escalado nuevo. `DISENO.md`: curación 9, tope de mechas, escalado y curva.
+- Hallazgo: El Molinero (Trilladora, 3 balas por disparo) decide el tramo 3. Con salud 3 o 4 gana casi siempre; con 2 cae de un Plomo. Sin él en el tramo 3 (prueba de diagnóstico de 1000 partidas, revertida), el 85-97 % de quienes pasan el jefe 1 llegan al duelo 10.
+- Medidas (2000 partidas, revólver; jefe 1 / duelo 10 / El Juez de Chico, Tahúr, Viuda, Juana, Predicador):
+
+| Ronda | Cambio | Jefe 1 | Duelo 10 | El Juez |
+| --- | --- | --- | --- | --- |
+| 0 | Valores del intento anterior | 54,6 / 67,3 / 35,4 / 34,7 / 33,7 | 11,3 / 19,1 / 2,9 / 2,6 / 3,0 | 3,5 / 5,5 / 0,2 / 0,4 / 0,4 |
+| 0b | + tope de 2 mechas | igual | 11,2 / 19,1 / 2,9 / 2,6 / 3,0 | 3,0 / 5,5 / 0,2 / 0,4 / 0,4 |
+| 1 | Capitán 9 -> 8; escalado desde el 11 | 60,3 / 71,7 / 41,8 / 39,7 / 39,8 | 15,0 / 23,2 / 6,6 / 5,8 / 6,9 | 5,6 / 8,8 / 1,4 / 1,3 / 1,6 |
+| 2 | Tramo 3 5 -> 4; Juez 13 -> 11 | igual | 17,3 / 23,5 / 9,3 / 7,3 / 7,7 | 7,4 / 11,2 / 2,4 / 2,1 / 2,9 |
+| 3 | Tramo 2 6 -> 5 | 61,2 / 72,5 / 43,0 / 40,4 / 41,3 | 18,0 / 23,9 / 10,0 / 8,0 / 8,5 | 7,8 / 11,5 / 2,5 / 2,2 / 3,1 |
+| diag. | Tramo 3 sin Molinero (1000, revertido) | 59,8 / 70,2 / 43,4 / 40,4 / 41,1 | 50,2 / 68,2 / 27,1 / 21,7 / 24,6 | 23,1 / 32,7 / 6,4 / 5,6 / 9,6 |
+| diag. | Molinero 2 con Juez 11 (1000, revertido) | igual | 29,7 / 31,7 / 18,4 / 13,6 / 15,9 | 12,7 / 14,7 / 4,6 / 3,2 / 5,3 |
+| 4 | Molinero 4 -> 3; Juez 11 -> 10 | 61,2 / 72,5 / 43,0 / 40,4 / 41,3 | 18,1 / 24,3 / 10,1 / 8,0 / 8,5 | 10,1 / 15,0 / 4,0 / 3,1 / 3,5 |
+| 5 (final) | Molinero 3 -> 2 | 61,2 / 72,5 / 43,0 / 40,4 / 41,3 | 31,0 / 33,6 / 18,6 / 14,5 / 16,4 | 17,6 / 20,9 / 7,3 / 5,7 / 6,8 |
+
+- Duelos 1 / 2 / 3 (sin cambios en todas las rondas: solo dependen del tramo 1, que se deja en 8): Chico 92,8 / 89,0 / 81,5; Tahúr 92,7 / 91,6 / 89,0; Viuda 86,4 / 81,5 / 71,4; Juana 88,8 / 81,0 / 71,7; Predicador 90,8 / 85,7 / 71,4. Subir el tramo 1 bajaría el duelo 1 de Chico, Tahúr y Predicador al objetivo pero hundiría aún más el duelo 3 de Viuda, Juana y Predicador; la curación ya cura casi del todo (9 de 9-11).
+- Final frente a R5.2: Viuda cumple todo salvo duelo 3; Juana todo salvo duelo 3 y duelo 10 (14,5); Predicador todo salvo duelo 1 (90,8) y duelo 3; Chico falla duelo 1, jefe 1 (61,2), duelo 10 (31,0) y El Juez (17,6); Tahúr falla todo salvo duelo 3. La causa es la distancia entre personajes, mayor que el ancho de los objetivos; no se arregla con los rivales.
+- R6.3 (bot de valores variables, daño por disparo frente a Plomo 2,16): Punta hueca 1,85, Dinamita 1,28 (antes 1,36), Plata 1,04, Doble 1,02, Fuego 1,00, Rebote 0,69, Lazo 0,55, Fogueo 0,18, Esquiva y Whisky 0. Ninguna llega al doble.
+- Relación de armas: 3,00 (Chico con Trilladora 12, Viuda con revólver 4), antes 2,50. Es de la tarea 9.
+- Archivos: `src/data/rivals.lua`, `src/data/run.lua` (comentario), `src/data/bullets.lua`, `src/rules/bullets.lua`, `src/ui/text.lua`, `src/ui/anim.lua`, `tests/test_bullets.lua`, `tests/test_opponents.lua`, `docs/DISENO.md`, `DECISIONES.md` (D-100, D-101), `ESTADO.md`.
+
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` (1ª) | 650 correctas, 1 fallida: la prueba nueva usaba `t.ok`, que no existe |
+| `lovec Revolver --test` (2ª) | 651 correctas, 0 fallidas, 51 archivos |
+| `lovec Revolver --sim 2000` (rondas 0 a 5) y `--sim 1000` (dos diagnósticos) | Tabla de arriba |
+| `tools/check.ps1` (1ª) | 1 fallida: `test_escalado_de_salud` esperaba escalado desde el duelo 8 |
+| `tools/check.ps1` (2ª) | 651 correctas, 0 fallidas; 5 RUN OK; TODO CORRECTO; aviso FUERA DE RANGO de la curva y de la relación 3,00 |
+
+Sin captura: la línea "la mecha no prende" solo sale con 2 mechas encendidas y no se ha forzado en pantalla. Falta: verla al jugar y decidir si El Molinero se arregla con su arma (D-100).
+
+## 2026-12-11 · Spec 009, tarea 9: desbloqueos y PvP (R7)
+
+- Antes de empezar: `git status` y `git diff` sin restos de los dos lanzamientos anteriores de esta tarea (ningún cambio de desbloqueo ni de PvP; lo sin commit es de las tareas 5 a 8 y anteriores, y no se ha tocado).
+- `--sim` informa ahora "Desbloqueo de armas": % de rachas con Revólver que llegan al umbral de cada arma, con los personajes juntos y por personaje (`Sim.weapon_gates`, `Sim.format_weapon_gates`). Objetivo de la Trilladora en `curve.lua` (`unlock_targets`, 10-25 %).
+- La tabla PvP marca FUERA DE RANGO la combinación que llega al tope de 50 en más del 10 % (`Sim.pvp_capped_too_often`, `curve.lua` `pvp_cap_max`). `check.ps1` lo repite en su aviso sin fallar, como la curva.
+- Umbrales sin cambio (D-102): Recortada 3 (77,0 %), Carabina 6 (50,8 %), Trilladora 10 (11,7 %; por personaje: Chico 17,6, Tahúr 20,9, Viuda 7,3, Juana 5,7, Predicador 6,8).
+- Hallazgo: los pistoleros del pueblo con Revólver tenían la carga inicial de su personaje aunque su racha fuera 16 (las balas extra no cabían en las 6 recámaras). Los de racha 9 o más llevan ahora una carga explícita con balas de su cartuchera (`load`).
+- Medidas PvP (2000 partidas, % de rachas que llegan a 50):
+| Combinación | Antes | Después |
+| --- | --- | --- |
+| El Chico / Carabina | 37,6 | 2,1 |
+| El Tahúr / Carabina | 22,2 | 3,8 |
+| El Tahúr / Trilladora | 17,8 | 7,3 |
+| El Predicador / Trilladora | 6,0 | 10,1 |
+| El Chico / Revólver | 5,8 | 0,1 |
+| Resto | 0,0-2,6 | 0,0-1,7 |
+- Segundo intento para el Predicador con Trilladora: Fermín Fuego (racha 11) con Carabina en vez de Recortada. No cambió nada (10,1 %) y se deshizo. Queda 0,1 puntos sobre el máximo; no se sigue ajustando el pueblo (dos intentos).
+- El Predicador sigue sin forma de desbloqueo decidida; no afecta a esta tarea (sus rachas cuentan para los umbrales como las de los demás).
+- Archivos: `src/data/curve.lua`, `src/data/townsfolk.lua`, `src/rules/sim.lua`, `main.lua`, `tools/check.ps1` (texto del aviso), `tests/test_bot.lua`, `tests/test_photos.lua`, `docs/DISENO.md`, `DECISIONES.md` (D-102), `ESTADO.md`.
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --sim 2000` (antes de cambiar) | Trilladora 10: 11,7 %; tope PvP máx. 37,6 % (Chico / Carabina) |
+| `lovec Revolver --sim 400` (pueblo con carga) | máx. 11,5 % (Predicador / Trilladora) |
+| `lovec Revolver --sim 2000` (pueblo con carga) | máx. 10,1 % (Predicador / Trilladora) |
+| `tools/check.ps1` (1ª, con Fermín en Carabina) | 2 fallidas: `ok` daba `nil` en vez de `false` (`a and b or nil`) y `test_unlocks` prohíbe "unlocks" en `src/rules` (`format_unlocks`); PvP igual, 10,1 % |
+| `tools/check.ps1` (2ª) | 654 correctas, 0 fallidas, 51 archivos; 5 RUN OK; TODO CORRECTO; aviso FUERA DE RANGO de la curva, de la relación 3,00 y de Predicador / Trilladora 10,1 % |
+Sin captura: no cambia ninguna pantalla. Falta: R7.2 por 0,1 puntos y la relación de medianas 3,00; las dos apuntan a la Trilladora (sus números o el bot que la juega), que necesita decisión del usuario.
+
+## 2026-12-11 · Spec 009, tarea 9 (cierre): Trilladora 9 recámaras (D-103)
+
+- Punto de partida: un intento anterior se interrumpió sin dejar entrada ni decisión. Había dejado en `weapons.lua` la Trilladora con 9 recámaras, recarga 3 y textos nuevos (el plan B ya aplicado), El Molinero con tambor de 9 en `rivals.lua` y las pruebas de 12 a 9 recámaras en `test_weapons_rules.lua`, `test_arms_per_side.lua` y `test_weapons_screen.lua`. Faltaba en las pruebas la recarga de 3 turnos (seguían pidiendo 2). No se deshizo nada.
+- Medidas (`--sim 2000`):
+
+| Medida | Antes (12, recarga 2) | Plan A (9, recarga 2) | Plan B (9, recarga 3) |
+| --- | --- | --- | --- |
+| R7.1 Trilladora con umbral 10 | 11,7 % | 11,6 % | 11,6 % |
+| R7.2 máx. al tope PvP (Predicador / Trilladora) | 10,1 % | 9,8 % | 8,4 % |
+| Tahúr / Trilladora al tope PvP | 7,3 % | 0,4 % | 0,3 % |
+| Relación de medianas (máx. 2) | 3,00 (Chico / Trilladora 12) | 2,75 (11) | 2,75 (11) |
+
+- Las medianas del bot y la curva con Revólver son iguales en A y B: el bot casi nunca recarga la Trilladora (0,00-0,02 recargas por duelo). Curva con Revólver frente a la tarea 8: igual salvo décimas (Chico duelo 10 31,0 -> 31,1; Tahúr El Juez 20,9 -> 20,8), por el tambor de 9 de El Molinero. Solo cambia con la recarga la tabla de balas del bot de valores variables, por los duelos contra El Molinero.
+- Elegido B: los dos cumplen R7.1 y R7.2 y ninguno la relación; B deja más margen en R7.2 (A queda a 0,2 puntos) y marca el ritmo de ráfaga y hueco. La relación queda a 0,75 del máximo y no se arregla con la recarga.
+- `unlock_streak` sin cambio (10).
+- Archivos: `src/data/weapons.lua` (plan A temporal y vuelta a B), `tests/test_weapons_rules.lua` (recarga 3: `test_trilladora_recarga_de_tres_turnos`, 3 turnos del rival y 2 esperas), `docs/DISENO.md` (tabla de armas y medida de la relación), `DECISIONES.md` (D-103), `ESTADO.md`. Del intento interrumpido, sin tocar: `src/data/rivals.lua`, `tests/test_arms_per_side.lua`, `tests/test_weapons_screen.lua` y el resto de `tests/test_weapons_rules.lua`.
+- `tests/test_bot.lua` sigue usando 12 recámaras en una prueba de `Bot.load` con capacidad explícita; no depende del arma y se deja.
+
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --sim 2000` (plan B) | R7.1 11,6 %; PvP máx. 8,4 %; relación 2,75 FUERA DE RANGO |
+| `lovec Revolver --sim 2000` (plan A) | R7.1 11,6 %; PvP máx. 9,8 %; relación 2,75 FUERA DE RANGO |
+| `tools/check.ps1` | TODO CORRECTO; avisos FUERA DE RANGO de la curva y de la relación 2,75 (ya no del tope PvP) |
+| `lovec Revolver --test` | 654 correctas, 0 fallidas, 51 archivos |
+| `--char chico --weapon gatling --seed 3 --frames 60 --shot t9_carga.png` | RUN OK; carga con 9 recámaras numeradas 1-9 y teclas 1-9 |
+| `... --keys space,wait,space,wait --frames 120 --shot t9_duelo.png` | RUN OK; tambor de 9, "Balas: 3 de 9", "Ahora: Un disparo de 3" |
+
+Falta: relación de armas 2,75 (necesita decidir si se toca el bot o la Trilladora otra vez); probar al jugar la recarga de 3 turnos y El Molinero con 9 balas.
+
+## Spec 009, tarea 10: intención y giro inicial en pantalla (2026-12-11)
+
+Sin regla nueva de juego. Lo que se hizo:
+- Registro (R4.3): "El tambor se para en la recámara N." y "El tambor de X se para en la recámara N." en el giro inicial; con El Tahúr, "Eliges tú dónde se para el tambor: recámara A o B." y luego "Eliges la recámara N.". El giro voluntario del rival dice dónde se para; su recarga añade "Se para en la recámara N." si su arma gira al recargar. Cada turno de una recarga larga (Trilladora) tiene línea: "X sigue recargando (le queda 1 turno)." / "Sigues recargando (último turno).". Tu giro tras recargar sigue sin línea.
+- Resaltado (R4.3): al pararse cualquier giro de ruleta (inicial, voluntario, tras recargar, del rival), la recámara lleva un anillo rojo grueso que parpadea 1,4 s (`Anim.LANDED_LIFE`, presentación).
+- Intención con varias balas (R8): `Preview.volley(duel, side, n)` prevé el disparo entero con `Duel.shot_events` (la misma resolución por recámara que usa el duelo, separada de `fire_one` sin cambiar su resultado) sobre copias. "Ahora" de la Trilladora e "Intención" de un rival con Trilladora dicen "Un disparo de 3: A + B + C; N de daño en total" (con escudo o Esquiva del blanco, escudo y salud ganados); sin "Después" en el rival; sus 3 recámaras se ven y se marcan. Durante la animación, solo los nombres.
+- Arreglo: la animación usaba el tamaño del tambor del jugador para los dos lados; con El Molinero (9) frente a un revólver (6) el puntero y el giro del rival se veían mal. Ahora cada lado usa el suyo (`anim.sizes`).
+- Archivos: `src/rules/duel.lua` (`shot_events`, `volley_count`), `src/rules/preview.lua` (`volley`), `src/ui/text.lua` (líneas del registro, `volley_name`, `volley_desc`), `src/ui/anim.lua` (tamaños por lado, `landed`), `src/ui/duel_view.lua` (intención del rival, "Ahora" con total, marcas, resaltado). Pruebas: `tests/test_intencion_pantalla.lua` (nuevo: propiedad de honestidad de `Preview.volley` con 60 cargas al azar, intención del rival, "Ahora" con total, tambores de distinto tamaño, resaltado), `tests/test_text.lua` (la prueba que pedía 0 líneas en el giro inicial pasa a pedir la línea; líneas nuevas), `tests/test_anim.lua` (el giro inicial ya tiene línea).
+
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` | 662 correctas, 0 fallidas, 52 archivos (primer intento: 1 fallo en `test_anim` por la línea nueva del giro inicial; corregida la prueba) |
+| `tools/check.ps1` | TODO CORRECTO; mismos avisos FUERA DE RANGO que en la tarea 9 y mismas cifras (la separación de `shot_events` no cambia la simulación) |
+| `--char chico --seed 3 --keys space --frames 90 --shot t10_giro_inicial.png` | Tu recámara 1 con anillo rojo; registro con las dos líneas del giro inicial |
+| `... --frames 200 --shot t10_giro_inicial_fin.png` | Resaltado en el tambor del rival al pararse |
+| `--char tahur --seed 3 --keys space --frames 40 --shot t10_tahur.png` | "Eliges tú dónde se para el tambor: recámara 1 o 2." |
+| `--char chico --weapon gatling --seed 3 --keys space --frames 200 --shot t10_ahora_trill.png` | "Ahora: Un disparo de 3: Plomo + Fogueo + Plomo; 6 de daño en total; +3 de escudo" en dos líneas |
+| `--char tahur --duel 8 --seed 2 --keys space --frames 260 --shot t10_d8_2.png` | El Molinero: "Intención: Un disparo de 3: Fogueo + Plomo + Plomo; 4 de daño en total; +3 de escudo" en tres líneas, justo encima del registro sin pisarlo; sus 3 recámaras marcadas |
+
+No comprobado en captura: la recarga de 3 turnos del rival y su giro voluntario (solo por prueba de textos y de reglas). La línea del giro inicial del rival sale al empezar su giro, antes de que se pare. Commit no hecho.
+## Spec 011, tarea 1: diseño al día (2026-12-11)
+Solo documentación, sin código. Lo que se hizo:
+- `DISENO.md` pasa a v0.7. Tiene una sección nueva, "En línea (no hecho, hito 6)", que resume la Spec 011 y enlaza a ella: asíncrono con fotos verificadas, tabla semanal, desafío del día en línea, directo con reloj y reserva de fotos, servidor autoritativo con `--server` e identidad por token. El punto del directo de La Horca remite a esa sección. Se añade la pregunta y el criterio de éxito de la Spec 011 en "Qué queremos averiguar".
+- `ROADMAP.md`: el hito 6 queda alineado con la Spec 011, con su contenido, la pregunta, las dependencias (Spec 009 cerrada y prueba del exe con amigos antes de la tarea 5) y el criterio de éxito. Se quita "Decidir servicio (Steam u otro)", porque Steam queda fuera de la Spec.
+- `DECISIONES.md`: entran D-104 a D-112, en estado Propuesta mientras la Spec siga en borrador. Hacen referencia a D-016 y D-076 sin duplicarlas.
+- Archivos: `docs/DISENO.md`, `docs/ROADMAP.md`, `docs/DECISIONES.md`, `docs/BITACORA.md`, `docs/ESTADO.md`.
+| Comando | Resultado |
+| --- | --- |
+| `tools/check.ps1` | TODO CORRECTO. Mismos avisos FUERA DE RANGO que en la tarea 10 de la Spec 009 (relación de armas 2,75 y curva) |
+| `lovec Revolver --test` | 662 correctas, 0 fallidas, 52 archivos |
+Falta: que el usuario apruebe la Spec 011 y cierre D-104 a D-112. La Spec 009 no está cerrada, porque falta la tarea 11 (prueba del usuario), y la tarea 2 de la Spec 011 depende de ella. Commit no hecho.
+## Spec 011, tarea 2: determinismo entre sistemas (2026-12-11), a medias: falta Linux
+Herramienta lista y ejecutada en Windows. En Linux no se ha ejecutado: no hay distro WSL de usuario (solo `docker-desktop`, parada) y el motor de Docker no está arrancado. Instalar algo (distro, imagen o LÖVE para Linux) necesita aprobación (AGENTS.md, regla 5).
+- Modo nuevo `--determinism N [--out F]` (sin ventana, como `--sim`). Juega N partidas del bot (semillas 1..N) por personaje (5) y arma (4), con el mismo bucle PvE que `Bot.play_run`. Escribe una línea por partida: personaje, arma, semilla, racha, resultado, salud final, disparos del jugador, duelos, md5 del estado final del generador de la partida y md5 encadenado de todos los eventos (serializados con las claves ordenadas y los números con 17 cifras). Añade una línea `generador` por semilla fija (0, 1, 2, 42, 7919, 123456789, 999999999 y 2^40+3) con el estado inicial, `random()`, `random(6)`, `random(1e9)`, `random(-50, 50)` y el estado final. `randomNormal` va en una línea `normal` aparte, porque el juego no lo usa (`src/rules/rng.lua` solo da `random(n)`) y depende de la biblioteca matemática del sistema. Las líneas que empiezan por `#` (LÖVE, sistema operativo, LuaJIT, arquitectura) no se comparan. Al acabar imprime `DETERMINISMO OK lineas=... huella=... archivo=...`.
+- `tools/compare_determinism.ps1 A B`: compara dos salidas sin la cabecera, muestra las 5 primeras diferencias y cuántas hay por tipo de línea. Sale con 0 si coinciden y con 1 si no; avisa si solo difiere `normal`.
+- Archivos: `src/determinism.lua` (nuevo), `main.lua` (modo y ayuda), `conf.lua` (`--determinism` sin ventana), `tools/compare_determinism.ps1` (nuevo), `tests/test_determinism.lua` (nuevo: misma semilla da la misma línea, el formato, semillas distintas dan eventos distintos, la huella ignora la cabecera y valores fijos de `newRandomGenerator(42)` medidos en Windows; en Linux, `--test` también falla si el generador no coincide).
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --determinism 50` (dos veces) | 1010 líneas, la misma huella en las dos; 0,9 s |
+| `lovec Revolver --determinism 200 --out Revolver\build\det-windows.txt` | 4018 líneas, huella `f8cf2d2983fdb6925d9cd50c1142b8df` (LOVE 11.5.0, Windows, LuaJIT 2.1.1700008891, x64) |
+| `compare_determinism.ps1` entre dos ejecuciones de Windows | COINCIDEN: 4016 líneas iguales |
+| `compare_determinism.ps1` con una copia alterada (`racha=2` por `racha=3`) | NO COINCIDEN, 171 líneas `partida`, exit 1 |
+| `wsl -l -v` | Solo `docker-desktop` (Stopped); ninguna distro de usuario |
+| `docker images` | Falla: el motor de Docker Desktop no está arrancado |
+| `tools/check.ps1` | TODO CORRECTO; 666 correctas, 0 fallidas, 53 archivos; mismos avisos FUERA DE RANGO que antes |
+Para ejecutarlo en Linux (comandos sin probar, pendientes de aprobación). Opción A, recomendada: Docker con el AppImage oficial de LÖVE 11.5, extraído para no necesitar FUSE. Arrancar Docker Desktop y ejecutar desde `D:\FrontierGame`:
+```
+docker run --rm -v "D:\FrontierGame\Revolver:/game" ubuntu:24.04 sh -c "apt-get update && apt-get install -y curl ca-certificates && cd /tmp && curl -LO https://github.com/love2d/love/releases/download/11.5/love-11.5-x86_64.AppImage && chmod +x love-11.5-x86_64.AppImage && ./love-11.5-x86_64.AppImage --appimage-extract >/dev/null && ./squashfs-root/AppRun --version && ./squashfs-root/AppRun /game --test && ./squashfs-root/AppRun /game --determinism 200 --out /game/build/det-linux.txt"
+powershell -File Revolver\tools\compare_determinism.ps1 Revolver\build\det-windows.txt Revolver\build\det-linux.txt
+```
+Si faltan bibliotecas del sistema, habría que añadirlas en `apt-get install`. Opción B: WSL con `wsl --install -d Ubuntu-24.04` y LÖVE 11.5 (el mismo AppImage o el paquete `love` de la distro, si es 11.5) y los mismos dos comandos con rutas `/mnt/d/FrontierGame/Revolver`. Esto también comprueba que LÖVE 11.5 corre sin pantalla en Linux. Si no coinciden, se para: hará falta un generador propio en Lua y lo decide el usuario. Commit no hecho.
+## Spec 011, tarea 3: registro de acciones y repetición (2026-12-11)
+- `Duel` apunta en `d.actions` cada acción válida, después de validarla: `spin`, `choose` (i), `fire` (n, puede faltar), `barrels` (caños de la Recortada), `reload` (balas) y `rival` (`rival_turn`). Las que lanzan error o devuelven nil y motivo no se apuntan.
+- `Run` guarda `run.start` (personaje, arma, semilla, modo y `extra` copiados, los argumentos de `Run.new`) y `run.actions`: `load` (carga cerrada), las acciones del duelo (el duelo escribe en el registro de la partida), `finish`, `event` (elección copiada), `skip_event`, `reward` (id y descarte), `skip_reward` y `challenge` (foto copiada y Most Wanted). `set_profile` no se apunta porque no cambia reglas.
+- `src/rules/replay.lua` (nuevo, puro): `replay(start, actions)` rehace la partida y devuelve un resumen (fase, resultado, racha, salud, estado del generador, número de acciones y, con duelo, fase, ganador y salud de los dos lados) más la partida. Si algo no encaja, devuelve nil, el primer paso que falla (0 si el inicio no vale) y el motivo. Cada paso se aplica con `pcall`, así que un registro raro no lanza error. `verify(start, actions, resumen)` compara además el resumen; si todas las acciones encajan pero el resultado no, devuelve el paso `#actions + 1` y el campo que difiere.
+- `Bot.play_run` devuelve también la partida como segundo valor. Los que lo llamaban no cambian.
+- Sin cambios de reglas ni de balance: la simulación da los mismos números.
+- Archivos: `src/rules/duel.lua`, `src/rules/run.lua`, `src/rules/bot.lua`, `src/rules/replay.lua` (nuevo), `tests/test_replay.lua` (nuevo).
+- Pruebas nuevas: se repiten 200 partidas del bot (los 5 personajes y las 4 armas; bot normal, aleatorio y rachas PvP contra el pueblo con tope de 8) y la prueba comprueba que entre todas usan carga, disparo, rival, fin de duelo, recarga, giro, elección de giro, recompensa, pasar recompensa, evento y reto. El bot no dispara caños sueltos, así que hay una prueba aparte para los dos caños. También se prueba que las acciones no válidas no se apuntan y que se detectan los registros alterados: recompensa no ofrecida, carga con una bala que no se tiene, acción desconocida, `finish` en mitad del duelo, otra semilla, racha inventada y datos que no son tablas.
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` | 671 correctas, 0 fallidas, 54 archivos |
+| `tools/check.ps1` | TODO CORRECTO; mismos avisos FUERA DE RANGO que antes (relación de armas 2,75 y curva) |
+Falta: `version` y `rules_version` en el registro (tarea 4). El registro todavía no se guarda ni se envía a ningún sitio. La tarea 2 (Linux) sigue pendiente. Commit no hecho.
+## Spec 011, tarea 4: versiones y módulo de sesión (2026-12-11)
+- `src/data/versions.lua` (nuevo): `photo = 3`, `log = 1`, `rules = 1`.
+- `run:to_data()` y los pistoleros del pueblo llevan `version` (formato de foto) y `rules_version`.
+- `src/photos.lua`: escribe el formato 3 (10 campos, el último la versión de reglas o "-"). Lee también v2 (9 campos, `rules_version` nil) y fotos de otra versión de reglas: en local no se rechaza por versión (D-113). Siguen descartadas las v1 (D-095) y las líneas con versión o campos que no encajan.
+- `src/rules/replay.lua`: `Replay.log(run)` devuelve `{ version, rules_version, start, actions }` (copias) y `Replay.check_versions(datos, "photo" | "log")` da true o nil y motivo, sin lanzar error. Es la comprobación del servidor (R1.3).
+- `src/session.lua` (nuevo, fuera de `src/ui/`): `duel_won` (foto al ganar), `first_load` (gasta el desafío del día), `run_over` (mejor racha, desbloqueos, números, desafío o racha PvP; nada en la práctica), `pvp_best`, `abandon` (solo la marca PvP, D-089) y `leave_horca`. Las pantallas `final`, `duel_view`, `load_view`, `abandon` y `horca_view` lo llaman; `Final.save_pvp_best`, `Final.game_of`, `DuelView.save_photo`, `DuelView.DEFAULT_NAME` y `LoadView.spend_daily` quedan como alias para no cambiar las pruebas. Sin cambios de comportamiento. Los guardados de opciones, nombre y aspectos siguen en sus pantallas: no son de la partida.
+- Archivos: `src/data/versions.lua` (nuevo), `src/session.lua` (nuevo), `src/rules/run.lua`, `src/rules/replay.lua`, `src/photos.lua`, `src/data/townsfolk.lua`, `src/ui/final.lua`, `src/ui/duel_view.lua`, `src/ui/load_view.lua`, `src/ui/abandon.lua`, `src/ui/horca_view.lua`, `tests/test_versions.lua` (nuevo, 12 pruebas), `docs/DECISIONES.md` (D-113).
+
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` | 683 correctas, 0 fallidas, 55 archivos (las 671 anteriores, sin cambios, más 12) |
+| `tools/check.ps1` | TODO CORRECTO; mismos números y avisos FUERA DE RANGO que antes (relación de armas 2,75, Trilladora PvP 8,4 %) |
+| `lovec Revolver --char chico --seed 3 --keys space,wait,space,wait --frames 180 --shot t4-duelo.png` | Duelo 1 contra El Cobrador dibujado como antes (captura revisada) |
+
+Falta: nada se envía aún (tarea 5 en adelante). `rules_version` se sube a mano. No se ha jugado una partida entera a mano tras el cambio. Commit no hecho.
+
+## Spec 011, tarea 2: segundo intento en Linux (2026-12-11), sigue a medias
+Sin cambios de código. `wsl -l -v`: solo `docker-desktop` (parada). `docker info`: el motor no responde (`dockerDesktopLinuxEngine` no existe, Docker Desktop apagado). No se ha ejecutado nada en Linux ni se han comparado resúmenes; no se da ningún resultado de determinismo entre sistemas. Arrancar Docker Desktop y bajar `ubuntu:24.04` y el AppImage de LÖVE 11.5 pide aprobación (AGENTS.md, regla 5). `build/det-windows.txt` existe de la sesión anterior. `check.ps1` no se ha vuelto a ejecutar porque no hay cambios en código. Falta: aprobación del usuario, arrancar Docker, ejecutar `tools/compare_determinism.ps1` (comandos en la entrada anterior) y comparar.
+
+## Spec 011, tarea 2: determinismo entre sistemas, Linux hecho (2026-12-11)
+
+Aprobado por el usuario: Docker con `ubuntu:24.04` y el AppImage oficial de LÖVE 11.5 (`love-11.5-x86_64.AppImage`, extraído con `--appimage-extract`, sin FUSE), sin pantalla (`SDL_VIDEODRIVER=dummy`, `SDL_AUDIODRIVER=dummy`). Sin cambios de código. Resultado: **coinciden en todo lo que usa el juego**; solo difiere una línea de `randomNormal`, que el juego no usa.
+- Script temporal de 8 líneas en `Revolver/build/` (borrado después): `apt-get install curl ca-certificates libasound2t64 libgl1 libglu1-mesa`, descarga del AppImage, extracción, copia de `/src` (montado de solo lectura) a `/w/Revolver`, `--determinism 200` y copia de `determinism.txt` a `build/det-linux.txt`.
+- Primer intento falló por una ruta mal escrita en el script (`/src/Revolver` en vez de `/src`); corregida, segundo intento correcto.
+
+| Comando | Resultado |
+| --- | --- |
+| `docker run --rm -v Revolver:/src:ro -v Revolver\build:/out ubuntu:24.04 bash /out/run-linux.sh` | `LOVE 11.5 (Mysterious Mysteries)`; cabecera `LOVE 11.5.0, Linux, LuaJIT 2.1.1700008891, x64`; `DETERMINISMO OK lineas=4018 huella=586cae30f489872c4df3c5ef8db83cce`; exit 0 |
+| `compare_determinism.ps1 det-windows.txt det-linux.txt` | 4018 líneas por lado. Difiere 1 línea, tipo `normal` (semilla 42): último dígito del tercer valor, `0.7292903861331177` frente a `0.72929038613311759` (mismo número `double`, otra impresión). Las líneas `generador` (estado, `random()`, `random(6)`, `random(1e9)`, `random(-50,50)`) y las 4000 de partidas (resultado, estado final y md5 de eventos) son idénticas. Mensaje `SOLO DIFIERE randomNormal`; exit 1 |
+| `grep randomNormal Revolver` | Solo en `src/determinism.lua`; las reglas no lo usan |
+| `tools/check.ps1` | TODO CORRECTO; mismos avisos FUERA DE RANGO de siempre |
+
+Conclusión: R1.5 cumplido para Windows y Linux x64 con LÖVE 11.5: el servidor puede repetir en Linux las partidas de clientes Windows sin generador propio. No comprobado: macOS, ARM y otras versiones de LÖVE. Commit no hecho.
+## Spec 011, tarea 5: protocolo y servidor mínimo (2026-12-11)
+Hecho (R2.1, R2.2, R2.4, R2.5, R2.6). Sin librerías nuevas: `enet` viene con LÖVE 11.5. Sin tocar reglas del juego.
+- `src/data/net.lua`: números de la red (versión del protocolo, tamaño máximo 2048 bytes, rangos y valores por defecto de `server.cfg`).
+- `src/net/protocol.lua` (puro): mensajes `clave=valor` por líneas, `t=` primero; escape de `\`, salto y retorno; tipos `ping`, `pong`, `err` con dirección (cliente o servidor), enteros con rango, textos con longitud y patrón; claves repetidas, desconocidas o ausentes se rechazan. Sin `load`.
+- `src/net/config.lua`: lee `server.cfg` (puerto, `bind` 127.0.0.1 por defecto, `data_dir`, límites); un valor o una opción desconocida es error y el servidor no arranca.
+- `src/net/server_core.lua` (puro): límite de conexiones, de mensajes por segundo por cliente (aviso, y corte pasado 3 veces el límite) y de mensajes no válidos; registro con `c1`, `c2`... sin IP.
+- `src/net/server.lua` (enet) y `src/net/client.lua` (cliente sin ventana).
+- `main.lua`: `--server` y `--ping HOST:PUERTO`; `conf.lua`: ambos sin ventana ni audio. `server.cfg` y `server_data/server.log` van a la carpeta de guardado.
+- `tests/test_net.lua`: 12 pruebas, entre ellas mensajes malformados, límites y un servidor con dos clientes en el mismo proceso: ping y pong, mensajes rotos rechazados, el servidor sigue respondiendo, un cliente se va y el otro sigue.
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` | 695 correctas, 0 fallidas, 56 archivos |
+| `lovec Revolver --server` (segundo plano) y dos veces `lovec Revolver --ping 127.0.0.1:24680` | `RESPUESTA t=pong n=1 pv=1`, exit 0 las dos; el registro muestra c1 y c2 conectados y desconectados, sin direcciones |
+| `tools/check.ps1` | TODO CORRECTO; mismos avisos FUERA DE RANGO de siempre |
+Falta: guardar datos en disco con escritura segura (R2.3, llega con jugadores y fotos, tareas 6 y 7; `data_dir` ya está en la configuración); probar entre dos PC distintos; sin cifrado (VPN). Commit no hecho.
+
+## Spec 011, tarea 6: identidad y nombre
+
+Hecho (R3.1 a R3.3, R6.4). Sin tocar reglas del juego. Decisión: D-114.
+- `src/data/net.lua`: tamaño del token, límites de registro, reintentos del cliente, `players.txt` y la lista del filtro de palabras; `max_players` en `server.cfg`.
+- `src/net/identity.lua` (token con bytes del sistema operativo, sin `math.random`; filtro y clave de unicidad del nombre; dirección `host:puerto`), `src/net/players.lua` (jugadores, texto de guardado estricto), `src/net/store.lua` (escritura con temporal y renombrado; si queda solo el temporal, se lee ese), `src/net/online.lua` (estado del cliente: sin conexión, conectando, reintentando, conectado, en línea; registro, login y cambio de nombre).
+- `src/net/protocol.lua` (`register`, `login`, `rename`, `registered`, `welcome`, `named`), `server_core.lua`, `server.lua` (carga y guarda `players.txt`; un archivo dudoso impide arrancar).
+- `src/save.lua` (`net.txt`: dirección, id, token), `src/ui/options_view.lua` (fila "Servidor" y línea "Conexión"), `name_view.lua`, `horca_view.lua` (estado de la conexión bajo la racha), `main.lua` (actualiza la conexión; no en capturas), `tests/run.lua` (archivo de red de prueba), `tests/test_options.lua` (una fila más), `tests/test_identity.lua` (nuevo, 17 pruebas).
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` | 713 correctas, 0 fallidas, 57 archivos |
+| `tools/check.ps1` | TODO CORRECTO; mismos avisos FUERA DE RANGO de siempre |
+| `--frames 20 --shot opt.png --keys o,down...` | Opciones muestra "Servidor (ninguno: sin conexión)" y "Conexión: Sin conexión"; captura vista |
+Falta: no he podido capturar La Horca con el indicador (con `--keys right,return[,wait]` la captura sigue en la calle; dos intentos), solo está probado el texto de `label()`. Sin cifrado ni cuentas; una sola identidad por cliente (cambiar de servidor y volver pide registrarse de nuevo). El filtro de palabras es corto y provisional. Commit no hecho.
+## Spec 011, tarea 7: fotos online verificadas
+Hecho (R4.1 a R4.3, R4.6, R4.7). Sin tocar reglas del juego. Decisión: D-115.
+- `src/net/codec.lua` (datos a texto y de vuelta sin ejecutar nada, con límites de profundidad y de valores), `src/net/verify.lua` (lee, comprueba versiones, repite con `Replay` y compara la foto con la partida repetida; los rivales de un reto tienen que ser fotos del libro o del pueblo), `src/net/book.lua` (fotos con dueño, resultados PvP por jugador, semana UTC; texto de guardado estricto).
+- `src/net/protocol.lua`: `photo_put`, `photo_ok`, `photo_get`, `photos`, `result_put`, `result_ok`; el tamaño máximo es por tipo (el resto sigue en 2048 bytes; foto y registro, hasta 64 KB). `server_core.lua` (`on_photo_put`, `on_photo_get`, `on_result_put`), `server.lua` (carga y guarda `photos.txt` y `pvp.txt`; un archivo dudoso impide arrancar), `src/data/net.lua` (límites).
+- `src/photos_online.lua`: misma interfaz que `photos` (`list`, `save`) más `report(run)`. Sin servidor o con la conexión caída, todo es `Photos` local; lo que no puede salir espera en memoria (5 envíos). `src/photos.lua` exporta `check`, `encode`, `decode`, `select`, `townsfolk`. `src/net/online.lua`: `send`, `listener` y `tick`. `src/session.lua` sube la foto con el registro al ganar y el resultado PvP al terminar, abandonar o salir de La Horca. `horca_view.lua` y `street_view.lua` solo cambian el `require`.
+- `tests/test_photos_online.lua` (16 pruebas): foto válida, 9 alteraciones (racha, carga, cartuchera, arma, personaje, modo, sin `finish`, acción cambiada, acción añadida), versiones de foto y de registro, subida mal formada o sin identidad, libro y semana, resultados PvP (una sola vez, racha inflada, rival inventado), un mensaje grande por enet real y el cliente (sin conexión, con conexión, caída y vuelta).
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` | 729 correctas, 0 fallidas, 58 archivos |
+| `tools/check.ps1` | TODO CORRECTO; mismos avisos FUERA DE RANGO de siempre |
+Falta: no hay captura de La Horca con fotos del servidor (la pantalla no cambia; solo el origen de la lista) ni prueba con dos PC. Los aspectos (`look`) no se verifican (no afectan a las reglas). Un tramposo con un bot perfecto no se detecta (previsto en el diseño). No se comprueba que `most_wanted` de un reto sea cierto. La lista se pide al servidor cada 30 s mientras se usa; al entrar en La Horca justo al conectar puede salir la local. Sin límite de subidas por minuto más allá de los 10 mensajes por segundo. Commit no hecho.
+## Spec 011, tarea 8: tabla semanal y desafío del día online
+Hecho (R4.4, R4.5, R4.6). Sin tocar reglas del juego.
+- `src/net/book.lua`: tabla semanal (mejor racha PvP de cada jugador en la semana UTC; la primera entrada de una semana nueva borra la vieja y una semana pasada no se enseña), ranking (más racha, a igualdad el que llegó antes) y desafío por fecha y jugador (un intento; solo cuentan los terminados; se recuerdan 3 fechas). Se guarda en `board.txt` (`version=1`, `week=`, `wk=`, `day=`), con la misma escritura segura; un archivo dudoso impide arrancar.
+- `src/net/protocol.lua`: `board_get`/`board`, `daily_get`/`daily`, `daily_start`/`daily_ok`, `daily_put`/`daily_done`. `server_core.lua`: la fecha del desafío es la UTC del servidor; `daily_start` gasta el intento (error `daily_used` o `daily_date`); `daily_put` repite la partida (`Verify.daily`: modo daily, personaje y arma de la fecha, racha terminada) y acepta la fecha de hoy o la de ayer una sola vez. `on_result_put` apunta además la racha en la tabla semanal. `server.lua` guarda `board.txt`.
+- `src/photos_online.lua`: `ask`, `board`, `daily`, `daily_start`, `report_daily`. `src/session.lua`: `first_load` avisa al servidor y `run_over` sube el desafío. `select.lua` (desafío): con servidor usa su fecha y su control del intento y espera su respuesta; sin servidor, todo local como antes. Botón/tecla T a la tabla.
+- `src/ui/board_view.lua` (nueva): pestañas Semana y Día, los 10 primeros, tu puesto resaltado o en una fila aparte, y aviso claro sin conexión. `horca_view.lua`: botón "[T] Tabla semanal" (cuatro botones de 146 px). `main.lua`: `--board week|day` solo para capturas (datos de ejemplo).
+- `tests/test_board_online.lua` (14 pruebas): lunes 00:00 UTC, reinicio, orden y empates, top 10 y tu puesto, texto de guardado y archivos dudosos, un intento por día, fecha vieja, otro modo, personaje cambiado, racha sin terminar, otra versión, ayer tras la medianoche, protocolo, cliente y pantallas.
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` | 743 correctas, 0 fallidas, 59 archivos |
+| `tools/check.ps1` | TODO CORRECTO; mismos avisos FUERA DE RANGO de siempre |
+| `--frames 20 --shot board_week.png --board week` y `board_day.png --board day` | RUN OK; capturas vistas, bien |
+Falta: no se ha capturado La Horca con el botón nuevo ni la pantalla del desafío con el botón Tabla (no encontré teclas que lleguen); no probado con servidor enet real ni con dos PC. Abandonar el desafío a medias gasta el intento pero no sube nada (sin puesto). Dos jugadores que empiezan antes y terminan después de la medianoche UTC usan la fecha de ayer. Commit no hecho.
+## Spec 011, tarea 9 (primera parte): guía del servidor y elección de alojamiento
+Hecho (R6.1, R6.2, R6.3). Solo documentación; sin tocar código ni reglas. La tarea sigue abierta: falta que el usuario elija opción.
+- `docs/SERVIDOR.md` (nuevo): arranque con `--server` y `server.cfg` (claves, rangos y valores por defecto leídos de `src/data/net.lua`; `bind` por defecto 127.0.0.1, hay que cambiarlo para que entren los amigos), comprobación con `--ping HOST:PUERTO`, carpeta de guardado (`%APPDATA%\LOVE\revolver\server_data`), cómo escriben la dirección los amigos en Opciones (`host:puerto`), copia y restauración de los archivos de datos, tabla comparativa de las tres opciones (coste, esfuerzo, seguridad, disponibilidad) y riesgos (sin cifrado en enet, token débil, determinismo solo comprobado en Windows y Linux x64 con LÖVE 11.5, sin prueba entre dos PC). No se pide abrir puertos del router.
+| Comando | Resultado |
+| --- | --- |
+| `tools/check.ps1` | TODO CORRECTO; 743 pruebas correctas, 0 fallidas; mismos avisos FUERA DE RANGO de siempre |
+Falta: elección del usuario; después, Dockerfile o guía de la VPN elegida, y probarlos. Las instrucciones de copia y de `bind` con VPN no se han probado en una máquina real. Commit no hecho.
+
+## Spec 011, tarea 11: directo, cola y emparejamiento
+Hecho (R5.1). El duelo en sí queda para la tarea 12: al emparejar solo se avisa a los dos clientes.
+- `src/net/queue.lua` (nuevo, puro): cola con tolerancia de racha (2 + 1 por cada 5 s de espera), un jugador no se empareja consigo mismo, `due_offers` avisa una vez a quien lleva la espera y `wait` reinicia ese aviso. Nadie sale de la cola por tiempo.
+- `src/net/protocol.lua`: `queue_join`, `queue_cancel`, `queue_wait` (cliente) y `queued`, `queue_offer`, `queue_left`, `matched` (servidor).
+- `src/net/server_core.lua`: cola, bandeja de salida (`drain`) para avisar sin petición previa, `tick(now)` (empareja y ofrece), `on_match` para la tarea 12; la puntuación es la mejor racha PvP que el servidor tiene del jugador. `src/net/server.lua` llama a `tick` y envía la bandeja.
+- `src/data/net.lua`: `queue_wait_secs` en `server.cfg` (20 por defecto, 1 a 300), `queue_range` y `queue_range_step_secs`.
+- `src/net/online.lua`: `live_join`, `live_cancel`, `live_wait` y estado `live` (searching, offer, matched, failed).
+- `src/ui/horca_view.lua`: botón "[B] Buscar duelo en directo" (solo con conexión identificada y sin racha en curso), panel de búsqueda con segundos, oferta "[F] Retar a una foto" / "[Intro] Seguir esperando", Retroceso cancela. La línea de ayuda baja a y=344. `main.lua`: `--live ESTADO` para capturas.
+- `tests/test_live_queue.lua` (20 pruebas): cola, protocolo, `server.cfg`, servidor (emparejar, rachas lejanas, oferta sin cambio automático, espera configurable, cancelar, desconectar, sin identidad), cliente y panel.
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` | 763 correctas, 0 fallidas, 60 archivos |
+| `tools/check.ps1` | TODO CORRECTO; mismos avisos FUERA DE RANGO de siempre |
+| `--live offer --frames 10 --shot` y `--live searching` | RUN OK; capturada y vista la oferta, bien |
+Falta: el botón de La Horca no se ha visto en captura (exige conexión); sin probar con servidor enet real ni dos PC; la pantalla solo anuncia la pareja. Commit no hecho.
+## Spec 011, tarea 12: directo, duelo con reloj
+Hecho (R5.2, R5.3, R5.4; R5.6 solo en el servidor). Sin pantalla del directo: la tarea es servidor, protocolo y prueba con clientes sin ventana.
+- `src/net/live.lua` (nuevo, puro): fases construcción (15 s), carga simultánea (45 s) y turnos con reloj (20 s). Ejecuta un `Duel` normal; los dos lados se sortean con la semilla; cada cliente recibe los eventos desde su lado (etiquetas player/rival cambiadas para el segundo), sin `spin_options` del otro ni las balas de su recarga, y un estado con su tambor, y del otro solo salud y `Duel:visible` (2 recámaras). Reloj agotado: dispara la recámara actual, recarga la última carga si no puede disparar, o elige la opción 1 del giro. Turnos del rival sin decisión (recarga obligatoria, turnos perdidos tras recargar) se resuelven solos.
+- `src/rules/duel.lua`: un gancho, `self.rival_decider` (nil por defecto; en `rival_turn` sustituye a `M.rival_action` si existe). Sin cambio de reglas ni de resultados (781 pruebas).
+- `src/net/protocol.lua`: `live_build`, `live_load`, `live_act` (cliente); `live_ack`, `live_start`, `live_update`, `live_over` (servidor). Los datos van en `data` con `src/net/codec.lua`.
+- `src/net/server_core.lua`: crea el duelo al emparejar, `on_live_build/load/act`, avanza los relojes en `tick`, cierra con `live_over` y apunta victoria/derrota; en duelo no se vuelve a la cola (`in_duel`).
+- `src/net/book.lua`: `live_record` y líneas `live=<id> <victorias> <derrotas>` en `pvp.txt`.
+- `src/data/net.lua`: `live_build_secs`, `live_load_secs`, `live_turn_secs` en `server.cfg`.
+- `tests/test_live_duel.lua` (18 pruebas): construcción válida y no válida, carga, vista por lado, turnos y rechazos, recarga del otro, Tahúr, reloj hasta el final con la misma semilla, `server.cfg`, protocolo, servidor sin red (duelo completo, anulación, relojes) y dos clientes reales con enet.
+- D-117 en `DECISIONES.md`.
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` | 781 correctas, 0 fallidas, 61 archivos |
+| `tools/check.ps1` | TODO CORRECTO; mismos avisos FUERA DE RANGO de siempre |
+Falta: pantalla del directo (`live_duel`, que anime estos eventos y muestre el reloj) y el envío de la construcción desde el cliente (`online.lua`); sin ellos nadie puede jugar un directo. R5.6: la racha PvP del cliente no sube con un directo (un registro con un directo no se puede repetir en el servidor). Desconexión y abandono son la tarea 13: hasta entonces, un cliente caído sigue jugando por reloj. El rival humano no tiene varias balas, recarga editable ni elección de giro. Sin probar entre dos PC. Commit no hecho.
+
+## Spec 011, tarea 13: directo, desconexión y abandono
+Hecho (R5.5). Sin pantalla del directo (no existe todavía), así que no hay captura.
+- `src/net/live.lua`: `leave(conn, now)` marca al lado como caído, avisa al otro (`live_away`) y para el reloj de la fase (el vencimiento se desplaza lo que dura la caída). `tick` pierde al caído cuando pasa `reconnect_secs` (razón `disconnect`); si están caídos los dos, el duelo se anula. `rejoin(player, conn, now)` devuelve su lado a otra conexión y le reenvía el estado (carga con su tiempo restante, o actualización del turno con el reloj parado) y avisa al otro (`live_back`). `forfeit(conn)`: derrota por `abandon`. Nada se escribe hacia una conexión caída (enet reutiliza los números).
+- `src/net/server_core.lua`: `disconnect` llama a `leave`; `login` reengancha al duelo (reenvía `matched` y el estado). Si el duelo termina con un jugador caído, su aviso `live_over` queda guardado y se le da en su siguiente login (una vez). `on_live_leave`. Victoria y derrota por desconexión o abandono cuentan en la ficha.
+- `src/net/protocol.lua`: `live_leave` (cliente), `live_away` y `live_back` (servidor). `src/data/net.lua`: `live_reconnect_secs` (30; 1 a 300) en `server.cfg`.
+- `src/net/online.lua`: `live_leave()`, estado `reconnecting` si la conexión cae en duelo (el login automático reanuda), `live_over` guarda el resultado en `live` (estado `over`), `live_away` y `live_back` (`live.away`).
+- `tests/test_live_duel.lua` (+9 pruebas): caída con reloj parado y vuelta a tiempo, derrota a los 30 s y aviso al volver, plazo configurable, vuelta durante la carga, abandono (también antes de empezar), caída de los dos, número de conexión reutilizado, protocolo y un cliente enet real cortado (plazo 1 s).
+- D-118 en `DECISIONES.md`.
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` | 791 correctas, 0 fallidas, 61 archivos |
+| `tools/check.ps1` | TODO CORRECTO; mismos avisos FUERA DE RANGO de siempre |
+Falta: pantalla del directo y envío de la construcción desde el cliente (nadie puede jugar un directo aún). El estado `reconnecting` del cliente no caduca solo: si el servidor ya no tiene el duelo ni resultado pendiente (reinicio del servidor), la pantalla tendrá que cerrarlo. Los avisos pendientes se pierden si el servidor se reinicia. Sin probar entre dos PC. Commit no hecho.
+
+## Spec 011, tarea 9: alojamiento para pruebas
+Elegida la opción A (PC del usuario con Tailscale, D-119). Sin cambios de código ni de reglas.
+- `docs/SERVIDOR.md`: opción A marcada como elegida, guía paso a paso (Tailscale, invitar, `bind`, regla de cortafuegos limitada a la VPN, arranque, `--ping`, qué escriben los amigos), copia y restauración, riesgos al día.
+- `tools/backup_server.ps1` (nuevo): copia `server_data` y `server.cfg` a `revolver-AAAAMMDD-HHmmss`; `-Restaurar` aparta el estado actual antes de copiar; `-Base` para pruebas.
+- D-119 en `DECISIONES.md`; línea de `bind` de `ESTADO.md` al día.
+| Comando | Resultado |
+| --- | --- |
+| `backup_server.ps1` con carpeta temporal | copia creada (2 archivos); la restauración devuelve el contenido y aparta lo anterior |
+| servidor con `bind = 192.168.0.13` y `lovec Revolver --ping 192.168.0.13:24680` | `RESPUESTA t=pong n=1 pv=1`; el log dice "escuchando en 192.168.0.13:24680" |
+| `--ping 127.0.0.1:24680` con ese servidor | sin respuesta, como se espera (no escucha en loopback) |
+| `tools/check.ps1` | TODO CORRECTO; mismos avisos FUERA DE RANGO de siempre |
+Falta: probar con Tailscale real y con un amigo. La regla de cortafuegos no se ejecutó (necesita administrador). El `server.cfg` real quedó de nuevo con `bind = 127.0.0.1`. Commit no hecho.
+
+## Spec 011, tarea 10: prueba asíncrona con amigos (preparación, SIN completar)
+Solo la parte preparable. La semana de juego, las notas, las fotos rechazadas reales y la decisión sobre el directo son del usuario. Sin cambios de código, reglas, balance ni dependencias.
+- `docs/PRUEBA-AMIGOS.md` (nuevo): pasos para organizador y amigos, plantillas de notas, fotos rechazadas (código y motivo del registro) y fallos, cifras de cierre, criterios propuestos para seguir con el directo y dónde mirar `server.log`.
+| Comando | Resultado |
+| --- | --- |
+| `tools/check.ps1` | TODO CORRECTO; mismos avisos FUERA DE RANGO de siempre |
+| `tools/build.ps1` | LISTO: `Revolver\build\Revolver\Revolver.exe` (33,3 MB); comprobación del exe fusionado `RUN OK frames=60`; zip `Revolver\build\Revolver-windows.zip` (35,6 MB) |
+| `lovec Revolver --server` (server.cfg real: bind 127.0.0.1, puerto 24680) y `--ping 127.0.0.1:24680` | `RESPUESTA t=pong n=1 pv=1`; el log muestra "escuchando", conexión y desconexión |
+- Registro, subida de foto y rival: no hay un modo de cliente por línea de comandos, así que no se hizo a mano. Lo cubren las pruebas de `check.ps1` (`test_identity` con enet real para registro y reconexión; `test_photos_online` para foto válida, alterada, de otra versión y reto a foto de otro jugador, sin enet).
+- Hallazgo: el exe fusionado guarda en `%APPDATA%\revolver\` (sin carpeta `LOVE`), no en `%APPDATA%\LOVE\revolver\` como dice `SERVIDOR.md` para `server.cfg`, `server_data` y `net.txt`. `PRUEBA-AMIGOS.md` lo avisa; `SERVIDOR.md` no se ha corregido ni el exe se ha probado como servidor.
+Falta (usuario): servidor con Tailscale y amigos reales, una semana de juego, rellenar notas, decidir el directo (anotar en `DECISIONES.md`). La tarea sigue abierta. Commit no hecho.
+
+## Notas de juego del usuario, bloques A y B: errores y pantalla del duelo
+Petición del usuario (2026-12-12): revisar errores vistos jugando y la pantalla de armas. Sin cambios de reglas ni de números.
+- **Rival "con 2 balas":** sus recámaras ocultas se dibujaban como huecos vacíos con "?", y solo se veían la intención y la siguiente. Parecía que el rival tenía 2 balas y que "aparecía" otra al disparar. Ahora la recámara oculta es un culote de acero con "?" (sprite nuevo schamber_hidden y 	chamber_hidden), y lo que ya disparó se ve gastado.
+- **Números tapados en el revólver:** los números se dibujan después de recámaras y anillos, sobre un disco oscuro (radio 0,36 del de la recámara).
+- **Texto tapado con la Carabina:** las filas "Ahora/Luego" ya no pierden 40 px de ancho por la columna (la columna acaba antes); el registro baja 2 px. "Recámara 1 dos veces" pasa a "dos veces" (la marca x2 dice cuál), que además era falso con la Recortada.
+- **Armas que no parecían armas:** placa bajo cada tambor con silueta lateral y nombre (revólver, carabina, recortada, trilladora). La Recortada se dibuja como dos cañones redondos unidos; la Carabina, con caja de madera y boca de cañón; la Trilladora, con aro de latón.
+- **Textos según el arma:** Text.trait_text(personaje, arma): con la Recortada El Chico dice "El caño izquierdo dispara dos veces seguidas"; El Tahúr con un arma que no gira dice "(sin efecto: X no gira)". En duelo, carga y selección.
+- **Penalizaciones sin explicar:** la pérdida de escudo al empezar el turno no tenía línea en el registro; ahora la tiene. En el primer duelo, el registro dice el coste de salud del arma ("Recortada: -2 de salud máxima en toda la partida (8)").
+- **Giro "que repite valores":** medido con 600 partidas seguidas (semillas consecutivas, como "Otra partida"): recámara inicial 99/109/99/91/88/114 y repite la anterior 104 de 599 veces (esperado 100). Desde otra base: 106/90/109/102/105/88 y 97. Es uniforme: no hay fallo. La sensación viene de las rachas normales del azar y de que la recámara se elige al azar sin memoria; cambiarlo sería una regla nueva (por ejemplo, no repetir la recámara del giro anterior) y queda para decisión.
+- Archivos: src/ui/duel_view.lua, src/ui/sprites.lua, src/ui/text.lua, src/ui/select.lua, src/ui/load_view.lua, 	ests/test_text.lua, 	ests/test_duel_view.lua.
+| Comando | Resultado |
+| --- | --- |
+| lovec Revolver --test | 794 correctas, 0 fallidas |
+| 	ools/check.ps1 | TODO CORRECTO; mismos avisos FUERA DE RANGO de siempre |
+| --char chico --weapon revolver/shotgun/carbine/gatling --seed 7 --frames 220 --shot | capturas revisadas: números legibles, rival con recámaras ocultas, placas de arma, texto sin pisar el registro |
+Falta: que el usuario lo vea jugando. Siguen los bloques C (modos y piano), D (balance base) y E (combos). Commit no hecho.
+
+## Notas de juego del usuario, bloque C: El Camino, La Racha y el piano
+Petición del usuario (2026-12-12): dejar claro cuál es la partida normal con jefes y cuál la racha, y cambiar la pizarra por un piano. El usuario delegó el diseño ("haz lo mejor").
+- **Modo nuevo camino (D-122):** partida con final de 10 duelos (Balance.camino.duels): jefe en el 5 (El Capitán) y jefe final en el 10 (El Juez), con el mismo azar, rivales, eventos y recompensas que la racha. Al ganar el duelo 10 termina con esult = "won", sin curación ni recompensa. Cuenta para mejor racha, números, desbloqueos y fotos como la racha. El servidor admite su registro (erify.lua).
+- **Polvorín con 6 zonas:** 1 Barra = EL CAMINO (partida normal), 2 Ruleta = LA RACHA (sin fin, modo pve de siempre), 3 Piano = tus números, 4 Tablón, 5 Mesa, 6 Pared. Rótulos que explican cada modo.
+- **Textos:** "Camino N de 10" en lugar de "Racha N" en carga, duelo y recompensa (Text.progress); cartel "JEFE FINAL"; final "CAMINO COMPLETADO"; selección con título EL CAMINO o LA RACHA y su línea de reglas. En práctica y al ganar El Camino ya no se promete curación.
+- **Números:** la pantalla pasa de pizarra con tiza a partitura en papel con pentagrama; mismos datos.
+- Archivos: src/rules/run.lua, src/data/run.lua, src/session.lua, src/net/verify.lua, src/ui/polvorin_view.lua, src/ui/stats_view.lua, src/ui/trophies_view.lua, src/ui/select.lua, src/ui/load_view.lua, src/ui/reward.lua, src/ui/duel_view.lua, src/ui/final.lua, src/ui/text.lua, 	ests/test_run.lua, 	ests/test_polvorin_view.lua, 	ests/test_numeros.lua.
+| Comando | Resultado |
+| --- | --- |
+| lovec Revolver --test | 796 correctas, 0 fallidas |
+| 	ools/check.ps1 | TODO CORRECTO; mismos avisos FUERA DE RANGO de siempre |
+| --frames 260/300 --keys return,... | capturas del Polvorín, selección de El Camino y partitura revisadas |
+- ules_version no se ha subido: El Camino es un modo nuevo y no cambia partidas de los modos existentes.
+Falta: jugar El Camino completo a mano (la pantalla final de victoria solo está probada por texto). Siguen los bloques D (balance base) y E (combos). Commit no hecho.
+
+## Notas de juego del usuario, bloque D: balance base (D-123)
+Petición del usuario: empezar con 4 Plomo y 1 Fogueo; el Plomo no se cambia y solo lo quita el Enterrador; +10 a 20 de vida; en PvE los rivales escalan en vida y dificultad. El usuario delegó los números.
+- **Personajes:** todos empiezan con cartuchera Plomo x4 y Fogueo, cargada como Plomo, Plomo, Fogueo, Plomo, Plomo y la recámara 6 vacía. Salud +10 (El Chico 20, El Tahúr 21, La Viuda 19, Juana 19, El Predicador 19).
+- **Plomo fijo:** `locked_bullets = { plomo = true }` en `src/data/run.lua`. No sale en el descarte de la recompensa, ni en el vendedor, ni en la diligencia (coger o asaltar). El Enterrador sí lo quita; su mínimo baja de 6 a 4. Pantallas: el Plomo no se marca para salir (candado en la recompensa, sin efecto en eventos) y el botón Asaltar ya no prueba con balas fijas. Los dos bots lo respetan.
+- **Rivales:** salud base +5 en el tramo 1 (13), +6 en los tramos 2 y 3 (11, 11, 10, El Molinero 8), El Capitán 21 y El Juez 19. Escalado desde el duelo 2: +1 cada 2 duelos (duelo 5: +2; duelo 10: +5). La dificultad por comportamiento ya subía por tramos (fixed, steady, tactical).
+- **Curación** entre duelos: 9 -> 12.
+- **Pistoleros del pueblo:** balas extra ajustadas para que sus cargas sigan saliendo de su cartuchera; `build` ya no se rompe con recámaras vacías en la carga del personaje.
+- `rules_version` 1 -> 2: las fotos y registros de antes no valen contra el servidor.
+- Pruebas: `tests/fixtures.lua` (`S.FIXTURE = "legacy_characters"`) deja las pruebas de mecánica con las cargas de antes; el ejecutor la aplica por archivo y la restaura. Prueba nueva `tests/test_bloque_d.lua`.
+| Medida (`--sim 2000`, revólver) | Antes | Ahora |
+| --- | --- | --- |
+| Gana el duelo 1 | 86-93 % | 72-97 % |
+| Pasa el jefe 1 | 40-73 % | 38-69 % |
+| Llega al duelo 10 | 15-34 % | 13-40 % |
+| Gana a El Juez | 6-21 % | 4,5-10 % |
+| Relación de armas (máx. 2) | 2,75 | 6,00 (La Viuda con revólver, mediana 3) |
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` | 802 correctas, 0 fallidas |
+| `tools/check.ps1` | TODO CORRECTO; avisos FUERA DE RANGO |
+| captura de la carga (La Viuda) | 5 balas, recámara 6 vacía, salud 19 |
+- Sin comprobar en pantalla: el candado del Plomo en la recompensa llena (dos capturas no llegaron a ese paso; lo cubren las pruebas).
+Falta: la Viuda queda muy por debajo (no recarga por voluntad y pierde Fuego y Punta hueca); Recortada, Carabina y Trilladora quedan más fáciles que el revólver para el bot. Commit no hecho.

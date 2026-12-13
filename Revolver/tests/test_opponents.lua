@@ -94,13 +94,16 @@ function S.test_eleccion_por_tramo_sin_repetir_y_jefes()
     for _, id in ipairs(Rivals.order) do t.truthy(seen[id], "sale alguna vez: " .. id) end
 end
 
--- R2.3: sin escalado antes del duelo 8; luego +1 cada 2 duelos (también a los jefes).
+-- R2.3: sin escalado antes de scaling.from_duel (2 desde D-123); luego +amount cada every duelos
+-- (también a los jefes).
 function S.test_escalado_de_salud()
-    for n = 1, 7 do t.eq(Opponents.bonus_hp(n), 0, "duelo " .. n) end
-    t.eq(Opponents.bonus_hp(8), 1); t.eq(Opponents.bonus_hp(9), 1)
-    t.eq(Opponents.bonus_hp(10), 2); t.eq(Opponents.bonus_hp(11), 2); t.eq(Opponents.bonus_hp(20), 7)
-    local boss = Opponents.pick(10, nil, Rng.new(1))
-    t.eq(boss.hp, Rivals[boss.id].hp + 2, "el jefe del duelo 10 también escala")
+    local s = Rivals.scaling
+    t.eq(s.from_duel, 2); t.eq(s.every, 2); t.eq(s.amount, 1)
+    t.eq(Opponents.bonus_hp(1), 0, "duelo 1")
+    t.eq(Opponents.bonus_hp(2), 1); t.eq(Opponents.bonus_hp(3), 1)
+    t.eq(Opponents.bonus_hp(4), 2); t.eq(Opponents.bonus_hp(20), 10)
+    local boss = Opponents.pick(20, nil, Rng.new(1))
+    t.eq(boss.hp, Rivals[boss.id].hp + 10, "el jefe del duelo 20 también escala")
     local def = Opponents.definition(boss)
     t.eq(def.hp, boss.hp); t.eq(def.max_hp, boss.hp); t.eq(def.name, Rivals[boss.id].name)
     t.eq(Rivals[boss.id].hp, Rivals.juez.hp, "los datos no se modifican")

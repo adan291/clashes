@@ -15,7 +15,7 @@ function M.destination(run, seed)
 end
 
 function M.go(run, seed)
-    if run and run.mode == "pvp" then require("src.ui.final").save_pvp_best(run.streak) end
+    require("src.session").abandon(run)
     local screen, next_seed = M.destination(run, seed)
     Screens.reset(screen, next_seed)
 end

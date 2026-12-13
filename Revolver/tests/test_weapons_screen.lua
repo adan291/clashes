@@ -118,17 +118,17 @@ function S.test_textos_de_giro_y_recarga_segun_el_arma()
     local g = Run.new("chico", "gatling", 3)
     local v2 = setmetatable({}, { __index = LoadView })
     v2:enter(g, 3)
-    t.truthy(v2.hint_slots:find("Intro", 1, true), "con más de 9 recámaras hay teclas para el resto")
-    -- con una bala elegida, Intro la deja en la recámara seleccionada (recámara 11 de la trilladora)
+    t.eq(v2.hint_slots, "1-9", "la trilladora tiene 9 recámaras: todas con tecla")
+    -- con una bala elegida, Intro la deja en la recámara seleccionada (recámara 8 de la trilladora)
     v2:take(v2:in_drum()[5]) -- la bala 5 sale del tambor
     v2.sel = 1
-    v2:keypressed("left") -- de la 1 a la 12
-    v2:keypressed("left") -- 11
+    v2:keypressed("left") -- de la 1 a la 9
+    v2:keypressed("left") -- 8
     v2:keypressed("5") -- bala 5 de la cartuchera (fuera del tambor: no está en ninguna recámara)
     t.eq(v2.pick, 5)
     v2:keypressed("return")
     t.eq(v2.pick, nil)
-    t.truthy(v2.load:bullets()[11], "la bala entra en la recámara 11 con Intro")
+    t.truthy(v2.load:bullets()[8], "la bala entra en la recámara 8 con Intro")
 end
 
 function S.test_geometria_del_duelo_por_arma()

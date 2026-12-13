@@ -25,6 +25,12 @@ function R.run_all()
     local photos_tmp = "photos_test_run.txt"
     love.filesystem.remove(photos_tmp)
     Photos.set_file(photos_tmp)
+    -- Lo mismo con la red local (dirección, id y token del jugador).
+    local Save = require("src.save")
+    local net_tmp = "net_test_run.txt"
+    love.filesystem.remove(net_tmp)
+    Save.set_net_file(net_tmp)
+    require("src.net.online").reset()
 
     local passed, failed = 0, 0
     for _, file in ipairs(files) do
@@ -34,6 +40,8 @@ function R.run_all()
             failed = failed + 1
             print("FALLO " .. file .. ": no carga: " .. tostring(suite))
         else
+            -- Datos fijos de mecánica (tests/fixtures.lua): se aplican por archivo y se restauran.
+            local restore = require("tests.fixtures").apply(suite.FIXTURE)
             for _, name in ipairs(sorted_keys(suite)) do
                 local ok_case, err = pcall(suite[name])
                 if ok_case then
@@ -43,11 +51,15 @@ function R.run_all()
                     print("FALLO " .. file .. " " .. name .. ": " .. tostring(err))
                 end
             end
+            restore()
         end
     end
 
     Photos.set_file()
     love.filesystem.remove(photos_tmp)
+    require("src.net.online").reset()
+    Save.set_net_file()
+    love.filesystem.remove(net_tmp)
 
     print(string.format("Pruebas: %d correctas, %d fallidas, %d archivos", passed, failed, #files))
     return failed

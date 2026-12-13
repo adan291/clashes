@@ -108,7 +108,8 @@ local function sim_print()
         -- weapon y weapon_name (Spec 006, tarea 9) son etiquetas: fuera de la huella, que sigue
         -- comprobando que los números del revólver no cambian.
         for k in pairs(r) do
-            if k ~= "weapon" and k ~= "weapon_name" then keys[#keys + 1] = k end
+            -- streaks (Spec 009, tarea 7) es la lista cruda de rachas: ya la resumen la mediana y demás.
+            if k ~= "weapon" and k ~= "weapon_name" and k ~= "streaks" then keys[#keys + 1] = k end
         end
         table.sort(keys)
         local cells = {}

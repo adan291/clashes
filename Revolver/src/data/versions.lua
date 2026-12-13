@@ -1,0 +1,13 @@
+-- Versiones de los datos que salen de la partida (Spec 011 R1.3).
+--   photo  formato de la foto (run:to_data(), src/photos.lua y src/data/townsfolk.lua).
+--          2: sin rules_version (Spec 009). 3: con rules_version (Spec 011).
+--   log    formato del registro de la partida (Replay.log: start y actions).
+--   rules  versión de las reglas y del equilibrio. Subirla en cada cambio de reglas o de números
+--          de src/data/ que cambie el resultado de una partida: el servidor rechaza fotos y
+--          registros de otra versión (Replay.check_versions).
+-- El guardado del progreso (src/save.lua) tiene su propia versión de formato y no lleva rules.
+return {
+    photo = 3,
+    log = 1,
+    rules = 2, -- 2: bloque D de las notas de juego (D-123)
+}

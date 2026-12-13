@@ -275,4 +275,6 @@ function S.test_duelos_completos_y_deterministas()
     end
 end
 
+-- Mecánica con las cargas de antes del bloque D (tests/fixtures.lua, D-123).
+S.FIXTURE = "legacy_characters"
 return S

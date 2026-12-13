@@ -328,4 +328,6 @@ function S.test_mesas_con_pocas_fotos()
     T.eq(#list, 3)
 end
 
+-- Mecánica con las cargas de antes del bloque D (tests/fixtures.lua, D-123).
+S.FIXTURE = "legacy_characters"
 return S

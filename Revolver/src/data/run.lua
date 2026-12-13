@@ -6,10 +6,17 @@ return {
     reward_count = 3,
     -- Balas que ofrece la recompensa tras ganar a un jefe (Spec 004 R2.2).
     boss_reward_count = 4,
-    -- Salud que se recupera al ganar un duelo, sin pasar del máximo (D-014; D-052: 4 -> 6 por R7).
-    heal_between_duels = 6,
+    -- Salud que se recupera al ganar un duelo, sin pasar del máximo (D-014; D-052: 4 -> 6 por R7;
+    -- D-100: 6 -> 9, Spec 009 tarea 8; con 9-11 de salud máxima casi equivale a curar del todo).
+    heal_between_duels = 12,
+    -- El Camino (D-122): partida con final. duels: duelos que hay que ganar; el último es el del
+    -- jefe final (con jefes cada 5, el duelo 10 es El Juez).
+    camino = { duels = 10 },
     -- Balas que caben en la cartuchera (DISENO.md, hito 2).
     bandolier_max = 10,
+    -- Balas fijas (D-123): no salen de la cartuchera al cambiar ni al descartar (recompensa,
+    -- vendedor, diligencia). Solo el Enterrador las quita.
+    locked_bullets = { plomo = true },
     -- Fotos de La Horca (Spec 007 R4.1, R4.3). Provisional. photo_limit: fotos locales guardadas
     -- (se descartan las más antiguas). Mesas de la sala: de tables_min a tables_max pistoleros,
     -- con uno por encima y uno por debajo de tu racha si los hay.
@@ -30,16 +37,19 @@ return {
     conditions = { "emboscada", "mediodia", "tormenta" },
     condition_from = 2,
     condition_chance = { 1, 3 },
-    -- Eventos del camino (Spec 004 R4, D-050). Tras ganar un duelo que no es de jefe, evento con
-    -- probabilidad chance[1] de chance[2] (40 %); sale uno de list al azar sin repetir el anterior.
+    -- Eventos del camino (Spec 004 R4, D-050; Spec 009 R4.1, D-099). Tras ganar a un rival que no
+    -- es jefe: evento seguro si las victorias contra no jefes de la partida son múltiplo de every;
+    -- en las demás, con probabilidad chance[1] de chance[2] (25 %). Sale uno de list al azar sin
+    -- repetir el anterior. Tras un jefe, nunca.
     events = {
-        chance = { 2, 5 },
+        every = 2,
+        chance = { 1, 4 },
         list = { "vendedor", "diligencia", "saloon", "enterrador" },
         vendedor = { offer = 4, swaps = 2 },        -- ofrece 4; cambias hasta 2
         diligencia = { offer = 3, rob_cost = 3 },   -- trae 3; asaltarla cuesta 3 (sin bajar de 1)
         -- Curar 3, o pagar 2 para que una bala haga +1 el duelo siguiente. no_bonus: balas sin
         -- número al que sumar (no se pueden elegir).
         saloon = { heal = 3, cost = 2, bonus = 1, no_bonus = { "esquiva" } },
-        enterrador = { min = 6 },                   -- la cartuchera nunca baja de 6
+        enterrador = { min = 4 },                   -- la cartuchera nunca baja de 6
     },
 }

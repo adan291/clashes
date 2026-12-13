@@ -9,10 +9,8 @@ local Text = require("src.ui.text")
 local Opponents = require("src.rules.opponents")
 local Sfx = require("src.ui.sfx")
 local Sprites = require("src.ui.sprites")
-local Save = require("src.save")
+local Session = require("src.session")
 local Stats = require("src.rules.stats")
-local Daily = require("src.rules.daily")
-local Unlocks = require("src.rules.unlocks")
 local Weapons = require("src.data.weapons")
 local Cosmetics = require("src.data.cosmetics")
 
@@ -23,63 +21,22 @@ M.music_key = "lose"
 
 M.BUTTON = { x = 220, y = 294, w = 200, h = 22 }
 
--- Al entrar guarda la racha si es la mejor de ese personaje (src/save.lua, R6.1) y recuerda la
--- mejor anterior para decir si es nueva.
+-- Al entrar, src/session.lua guarda el final de la partida (mejor racha, desbloqueos, números,
+-- desafío del día o racha PvP; nada en la práctica) y devuelve la mejor anterior y lo desbloqueado.
 function M:enter(run, seed)
     self.run = run
     self.seed = seed
     self.mx, self.my = nil, nil
-    local id = run.character.id
-    local progress = Save.load_progress()
-    self.prev_best = progress.best[id]
-    -- La práctica no cuenta: ni mejor racha, ni números, ni desbloqueos (Spec 007 R3.4).
-    if run.records == false then
-        self.new_best = false
-        self.unlocked = nil
-        self.best = self.prev_best or 0
-        return
-    end
-    -- Racha PvP (Spec 007 R4.7, D-077): su mejor marca va aparte; no toca la mejor racha del
-    -- personaje, ni la pizarra, ni los desbloqueos.
-    if run.mode == "pvp" then
-        self.prev_best = progress.pvp_best
-        self.new_best = M.save_pvp_best(run.streak)
-        self.unlocked = nil
-        self.best = self.new_best and run.streak or (self.prev_best or 0)
-        return
-    end
-    -- Mejor racha, desbloqueos, números y desafío del día en un solo guardado (Spec 006 R4.3,
-    -- R3.6; Spec 007 R3.2, R3.3).
-    local res = Unlocks.check(progress, { character = id, streak = run.streak })
-    self.new_best = run.streak > 0 and run.streak > (self.prev_best or 0)
-    self.unlocked = { cosmetics = res.cosmetics, weapons = res.weapons }
-    progress.best = res.best
-    for _, c in ipairs(res.cosmetics) do progress.unlocked[c] = true end
-    if run.mode == "pve" or run.mode == "daily" then
-        progress.stats = Stats.record(progress.stats, M.game_of(run))
-    end
-    if run.mode == "daily" then
-        progress.daily = Daily.finish(progress.daily, run.seed, run.streak) or progress.daily
-    end
-    if not Save.save_progress(progress) then self.new_best = false end
-    self.best = self.new_best and run.streak or (self.prev_best or 0)
+    local out = Session.run_over(run)
+    self.prev_best = out.prev_best
+    self.new_best = out.new_best
+    self.unlocked = out.unlocked
+    self.best = out.best
 end
 
--- Guarda la racha PvP si supera la mejor guardada (también al dejar la racha en La Horca).
--- true si es nueva mejor y se guardó.
-function M.save_pvp_best(streak)
-    local progress = Save.load_progress()
-    if streak <= 0 or streak <= (progress.pvp_best or 0) then return false end
-    progress.pvp_best = streak
-    return Save.save_progress(progress) and true or false
-end
-
--- La partida terminada tal como la suma Stats.record.
-function M.game_of(run)
-    return { character = run.character.id, weapon = run.weapon_id, streak = run.streak,
-        bosses = run.bosses_beaten, lost_to = run.result == "lost" and run.rival_id or nil,
-        damage = run.damage_by_bullet }
-end
+-- Se mantienen para quien ya las usaba; la decisión es de src/session.lua.
+M.save_pvp_best = Session.pvp_best
+M.game_of = Session.game_of
 
 -- Aviso de lo desbloqueado en esta partida (nil si nada): una línea con los nombres.
 function M:unlock_line()
@@ -105,6 +62,13 @@ function M:summary()
     -- La práctica (Spec 007 R3.4) es un duelo suelto: también se puede ganar.
     if run.mode == "practice" and run.result == "won" then
         return "HAS GANADO", "Has vencido a " .. rival .. " en la práctica."
+    end
+    if run.mode == "camino" then
+        local total = require("src.data.run").camino.duels
+        if run.result == "won" then
+            return "CAMINO COMPLETADO", "Has vencido a " .. rival .. " y ganado los " .. total .. " duelos."
+        end
+        return "HAS PERDIDO", rival .. " te ha ganado en el duelo " .. run:duel_number() .. " de " .. total .. "."
     end
     return "HAS PERDIDO", rival .. " te ha ganado en el duelo " .. run:duel_number() .. "."
 end
@@ -136,7 +100,7 @@ function M:buttons()
 end
 
 M.AGAIN = { pve = "[Espacio] Otra partida", pvp = "[Espacio] Volver a La Horca",
-    practice = "[Espacio] Otra práctica", daily = "[Espacio] Volver al Polvorín" }
+    practice = "[Espacio] Otra práctica", daily = "[Espacio] Volver al Polvorín", camino = "[Espacio] Otra partida" }
 
 -- Otra partida en el mismo modo (Spec 007 R3.1); el desafío del día vuelve al Polvorín.
 function M:again()

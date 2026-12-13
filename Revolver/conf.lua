@@ -5,7 +5,7 @@ local function has(flag)
     return cli:find(flag, 1, true) ~= nil
 end
 
-local headless = has("--test") or has("--sim")
+local headless = has("--test") or has("--sim") or has("--determinism") or has("--server") or has("--ping")
 local scripted = headless or has("--frames")
 
 function love.conf(t)

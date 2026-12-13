@@ -34,6 +34,13 @@ function M.bonus_hp(n)
     return (math.floor((n - s.from_duel) / s.every) + 1) * s.amount
 end
 
+-- Condición fija del duelo n si es de jefe (sin azar); nil si no lo es o si no hay jefes (PvP).
+function M.boss_condition(n, no_boss)
+    if no_boss or not M.is_boss(n) then return nil end
+    local order = Rivals.bosses.order
+    return Rivals[order[(n / Rivals.bosses.every - 1) % #order + 1]].condition
+end
+
 -- no_boss (modo PvP, Spec 007 R4.7): ningún duelo es de jefe; el rival sale del tramo con una tirada.
 function M.pick(n, previous_id, rng, no_boss, seen)
     if type(n) ~= "number" or n < 1 or n % 1 ~= 0 then

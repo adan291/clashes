@@ -1,0 +1,161 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1. Diseño al día": [
+      {
+        "executionId": "33430784-aff9-4c85-896a-0c8efcf84641",
+        "chatSessionId": "sess_b23067a0-856b-4d8a-8460-e21a0e94cfcf",
+        "timestamp": 1796991790163
+      },
+      {
+        "executionId": "33430784-aff9-4c85-896a-0c8efcf84641",
+        "chatSessionId": "sess_b23067a0-856b-4d8a-8460-e21a0e94cfcf",
+        "timestamp": 1796992112133
+      }
+    ],
+    "2. Determinismo entre sistemas — pide aprobación": [
+      {
+        "executionId": "0667d57e-111f-4a10-a065-afe395f7cd43",
+        "chatSessionId": "sess_049e4bdc-ee10-4c03-a670-bc1c5d4afe0a",
+        "timestamp": 1796992557961
+      },
+      {
+        "executionId": "e0e14693-2239-442f-8323-74316a7d3cd2",
+        "chatSessionId": "sess_604c2cc8-b0c7-45cd-8432-00ab0a3c2af3",
+        "timestamp": 1796994054316
+      },
+      {
+        "executionId": "e579431a-005c-49f9-93c6-2fe3f116b2c3",
+        "chatSessionId": "sess_8e8740da-b66e-44ef-84f1-b785f4a8f9a2",
+        "timestamp": 1796994892417
+      }
+    ],
+    "3. Registro de acciones y repetición": [
+      {
+        "executionId": "e0e14693-2239-442f-8323-74316a7d3cd2",
+        "chatSessionId": "sess_604c2cc8-b0c7-45cd-8432-00ab0a3c2af3",
+        "timestamp": 1796994054379
+      },
+      {
+        "executionId": "e0e14693-2239-442f-8323-74316a7d3cd2",
+        "chatSessionId": "sess_604c2cc8-b0c7-45cd-8432-00ab0a3c2af3",
+        "timestamp": 1796994343888
+      }
+    ],
+    "4. Versiones y módulo de sesión": [
+      {
+        "executionId": "913cc777-8f99-40d7-95b4-c7d5e4da28f9",
+        "chatSessionId": "sess_b1a823a7-cde4-4096-8597-275b04d3086f",
+        "timestamp": 1796994367580
+      },
+      {
+        "executionId": "913cc777-8f99-40d7-95b4-c7d5e4da28f9",
+        "chatSessionId": "sess_b1a823a7-cde4-4096-8597-275b04d3086f",
+        "timestamp": 1796994838192
+      }
+    ],
+    "5. Protocolo y servidor mínimo": [
+      {
+        "executionId": "389aeb3b-6897-4ceb-869b-f1bfd263685f",
+        "chatSessionId": "sess_75969b04-357f-47c9-92f9-2df68b04178c",
+        "timestamp": 1796997675843
+      },
+      {
+        "executionId": "389aeb3b-6897-4ceb-869b-f1bfd263685f",
+        "chatSessionId": "sess_75969b04-357f-47c9-92f9-2df68b04178c",
+        "timestamp": 1796997907520
+      }
+    ],
+    "6. Identidad y nombre": [
+      {
+        "executionId": "020f7cd6-69b5-432d-8480-fc71d3ab4dcf",
+        "chatSessionId": "sess_dfb51ab0-a1e2-4707-9796-2b1b3426c7c4",
+        "timestamp": 1796997919409
+      }
+    ],
+    "7. Fotos online verificadas": [
+      {
+        "executionId": "c791625e-fb38-46a1-b86b-c5ad45057ad5",
+        "chatSessionId": "sess_fd013da8-d992-4be0-8930-92ed1f48220b",
+        "timestamp": 1797000219639
+      },
+      {
+        "executionId": "c791625e-fb38-46a1-b86b-c5ad45057ad5",
+        "chatSessionId": "sess_fd013da8-d992-4be0-8930-92ed1f48220b",
+        "timestamp": 1797003925557
+      }
+    ],
+    "8. Tabla semanal y desafío del día online": [
+      {
+        "executionId": "fe877778-f77d-4712-a84d-82d075e8bf47",
+        "chatSessionId": "sess_9ea120a6-d4fb-458f-a5a5-fc93a81f1291",
+        "timestamp": 1797003936120
+      }
+    ],
+    "9. Alojamiento para pruebas — pide aprobación": [
+      {
+        "executionId": "731910df-3b79-4b1b-b069-3b8c55392c17",
+        "chatSessionId": "sess_43a25249-8522-4167-8e6f-c4d9bfea4a25",
+        "timestamp": 1797014703503
+      },
+      {
+        "executionId": "353ca164-5877-49cf-8d08-0c6e55ba97b8",
+        "chatSessionId": "sess_2948a340-5c19-4a1b-9494-6c2d81ff3a16",
+        "timestamp": 1797014841084
+      },
+      {
+        "executionId": "33546f30-935e-4b92-a144-19ecdb9039da",
+        "chatSessionId": "sess_43a25249-8522-4167-8e6f-c4d9bfea4a25",
+        "timestamp": 1797016929462
+      },
+      {
+        "executionId": "33546f30-935e-4b92-a144-19ecdb9039da",
+        "chatSessionId": "sess_43a25249-8522-4167-8e6f-c4d9bfea4a25",
+        "timestamp": 1797019270306
+      }
+    ],
+    "11. Directo: cola y emparejamiento": [
+      {
+        "executionId": "353ca164-5877-49cf-8d08-0c6e55ba97b8",
+        "chatSessionId": "sess_2948a340-5c19-4a1b-9494-6c2d81ff3a16",
+        "timestamp": 1797014841127
+      },
+      {
+        "executionId": "353ca164-5877-49cf-8d08-0c6e55ba97b8",
+        "chatSessionId": "sess_2948a340-5c19-4a1b-9494-6c2d81ff3a16",
+        "timestamp": 1797015535474
+      }
+    ],
+    "12. Directo: duelo con reloj": [
+      {
+        "executionId": "c2b9ed46-a4c0-426b-abd1-ad0d110c0fa8",
+        "chatSessionId": "sess_f1247a90-cbc3-4dbe-a5ce-061e213e2d3d",
+        "timestamp": 1797015547529
+      },
+      {
+        "executionId": "c2b9ed46-a4c0-426b-abd1-ad0d110c0fa8",
+        "chatSessionId": "sess_f1247a90-cbc3-4dbe-a5ce-061e213e2d3d",
+        "timestamp": 1797016238188
+      }
+    ],
+    "13. Directo: desconexión y abandono": [
+      {
+        "executionId": "da173d85-3965-482e-b4b4-6315e00ad4d0",
+        "chatSessionId": "sess_ea0d2260-deb0-4dfb-959d-1d5b63642a0f",
+        "timestamp": 1797016249961
+      },
+      {
+        "executionId": "da173d85-3965-482e-b4b4-6315e00ad4d0",
+        "chatSessionId": "sess_ea0d2260-deb0-4dfb-959d-1d5b63642a0f",
+        "timestamp": 1797016915104
+      }
+    ],
+    "10. Prueba asíncrona con amigos": [
+      {
+        "executionId": "464f9f8e-350a-4482-9b35-5db9b2d70e47",
+        "chatSessionId": "sess_a2c29c9f-1991-4190-93dc-ff997121cd26",
+        "timestamp": 1797019373463
+      }
+    ]
+  }
+}

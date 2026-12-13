@@ -4,9 +4,13 @@
 -- (balas que suma a la cartuchera inicial de su personaje, en orden).
 -- La cartuchera sale de la del personaje más extra; la carga, de la carga inicial del personaje
 -- seguida de las demás balas de la cartuchera, hasta llenar las recámaras del arma.
+-- load (opcional, Spec 009 R7.2): carga explícita, con balas de la cartuchera. La llevan los de
+-- racha 9 o más: sin ella, un pistolero de racha 16 con Revólver tenía la carga inicial de su
+-- personaje (las balas extra no cabían) y la racha PvP de la simulación no acababa.
 local Characters = require("src.data.characters")
 local Weapons = require("src.data.weapons")
 local Run = require("src.data.run")
+local Versions = require("src.data.versions")
 
 local DEFS = {
     { name = "Pepe Polvo", character = "chico", weapon = "revolver", streak = 0 },
@@ -29,22 +33,29 @@ local DEFS = {
     { name = "La Zurda", character = "viuda", weapon = "revolver", streak = 8,
         look = { weapon = "weapon_plata" }, extra = { "fuego", "punta_hueca", "esquiva" } },
     { name = "Bruno Barril", character = "chico", weapon = "carbine", streak = 9,
-        look = { outfit = "outfit_vino" }, extra = { "doble", "rebote", "whisky" } },
+        look = { outfit = "outfit_vino" }, extra = { "doble", "rebote", "rebote", "whisky" },
+        load = { "doble", "plomo", "rebote", "plomo", "rebote", "plomo", "plomo", "fogueo" } },
     { name = "Juana la Larga", character = "juana", weapon = "revolver", streak = 10,
-        look = { hat = "hat_mapache" }, extra = { "plata", "dinamita", "lazo" } },
+        look = { hat = "hat_mapache" }, extra = { "plata", "dinamita", "lazo", "rebote" },
+        load = { "plata", "plomo", "dinamita", "plomo", "rebote", "plomo" } },
     { name = "Fermin Fuego", character = "viuda", weapon = "shotgun", streak = 11,
-        look = { hat = "hat_bombin", weapon = "weapon_negro" }, extra = { "fuego", "fuego", "dinamita" } },
+        look = { hat = "hat_bombin", weapon = "weapon_negro" }, extra = { "fuego", "fuego", "dinamita", "punta_hueca" },
+        load = { "dinamita", "punta_hueca" } },
     { name = "El Coronel Mora", character = "tahur", weapon = "revolver", streak = 12,
-        look = { outfit = "outfit_coronel", hat = "hat_chistera" }, extra = { "doble", "plata", "esquiva" } },
+        look = { outfit = "outfit_coronel", hat = "hat_chistera" }, extra = { "doble", "doble", "plata", "rebote", "esquiva" },
+        load = { "plata", "doble", "plomo", "doble", "plomo", "rebote" } },
     { name = "Salma Sin Miedo", character = "juana", weapon = "revolver", streak = 13,
         look = { outfit = "outfit_coronel", weapon = "weapon_laton" },
-        extra = { "plata", "punta_hueca", "dinamita" } },
+        extra = { "plata", "punta_hueca", "dinamita", "rebote" },
+        load = { "punta_hueca", "plomo", "dinamita", "plata", "plomo", "rebote" } },
     { name = "Viejo Ezequiel", character = "predicador", weapon = "revolver", streak = 15,
         look = { hat = "hat_chistera", weapon = "weapon_negro" },
-        extra = { "doble", "plata", "esquiva" } },
+        extra = { "doble", "doble", "plata", "esquiva" },
+        load = { "plata", "plomo", "plomo", "plomo", "doble", "doble" } },
     { name = "Reina del Polvo", character = "viuda", weapon = "revolver", streak = 16,
         look = { hat = "hat_mapache", outfit = "outfit_coronel", weapon = "weapon_plata" },
-        extra = { "fuego", "plata", "dinamita" } },
+        extra = { "fuego", "fuego", "plata", "dinamita", "punta_hueca" },
+        load = { "fuego", "plomo", "punta_hueca", "dinamita", "fuego", "plata" } },
 }
 
 local function copy(t)
@@ -61,10 +72,15 @@ local function build(def)
     for _, id in ipairs(def.extra or {}) do list[#list + 1] = id end
     for _, id in ipairs(list) do left[id] = (left[id] or 0) + 1 end
     local order = {}
-    for _, id in ipairs(c.bullets) do order[#order + 1] = id end
-    for _, id in ipairs(list) do order[#order + 1] = id end
+    for _, id in ipairs(def.load or c.bullets) do if id then order[#order + 1] = id end end
+    if not def.load then
+        for _, id in ipairs(list) do order[#order + 1] = id end
+    end
     local load = {}
     for _, id in ipairs(order) do
+        if def.load then
+            assert((left[id] or 0) > 0, "townsfolk: carga fuera de la cartuchera en " .. def.name)
+        end
         if #load < capacity and left[id] > 0 then
             left[id] = left[id] - 1
             load[#load + 1] = id
@@ -72,7 +88,8 @@ local function build(def)
     end
     for i = #load + 1, capacity do load[i] = false end
     return {
-        version = 2,
+        version = Versions.photo,
+        rules_version = Versions.rules,
         name = def.name,
         character = def.character,
         weapon = def.weapon,

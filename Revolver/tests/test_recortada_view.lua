@@ -72,4 +72,6 @@ function S.test_los_botones_caben_y_las_otras_armas_no_tienen_d_ni_f()
     end
 end
 
+-- Mecánica con las cargas de antes del bloque D (tests/fixtures.lua, D-123).
+S.FIXTURE = "legacy_characters"
 return S

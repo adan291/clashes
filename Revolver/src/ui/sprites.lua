@@ -496,6 +496,22 @@ local function spent_grid(n)
     end)
 end
 
+-- Recámara oculta del rival (n x n): cargada o no, no se sabe. Culote de acero sin color de bala,
+-- para que no se confunda con un hueco vacío (parecía que el rival solo tenía las balas a la vista).
+local function hidden_grid(n)
+    n = n or 19
+    local R, m = CHAMBER_RINGS[n], (n - 1) / 2
+    return generate(n, n, function(x, y)
+        local dx, dy = x - m, y - m
+        local d = math.sqrt(dx * dx + dy * dy)
+        if d > R.edge + 1 then return "." end
+        if d > R.edge then return "k" end
+        if d > R.rim then return (dx + dy < -4 * m / 9) and "A" or "a" end
+        if d > R.ring then return "k" end
+        return "e"
+    end)
+end
+
 -- Todas las rejillas: nombre -> { rows = {...}, bullet = id o nil }.
 function M.grids()
     local g = {}
@@ -516,6 +532,8 @@ function M.grids()
     g.schamber_spent = { rows = spent_grid(M.DRUM_S.chamber) }
     g.tchamber_empty = { rows = chamber_grid(false, M.DRUM_T.chamber) }
     g.tchamber_spent = { rows = spent_grid(M.DRUM_T.chamber) }
+    g.schamber_hidden = { rows = hidden_grid(M.DRUM_S.chamber) }
+    g.tchamber_hidden = { rows = hidden_grid(M.DRUM_T.chamber) }
     g.drum_s = { rows = drum_grid(M.DRUM_S) }
     for name, rows in pairs(ICONS) do g["icon_" .. name] = { rows = rows } end
     g.pointer = { rows = POINTER }

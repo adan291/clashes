@@ -1,6 +1,6 @@
 # Propuesta: rivales por tramo (Spec 009, tarea 4)
 
-Estado: **borrador, no aprobado; no implementar**. Fecha: 2026-12-10.
+Estado: **aprobada como dirección** (usuario, 2026-12-10, D-097): identidades, armas, niveles y frases. Las columnas de salud no están aprobadas; se fijan en las tareas 7 y 8. Fecha: 2026-12-10.
 
 Usa solo reglas existentes. Busca que el tramo 1 enseñe ideas simples, el 2 combine dos balas reconocibles y el 3 haga leer la intención táctica.
 

@@ -1,9 +1,9 @@
--- El Polvorín por dentro (Spec 007 R3.1): la racha y lo que la rodea. Cinco elementos del
--- saloon que son opciones, con tecla directa 1 a 5 o clic: barra (jugar racha), pizarra (tus
+-- El Polvorín por dentro (Spec 007 R3.1; D-122): El Camino, La Racha y lo que las rodea. Seis elementos del
+-- saloon que son opciones, con tecla directa 1 a 6 o clic: barra (El Camino), ruleta (La Racha), piano (tus
 -- números), tablón (desafío del día), mesa (práctica) y pared (trofeos). Izquierda/Derecha mueven
 -- la marca e Intro entra; Retroceso vuelve a la calle. Solo presentación: los modos los crea
 -- select.lua con Run.new. Dibujo con rectángulos y la paleta, sin assets externos.
--- La pizarra abre src/ui/stats_view.lua y la pared src/ui/trophies_view.lua (tarea 6).
+-- El piano abre src/ui/stats_view.lua y la pared src/ui/trophies_view.lua (tarea 6).
 local Screens = require("src.ui.screens")
 local Canvas = require("src.ui.canvas")
 local Style = require("src.ui.style")
@@ -25,25 +25,30 @@ M.CAPTION = { x = 110, y = 334, w = 420, h = 20 }
 M.MSG_TIME = 3.5 -- segundos que dura un aviso en el rótulo
 
 -- Zonas en el orden de las teclas. mode: modo de select.lua; screen: pantalla propia (módulo).
+-- D-122: la barra es El Camino (la partida normal, con final) y la ruleta La Racha (sin fin); el
+-- piano sustituye a la pizarra.
 M.ZONES = {
-    { id = "barra", key = "1", name = "BARRA", what = "Jugar racha", mode = "pve",
-        caption = "Barra: la racha, duelos hasta perder",
+    { id = "barra", key = "1", name = "EL CAMINO", what = "Partida normal", mode = "camino",
+        caption = "El Camino: 10 duelos, un jefe a mitad y El Juez al final",
         rect = { x = 272, y = 40, w = 192, h = 196 } },
-    { id = "pizarra", key = "2", name = "PIZARRA", what = "Tus números", screen = "src.ui.stats_view",
-        caption = "Pizarra: tus mejores rachas y tus números",
+    { id = "ruleta", key = "2", name = "LA RACHA", what = "Sin fin", mode = "pve",
+        caption = "La Racha: duelos sin fin hasta perder. ¿Hasta dónde llegas?",
+        rect = { x = 22, y = 244, w = 132, h = 84 } },
+    { id = "piano", key = "3", name = "PIANO", what = "Tus números", screen = "src.ui.stats_view",
+        caption = "Piano: la partitura con tus mejores rachas y tus números",
         rect = { x = 22, y = 40, w = 128, h = 118 } },
-    { id = "tablon", key = "3", name = "TABLÓN", what = "Desafío del día", mode = "daily",
+    { id = "tablon", key = "4", name = "TABLÓN", what = "Desafío del día", mode = "daily",
         caption = "Tablón: el desafío del día, el mismo reto para todo el día",
         rect = { x = 162, y = 40, w = 98, h = 118 } },
-    { id = "mesa", key = "4", name = "MESA", what = "Práctica", mode = "practice",
+    { id = "mesa", key = "5", name = "MESA", what = "Práctica", mode = "practice",
         caption = "Mesa: práctica, un duelo suelto contra el rival que elijas",
         rect = { x = 444, y = 244, w = 176, h = 84 } },
-    { id = "pared", key = "5", name = "PARED", what = "Trofeos", screen = "src.ui.trophies_view",
+    { id = "pared", key = "6", name = "PARED", what = "Trofeos", screen = "src.ui.trophies_view",
         caption = "Pared: jefes vencidos y aspectos desbloqueados",
         rect = { x = 476, y = 40, w = 144, h = 118 } },
 }
 
--- sel (opcional): zona marcada al entrar (al volver de la pizarra o la pared).
+-- sel (opcional): zona marcada al entrar (al volver del piano o la pared).
 function M:enter(seed, sel)
     self.seed = seed or os.time()
     self.sel = M.ZONES[sel or 1] and sel or 1
@@ -189,20 +194,69 @@ local function draw_bar(z, F)
     rect("laton_claro", r.x + 25, cy - 7, 4, 3)
 end
 
-local function draw_blackboard(z, F)
+-- Piano de pared con la partitura de tus números en el atril (D-122).
+local function draw_piano(z)
     local r = z.rect
-    local b = { x = r.x + 6, y = r.y + 6, w = r.w - 12, h = 76 }
-    rect("madera_osc", b.x - 4, b.y - 4, b.w + 8, b.h + 8)
-    rect("tela_negra", b.x, b.y, b.w, b.h)
-    love.graphics.setFont(F.small)
-    Style.color("canas")
-    love.graphics.printf("RACHAS", b.x, b.y + 4, b.w, "center")
-    for i = 0, 3 do
-        local y = b.y + 22 + i * 12
-        rect("canas", b.x + 10, y, 30 + (i * 17) % 40, 1, 0.8)
-        for k = 0, (i + 2) % 5 do rect("canas", b.x + 78 + k * 4, y - 4, 1, 6, 0.8) end
+    local x, w = r.x + 4, r.w - 8
+    -- caja alta
+    rect("sombra", x + 3, r.y + 3, w, 112, 0.4)
+    rect("madera_osc", x, r.y, w, 112)
+    outline("tinta", x, r.y, w, 112)
+    rect("tela_vino_osc", x + 6, r.y + 6, w - 12, 34) -- paño del frente
+    for i = 0, 3 do rect("tela_vino", x + 12 + i * 28, r.y + 10, 20, 26) end
+    -- candelabros
+    for _, cx in ipairs({ x + 8, x + w - 12 }) do
+        rect("laton", cx, r.y - 10, 4, 10)
+        rect("papel_claro", cx + 1, r.y - 16, 2, 6)
+        rect("fogonazo", cx + 1, r.y - 19, 2, 3)
     end
-    rect("canas", b.x + b.w - 18, b.y + b.h - 4, 10, 3) -- tiza
+    -- atril con la partitura
+    rect("laton_osc", x + 30, r.y + 44, w - 60, 3)
+    rect("papel_claro", x + 34, r.y + 24, w - 68, 22)
+    for i = 0, 4 do rect("tinta_suave", x + 37, r.y + 28 + i * 3, w - 74, 1) end
+    for i = 0, 4 do rect("tinta", x + 42 + i * 9, r.y + 28 + (i * 2) % 5 * 3, 3, 2) end
+    -- teclado
+    local ky = r.y + 56
+    rect("madera", x - 2, ky - 2, w + 4, 4)
+    rect("papel_claro", x, ky + 2, w, 12)
+    for kx = x + 5, x + w - 4, 6 do rect("papel_osc", kx, ky + 2, 1, 12) end
+
+    local n = 0
+    for kx = x + 3, x + w - 6, 6 do
+        n = n + 1
+        if n % 7 ~= 3 and n % 7 ~= 0 then rect("tinta", kx, ky + 2, 4, 7) end
+    end
+    -- frente bajo y patas
+    rect("madera_osc", x, ky + 14, w, 42)
+    outline("tinta", x, ky + 14, w, 42)
+    rect("laton_osc", x + w / 2 - 12, ky + 44, 6, 3) -- pedales
+    rect("laton_osc", x + w / 2 + 6, ky + 44, 6, 3)
+end
+-- Ruleta sobre una mesita: La Racha, girar hasta perder (D-122).
+local function draw_roulette(z)
+    local r = z.rect
+    local cx, cy = r.x + r.w / 2, r.y + 22
+    Style.color("sombra", 0.4)
+    love.graphics.ellipse("fill", cx, cy + 20, 52, 6)
+    rect("madera_osc", cx - 4, cy + 8, 8, 14)
+    Style.color("madera_osc")
+    love.graphics.ellipse("fill", cx, cy + 3, 50, 16)
+    Style.color("tela_verde")
+    love.graphics.ellipse("fill", cx, cy, 48, 14)
+    -- rueda (vista inclinada): casillas rojas y negras
+    local segs = 12
+    for i = 0, segs - 1 do
+        local a1, a2 = i * 2 * math.pi / segs, (i + 1) * 2 * math.pi / segs
+        Style.color(i % 2 == 0 and "sello" or "tinta")
+        love.graphics.polygon("fill", cx, cy, cx + 26 * math.cos(a1), cy + 9 * math.sin(a1),
+            cx + 26 * math.cos(a2), cy + 9 * math.sin(a2))
+    end
+    Style.color("laton")
+    love.graphics.ellipse("fill", cx, cy, 7, 3)
+    Style.color("laton_osc")
+    love.graphics.setLineStyle("rough")
+    love.graphics.ellipse("line", cx, cy, 27, 10)
+    rect("papel_claro", cx + 14, cy - 3, 3, 2) -- bola
 end
 
 local function draw_board(z, F)
@@ -297,7 +351,7 @@ local function draw_label(z, F, selected)
     love.graphics.printf(z.what, x, y + 12, w, "center")
 end
 
-local DRAW = { barra = draw_bar, pizarra = draw_blackboard, tablon = draw_board, mesa = draw_table, pared = draw_wall }
+local DRAW = { barra = draw_bar, ruleta = draw_roulette, piano = draw_piano, tablon = draw_board, mesa = draw_table, pared = draw_wall }
 
 local function look()
     return Looks.dress(Characters.order[1], Weapons.default, Looks.get())
@@ -332,7 +386,7 @@ function M:draw()
         rect("sombra", 0, 0, Canvas.W, 18, 0.55)
         love.graphics.setFont(F.body)
         Style.color("papel_claro")
-        love.graphics.printf("1 a 5 o clic: elegir     Izquierda / Derecha e Intro     Retroceso: a la calle",
+        love.graphics.printf("1 a 6 o clic: elegir     Izquierda / Derecha e Intro     Retroceso: a la calle",
             0, 2, Canvas.W, "center")
     end
     local text, warn = self:caption()

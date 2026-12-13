@@ -24,12 +24,12 @@ end
 function S.test_cartucheras_iniciales_segun_diseno()
     t.eq(RunData.bandolier_max, 10)
     local chico = Bandolier.new(Characters.chico.bandolier)
-    t.eq(chico:size(), 7)
-    t.eq(chico:count("plomo"), 4); t.eq(chico:count("rebote"), 1); t.eq(chico:count("fogueo"), 2)
+    t.eq(chico:size(), 5) -- D-123
+    t.eq(chico:count("plomo"), 4); t.eq(chico:count("rebote"), 0); t.eq(chico:count("fogueo"), 1)
     local tahur = Bandolier.new(Characters.tahur.bandolier)
-    t.eq(tahur:size(), 7)
-    t.eq(tahur:count("plomo"), 3); t.eq(tahur:count("fogueo"), 2)
-    t.eq(tahur:count("doble"), 1); t.eq(tahur:count("rebote"), 1)
+    t.eq(tahur:size(), 5)
+    t.eq(tahur:count("plomo"), 4); t.eq(tahur:count("fogueo"), 1)
+    t.eq(tahur:count("doble"), 0); t.eq(tahur:count("rebote"), 0)
 end
 
 function S.test_carga_inicial_sale_de_la_cartuchera()
@@ -67,7 +67,7 @@ end
 function S.test_cartuchera_no_modifica_los_datos()
     local b = Bandolier.new(Characters.chico.bandolier)
     b:remove(1); b:add("plata")
-    t.eq(#Characters.chico.bandolier, 7)
+    t.eq(#Characters.chico.bandolier, 5)
     t.eq(Characters.chico.bandolier[1], "plomo")
 end
 
@@ -111,12 +111,15 @@ function S.test_balas_fuera()
     local b = Bandolier.new(Characters.chico.bandolier)
     local l = Loadout.new(b, Characters.chico.bullets)
     local out = l:left_out()
-    t.eq(#out, 1, "una bala de reserva")
+    t.eq(#out, 0, "sin reserva (D-123)")
+    l:clear(3)
+    out = l:left_out()
+    t.eq(#out, 1)
     t.eq(out[1], "fogueo")
     l:clear(4)
     out = l:left_out()
     t.eq(#out, 2)
-    t.eq(out[1], "rebote"); t.eq(out[2], "fogueo")
+    t.eq(out[1], "plomo"); t.eq(out[2], "fogueo")
 end
 
 -- Carga previa con balas que faltan (R2.3)

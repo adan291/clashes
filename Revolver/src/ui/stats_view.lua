@@ -1,7 +1,7 @@
--- La pizarra del Polvorín (Spec 007 R3.2): tus números escritos con tiza. Partidas, jefes
+-- La partitura del piano del Polvorín (Spec 007 R3.2; antes pizarra, D-122): tus números en tinta. Partidas, jefes
 -- vencidos, mejor bala, rival que más te ha ganado y la mejor racha de cada personaje con cada
 -- arma. Los números salen del guardado (src/save.lua) a través de Stats.board; esta pantalla solo
--- los dibuja. Retroceso, Intro o clic en "Volver": al Polvorín con la pizarra marcada.
+-- los dibuja. Retroceso, Intro o clic en "Volver": al Polvorín con el piano marcado.
 local Screens = require("src.ui.screens")
 local Canvas = require("src.ui.canvas")
 local Style = require("src.ui.style")
@@ -19,7 +19,7 @@ local M = {}
 M.music_key = "select"
 M.BOARD = { x = 24, y = 14, w = 592, h = 304 }
 M.BACK = { x = 270, y = 330, w = 100, h = 20, label = "[Ret] Volver" }
-M.ZONE = 2 -- la pizarra en el Polvorín
+M.ZONE = 3 -- el piano en el Polvorín
 
 function M:enter(seed)
     self.seed = seed
@@ -69,7 +69,7 @@ function M:mousemoved(x, y)
 end
 
 local function chalk(a)
-    Style.color("canas", a)
+    Style.color("tinta", a)
 end
 
 function M:draw()
@@ -77,15 +77,17 @@ function M:draw()
     local F = Fonts.load()
     Canvas.begin()
     local B, b = M.BOARD, self.board
-    -- pared de madera y pizarra con marco
+    -- pared de madera y partitura en el atril
     Style.color("madera")
     love.graphics.rectangle("fill", 0, 0, Canvas.W, Canvas.H)
     Style.color("madera_osc")
     love.graphics.rectangle("fill", B.x - 8, B.y - 8, B.w + 16, B.h + 16)
-    Style.color("tela_negra")
+    Style.color("papel_claro")
     love.graphics.rectangle("fill", B.x, B.y, B.w, B.h)
-    chalk(0.08) -- restos de tiza borrada, en la franja libre de abajo
-    for i = 0, 4 do love.graphics.rectangle("fill", B.x + 40 + i * 110, B.y + B.h - 40 + (i % 2) * 14, 60, 5) end
+    -- pentagrama en la franja libre de abajo, con unas notas
+    chalk(0.25)
+    for i = 0, 4 do love.graphics.rectangle("fill", B.x + 30, B.y + B.h - 44 + i * 6, B.w - 60, 1) end
+    for i = 0, 9 do love.graphics.circle("fill", B.x + 70 + i * 52, B.y + B.h - 44 + ((i * 3) % 5) * 6, 3) end
 
     love.graphics.setFont(F.title)
     chalk()
@@ -102,8 +104,8 @@ function M:draw()
         y = y + 16
     end
     if b.games == 0 then
-        Style.color("laton_claro")
-        love.graphics.printf("Aún no hay partidas: juega una racha en la barra o el desafío del día.",
+        Style.color("sello")
+        love.graphics.printf("Aún no hay partidas: juega El Camino en la barra, La Racha en la ruleta o el desafío del día.",
             B.x, y + 2, B.w, "center")
     end
 
@@ -126,13 +128,10 @@ function M:draw()
         love.graphics.print(Characters[row.character].name, col0, ry)
         for i, w in ipairs(Weapons.order) do
             local n = row.streaks[w]
-            if n > 0 then Style.color("laton_claro") else chalk(0.5) end
+            if n > 0 then Style.color("sello") else chalk(0.5) end
             love.graphics.printf(M.cell(n), x0 + (i - 1) * colw, ry, colw, "center")
         end
     end
-    -- tiza en el borde
-    chalk()
-    love.graphics.rectangle("fill", B.x + B.w - 40, B.y + B.h - 6, 14, 3)
 
     Style.button(M.BACK, F.body, Style.inside(M.BACK, self.mx, self.my))
     Style.color("blanco")

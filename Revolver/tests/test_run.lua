@@ -421,4 +421,44 @@ function S.test_determinismo_con_carga()
     t.truthy(differ > 0, "la carga cambia el resultado en alguna semilla")
 end
 
+-- D-122: El Camino termina al ganar el duelo Balance.camino.duels (el jefe final), con el mismo
+-- azar que la racha hasta ese momento; perder antes es derrota como en la racha.
+function S.test_el_camino_termina_ganando_al_jefe_final()
+    local run = Run.new("chico", "revolver", 4, "camino")
+    local c = {}
+    for k, v in pairs(run.character) do c[k] = v end
+    c.hp = 300
+    run.character, run.hp = c, 300
+    local pve = sturdy("chico", 4, 300)
+    t.eq(run.rival_id, pve.rival_id, "mismo rival del duelo 1 que la racha")
+    local final_boss
+    for n = 1, Balance.camino.duels do
+        t.eq(run.phase, "load", "duelo " .. n)
+        if n == Balance.camino.duels then final_boss = run.opponent end
+        Bot.load_and_spin(run)
+        Bot.play_duel(run.duel)
+        t.eq(run.duel.winner, "player")
+        run:finish_duel()
+        if n < Balance.camino.duels then
+            Bot.pass_event(run)
+            t.eq(run.phase, "reward", "sigue tras el duelo " .. n)
+            run:skip_reward()
+        end
+    end
+    t.eq(final_boss.boss, true, "el último duelo es de jefe")
+    t.eq(run.phase, "over")
+    t.eq(run.result, "won")
+    t.eq(run.streak, Balance.camino.duels)
+    t.eq(run.reward, nil, "sin recompensa al terminar")
+end
+function S.test_el_camino_se_pierde_como_la_racha()
+    local run = Run.new("chico", "revolver", 4, "camino")
+    run:close_and_spin()
+    run.duel.player.hp = 0
+    run.duel.winner, run.duel.phase = "rival", "over"
+    run:finish_duel()
+    t.eq(run.phase, "over"); t.eq(run.result, "lost")
+end
+-- Mecánica con las cargas de antes del bloque D (tests/fixtures.lua, D-123).
+S.FIXTURE = "legacy_characters"
 return S

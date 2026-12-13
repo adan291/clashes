@@ -69,4 +69,16 @@ function S.test_tactical_recarga_si_el_escudo_absorberia_todo_el_daño()
     T.eq(has(ev, "fire"), nil)
 end
 
+-- Decidir no deja rastro: consultar la acción del tactical antes de una Dinamita no le añade
+-- mechas fantasma (fallo visto con El Juez: dos mechas en reglas, una en pantalla).
+function S.test_tactical_decidir_no_enciende_mechas()
+    local d = duel("tactical", { "dinamita", "plomo", "plomo", false, false, false })
+    d:visible("rival")
+    T.eq(#d.rival.fuses, 0)
+    d:player_fire()
+    local ev = d:rival_turn()
+    T.truthy(has(ev, "fire"))
+    T.eq(#d.rival.fuses, 1)
+end
+
 return S

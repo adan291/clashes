@@ -240,4 +240,6 @@ function S.test_carga_rebote_nombra_receptora()
         "carga, Rebote: debe nombrar Plomo (recámara 5) (texto: \"" .. tostring(info.desc) .. "\")")
 end
 
+-- Mecánica con las cargas de antes del bloque D (tests/fixtures.lua, D-123).
+S.FIXTURE = "legacy_characters"
 return S

@@ -40,8 +40,9 @@
 --     4. rival del duelo siguiente                (Opponents.pick: 1 tirada; 0 si es jefe)
 --     5. condición del duelo siguiente            (Conditions.roll: 0 si es jefe; si no, 1 tirada
 --                                                  de probabilidad y otra si sale condición)
---     6. evento del camino                        (Events.roll: 0 tras jefe; si no, 1 tirada de
---                                                  probabilidad y otra si sale evento)
+--     6. evento del camino                        (Events.roll: 0 tras jefe; 1 si es seguro, con
+--                                                  run.normal_wins múltiplo de events.every; si no,
+--                                                  1 tirada de probabilidad y otra si sale evento)
 --        y su oferta                              (Events.open: vendedor 4 tiradas, diligencia 3,
 --                                                  saloon y enterrador 0)
 --     7. ofertas de la recompensa                 (Fisher-Yates parcial: 3 tiradas, 4 tras jefe)
@@ -66,11 +67,34 @@ local Balance = require("src.data.run")
 local Weapons = require("src.data.weapons")
 local Health = require("src.rules.health")
 local Daily = require("src.rules.daily")
+local Versions = require("src.data.versions")
 
 local M = {}
 M.__index = M
 
-local MODES = { pve = true, pvp = true, practice = true, daily = true }
+local MODES = { pve = true, pvp = true, practice = true, daily = true, camino = true }
+
+-- Registro de acciones (Spec 011 R1.1). run.start = { character, weapon, seed, mode, extra } son los
+-- argumentos de Run.new (copiados) y run.actions la lista de acciones válidas aplicadas, en orden:
+--   { t = "load", bullets }               close_and_spin con esa carga
+--   acciones del duelo                    las de src/rules/duel.lua (d.actions es este registro)
+--   { t = "finish" }                      finish_duel
+--   { t = "event", choice } / { t = "skip_event" }
+--   { t = "reward", id, discard } / { t = "skip_reward" }
+--   { t = "challenge", photo, most_wanted }
+-- Con run.start y run.actions, src/rules/replay.lua repite la partida. Las acciones no válidas
+-- (error o nil y motivo) no se apuntan. set_profile no es una acción: no cambia ninguna regla.
+local function copy(v)
+    if type(v) ~= "table" then return v end
+    local out = {}
+    for k, x in pairs(v) do out[k] = copy(x) end
+    return out
+end
+
+local function record(self, entry)
+    local a = self.actions
+    a[#a + 1] = entry
+end
 
 local function check_phase(self, phase, what)
     if self.phase ~= phase then
@@ -87,8 +111,11 @@ local function roll_duel(self, n)
     if not seen and self.mode ~= "pvp" then seen = {}; self.seen_rivals[tier.from] = seen end
     local o = Opponents.pick(n, self.rival_id, self.rng, self.mode == "pvp", seen)
     if not o.boss and seen then seen[o.id] = true end
-    o.condition = Conditions.roll(n, o.boss, o, self.rng, self.last_condition)
-    if o.condition then self.last_condition = o.condition end
+    -- R4.2 (Spec 009): la condición no repite la del duelo anterior (si no hubo, cualquiera vale)
+    -- ni la fija del jefe que venga justo después.
+    o.condition = Conditions.roll(n, o.boss, o, self.rng, self.last_condition,
+        Opponents.boss_condition(n + 1, self.mode == "pvp"))
+    self.last_condition = o.condition
     self.next_opponent = o
     self.next_rival_id = o.id
 end
@@ -107,7 +134,8 @@ end
 -- ofertas no dependan de lo que se elija en el evento. Con evento la fase es "event"; si no, "reward".
 local function open_event_and_reward(self, count)
     -- PvP (R4.7): sin eventos, y sin tirar el generador para decidirlo.
-    local id = self.mode ~= "pvp" and Events.roll(self.streak, self.last_event, self.rng) or nil
+    local id = self.mode ~= "pvp"
+        and Events.roll(self.normal_wins, self.opponent.boss, self.last_event, self.rng) or nil
     self.event = id and Events.open(id, self.rng) or nil
     if id then self.last_event = id end
     self.reward = Events.draw(count, self.rng)
@@ -130,6 +158,8 @@ end
 --              ofrece Balance.most_wanted_reward_count balas en vez de Balance.reward_count (R4.8).
 --   "daily"    desafío del día (R3.3): racha PvE cuyo duelo 1 trae la condición que sale de la
 --              semilla (Daily.from_seed). Personaje y arma los pasa quien llama (Daily.from_date).
+--   "camino"   partida con final (D-122): como "pve", pero al ganar el duelo Balance.camino.duels
+--              (el del jefe final) termina con run.result = "won". Mismo azar que "pve".
 -- run.mode es el modo; run.records es false en la práctica (sin estadísticas ni desbloqueos).
 function M.new(character_id, weapon_id, seed, mode, extra)
     if seed == nil and type(weapon_id) ~= "string" then weapon_id, seed = nil, weapon_id end
@@ -144,6 +174,8 @@ function M.new(character_id, weapon_id, seed, mode, extra)
         error("personaje desconocido: " .. tostring(character_id), 2)
     end
     local self = setmetatable({}, M)
+    self.start = { character = character_id, weapon = weapon_id, seed = seed, mode = mode, extra = copy(extra) }
+    self.actions = {}
     self.rng = Rng.new(seed)
     self.character = c
     self.weapon_id = weapon_id
@@ -153,6 +185,7 @@ function M.new(character_id, weapon_id, seed, mode, extra)
     self.bullets = {}
     for i = 1, self.weapon.capacity do self.bullets[i] = c.bullets[i] or false end
     self.streak = 0
+    self.normal_wins = 0 -- victorias contra rivales que no son jefe (evento seguro, Spec 009 R4.1)
     self.seed = seed -- el desafío del día la usa como clave de la fecha (Spec 007 R3.3)
     self.player_name = nil -- nombre y aspectos para la foto (set_profile)
     self.look = {}
@@ -181,7 +214,10 @@ function M.new(character_id, weapon_id, seed, mode, extra)
         self.next_rival_id = self.next_opponent.id
     else
         roll_duel(self, 1)
-        if mode == "daily" then self.next_opponent.condition = Daily.from_seed(seed).condition end
+        if mode == "daily" then
+            self.next_opponent.condition = Daily.from_seed(seed).condition
+            self.last_condition = self.next_opponent.condition
+        end
     end
     open_load(self)
     return self
@@ -207,6 +243,7 @@ function M:close_and_spin()
     end
     self.bullets = self.load:bullets()
     self.load = nil
+    record(self, { t = "load", bullets = copy(self.bullets) })
     local c = self.character
     local def = {
         name = c.name,
@@ -222,6 +259,7 @@ function M:close_and_spin()
     local rival_weapon = Weapons[self.opponent.weapon or Weapons.default]
     local d, events = Duel.new(def, Opponents.definition(self.opponent), self.rng:random(1000000000),
         self.weapon, self.opponent.condition, rival_weapon)
+    d.actions = self.actions -- las acciones del duelo van al registro de la partida
     self.duel = d
     self.phase = "duel"
     return events
@@ -233,6 +271,7 @@ function M:finish_duel()
     if self.phase ~= "duel" or not self.duel:is_over() then
         error("el duelo no ha terminado (fase " .. self.phase .. ")", 2)
     end
+    record(self, { t = "finish" })
     self.hp = math.max(self.duel.player.hp, 0)
     Stats.add_damage(self.damage_by_bullet, self.duel.history, "player")
     -- La última carga cerrada del duelo (inicial o de recarga) es la propuesta del siguiente (R2.5).
@@ -249,8 +288,18 @@ function M:finish_duel()
         self.result = "won"
         return
     end
-    if self.opponent.boss then self.bosses_beaten[#self.bosses_beaten + 1] = self.opponent.id end
+    if self.opponent.boss then
+        self.bosses_beaten[#self.bosses_beaten + 1] = self.opponent.id
+    else
+        self.normal_wins = self.normal_wins + 1 -- cuenta para el evento seguro (R4.1)
+    end
     self.streak = self.streak + 1
+    if self.mode == "camino" and self.streak >= Balance.camino.duels then
+        -- El Camino completado (D-122): sin curación, rival siguiente, evento ni recompensa.
+        self.phase = "over"
+        self.result = "won"
+        return
+    end
     self.healed = math.min(Health.max(self), self.hp + Balance.heal_between_duels) - self.hp
     self.hp = self.hp + self.healed
     if self.challenges then
@@ -278,7 +327,9 @@ end
 -- Most Wanted o no (R4.8). Pasa a la carga. Sin azar.
 function M:challenge(photo, most_wanted)
     check_phase(self, "challenge", "no se espera ningún reto")
+    local logged = { t = "challenge", photo = copy(photo), most_wanted = most_wanted }
     self.next_opponent = Opponents.from_photo(photo, most_wanted)
+    record(self, logged)
     self.next_rival_id = self.next_opponent.id
     open_load(self)
 end
@@ -294,8 +345,10 @@ end
 -- devuelve nil y el motivo sin cambiar nada y la partida sigue en el evento (R4).
 function M:choose_event(choice)
     check_phase(self, "event", "no hay evento ahora")
+    local logged = { t = "event", choice = copy(choice) }
     local ok, why = Events.apply(self, self.event, choice)
     if not ok then return nil, why end
+    record(self, logged)
     self.event = nil
     self.phase = "reward"
     return true
@@ -304,6 +357,7 @@ end
 -- No hace nada en el evento y pasa a la recompensa.
 function M:skip_event()
     check_phase(self, "event", "no hay evento ahora")
+    record(self, { t = "skip_event" })
     self.event = nil
     self.phase = "reward"
 end
@@ -328,21 +382,25 @@ function M:choose_reward(bullet_id, discard)
         if type(discard) ~= "number" or discard < 1 or discard > b:size() or discard % 1 ~= 0 then
             error("cartuchera llena: indica qué bala sale (1.." .. b:size() .. ")", 2)
         end
+        if b:locked(discard) then error("esa bala es fija: solo la quita el Enterrador", 2) end
         b:remove(discard)
     elseif discard ~= nil then
         error("la cartuchera no está llena: no hace falta descartar", 2)
     end
     b:add(bullet_id)
+    record(self, { t = "reward", id = bullet_id, discard = discard })
     after_reward(self)
 end
 
 function M:skip_reward()
     check_phase(self, "reward", "no hay recompensa ahora")
+    record(self, { t = "skip_reward" })
     after_reward(self)
 end
 
 -- Datos simples (R1.4): personaje, arma, cartuchera, carga (la que se edita en fase "load"; si no,
 -- la última cerrada), nombre y aspectos (set_profile) y racha (duelos ganados). Es la foto de R4.1.
+-- Lleva la versión de formato de la foto y la de las reglas (Spec 011 R1.3, src/data/versions.lua).
 function M:to_data()
     local load = self.load and self.load:to_data() or {}
     if not self.load then
@@ -351,7 +409,8 @@ function M:to_data()
     local look = {}
     for layer, id in pairs(self.look) do look[layer] = id end
     return {
-        version = 2,
+        version = Versions.photo,
+        rules_version = Versions.rules,
         character = self.character.id,
         weapon = self.weapon_id,
         bandolier = self.bandolier:to_data(),

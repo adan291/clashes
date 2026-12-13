@@ -1,6 +1,6 @@
 # Revolver: diseño
 
-Estado: v0.6 (2026-12-10). Describe el juego tal como está en el código tras las Specs 001 a 007 y las tareas 1 a 8 de la Spec 008. Lo diseñado y sin construir se marca **(no hecho)**. Todos los números son provisionales y viven en `src/data/`. Las decisiones detalladas están en `DECISIONES.md`; el registro de trabajo, en `BITACORA.md`.
+Estado: v0.7 (2026-12-11). Describe el juego tal como está en el código tras las Specs 001 a 007 y las tareas 1 a 8 de la Spec 008. La v0.7 añade el diseño del online (sección "En línea", Spec 011), que aún no está construido. Lo diseñado y sin construir se marca **(no hecho)**. Todos los números son provisionales y viven en `src/data/`. Las decisiones detalladas están en `DECISIONES.md`; el registro de trabajo, en `BITACORA.md`.
 
 ## Gancho
 
@@ -22,8 +22,8 @@ Tu revólver es tu mazo. Seis recámaras, seis balas con efectos. Tú eliges qu�
 | La Horca con fotos locales y pistoleros del pueblo, racha PvP, Most Wanted local | Hecho. La foto dispara con tu arma y sin su rasgo |
 | Opciones, nombre de jugador, créditos, guardado v3 | Hecho |
 | Confirmación al salir con Esc | Hecho |
-| Servidor, fotos de otros jugadores, tablas semanales, PvP en directo | No hecho (hito 6) |
-| Registro de acciones y versión en las fotos para repetir duelos | No hecho (Spec futura) |
+| Servidor, fotos de otros jugadores, tablas semanales, PvP en directo | No hecho (hito 6, Spec `011-online`; ver "En línea") |
+| Registro de acciones y versión en las fotos para repetir duelos | No hecho (Spec 011, tareas 3 y 4) |
 
 ## Visión a largo plazo
 
@@ -32,7 +32,7 @@ Tu revólver es tu mazo. Seis recámaras, seis balas con efectos. Tú eliges qu�
 - **Most Wanted:** las fotos de más racha salen en el muro de "Se busca" con botín especial. Hecho en local.
 - **PvE:** rivales diseñados por nosotros, sin conexión. Hecho.
 - **PvP en directo:** en el alcance como futuro, sobre el servidor del hito 6, con las fotos como reserva (D-076) **(no hecho)**.
-- **Requisito desde ya:** las reglas son deterministas (misma semilla y mismas decisiones, mismo resultado, incluidas cargas y recargas) y la cartuchera y la carga se pueden guardar como datos (`run:to_data()`). Falta guardar semilla, versión y lista de acciones para que un servidor pueda repetir un duelo **(no hecho)**.
+- **Requisito desde ya:** las reglas son deterministas (misma semilla y mismas decisiones, mismo resultado, incluidas cargas y recargas) y la cartuchera y la carga se pueden guardar como datos (`run:to_data()`). Falta guardar semilla, versión y lista de acciones para que un servidor pueda repetir un duelo **(no hecho, Spec 011)**.
 
 ## Flujo de pantallas
 
@@ -54,7 +54,7 @@ La partida no tiene número fijo de duelos. Cada victoria suma 1 a la racha y si
 1. Eliges personaje y arma (la selección muestra tu mejor racha con cada personaje).
 2. Si el duelo que viene es de jefe, cartel "JEFE". Carga: ves el rival y la condición del duelo, si la hay, antes de cerrar.
 3. Duelo.
-4. Si ganas: racha +1, recuperas 6 de salud sin pasar del máximo (`heal_between_duels`, D-052), posible evento del camino (no tras un jefe), recompensa y vuelta al paso 2.
+4. Si ganas: racha +1, recuperas 12 de salud sin pasar del máximo (`heal_between_duels`, D-052, D-100, D-123), posible evento del camino (no tras un jefe), recompensa y vuelta al paso 2.
 5. Si pierdes: pantalla final.
 
 - La racha actual se ve en la carga, en el duelo y en la recompensa ("Racha N").
@@ -67,14 +67,15 @@ La partida no tiene número fijo de duelos. Cada victoria suma 1 a la racha y si
 
 | Modo | Dónde | Qué cambia |
 | --- | --- | --- |
-| `pve` | Barra del Polvorín | La racha descrita arriba |
+| `camino` | Barra del Polvorín | La partida normal (D-122): como la racha, pero al ganar el duelo 10 (El Juez, jefe final) termina en victoria ("CAMINO COMPLETADO"). Marcador "Camino N de 10". Cuenta como la racha para mejor racha, números y desbloqueos |
+| `pve` | Ruleta del Polvorín | La racha descrita arriba |
 | `daily` | Tablón del Polvorín | Racha PvE con semilla de la fecha (año*10000+mes*100+día); personaje, arma y condición del duelo 1 salen de esa semilla (el arma puede estar bloqueada: es un reto fijo). Un intento al día: se gasta al cerrar la primera carga, cuando el tambor gira; abandonar antes no lo gasta y, después, el diálogo de Esc avisa de que ya cuenta (D-092). Cuenta para la mejor racha, la pizarra y los desbloqueos |
 | `practice` | Mesa del Polvorín | Un duelo contra el rival que elijas (los 7, jefes incluidos con su condición), salud sin escalar. No guarda nada: ni números, ni desbloqueos, ni fotos |
 | `pvp` | La Horca | Ver "La Horca". Sin jefes ni eventos, con condiciones y curación; empieza siempre con la cartuchera inicial del personaje |
 
 ## Cartuchera y carga
 
-- **Cartuchera:** las balas que posees, hasta 10 (`bandolier_max`). Cada personaje empieza con 7. La selección la muestra como "Cartuchera 7/10".
+- **Cartuchera:** las balas que posees, hasta 10 (`bandolier_max`). Cada personaje empieza con 5 (D-123). La selección la muestra como "Cartuchera 5/10".
 - **Carga:** antes de cada duelo ves el tambor abierto y tu cartuchera. Pones balas en las recámaras que quieras y en el orden que quieras; puedes dejar recámaras vacías.
 - **Reserva:** las balas de la cartuchera que no están en el tambor. No disparan, pero se pueden meter al recargar. Las cargas iniciales llenan las 6 recámaras y dejan 1 bala de reserva.
 - La carga empieza rellena con la última carga cerrada (la inicial, la del duelo anterior o la de su última recarga).
@@ -100,7 +101,7 @@ El jugador elige arma en la selección (Q W E R), junto al personaje. Parámetro
 | Revólver | 6 en círculo | Sí | 2 | 1 recámara | 1 turno | +0 | Desde el principio |
 | Recortada | 2 caños independientes | No | 0 | Izquierdo, derecho o ambos (Espacio / D / F) | 1 turno | -2 | Mejor racha de 3 |
 | Carabina | 8 en fila, no circular | No (recargar vuelve a la 1) | 0 | 1 recámara | 1 turno | +0 | Mejor racha de 6 |
-| Trilladora | 12 en círculo | No | 0 | 3 recámaras seguidas | 2 turnos | -2 | Mejor racha de 10 |
+| Trilladora | 9 en círculo (3 ráfagas, D-103) | No | 0 | 3 recámaras seguidas | 3 turnos | -2 | Mejor racha de 10 |
 
 - Desbloqueo con la mejor racha de cualquier personaje. Las bloqueadas se ven en la selección con su condición.
 - **Arma no circular:** sin balas por delante del puntero, la recarga es obligatoria. La Recortada es la excepción: recarga solo cuando sus dos caños están gastados o vacíos.
@@ -109,7 +110,7 @@ El jugador elige arma en la selección (Q W E R), junto al personaje. Parámetro
 - **Trilladora:** "Ahora" describe el disparo entero: "Un disparo de 3: A + B + C".
 - **Recarga de varios turnos:** quien recarga pierde `reload_turns - 1` turnos y el otro los juega seguidos; a quien espera no se le aplican quemaduras, mechas ni pérdida de escudo.
 - **El Tahúr** no tiene efecto con Recortada, Carabina ni Trilladora (no giran).
-- **Equilibrio:** objetivo: ninguna combinación de personaje y arma debe tener una racha mediana de más del doble que la peor. Tras D-093, el `check.ps1` de 200 partidas mide 3,00 (El Chico con Recortada 9,0 frente a La Viuda con Trilladora 3,0): **fuera de rango**. Es una consecuencia medida de devolver la elección de caño; no se ha aplicado otro ajuste de balance sin decisión del usuario. La medida se revisa en la futura Spec 009.
+- **Equilibrio:** objetivo: ninguna combinación de personaje y arma debe tener una racha mediana de más del doble que la peor. Tras D-093, el `check.ps1` de 200 partidas mide 3,00 (El Chico con Recortada 9,0 frente a La Viuda con Trilladora 3,0): **fuera de rango**. Es una consecuencia medida de devolver la elección de caño; no se ha aplicado otro ajuste de balance sin decisión del usuario. La medida se revisa en la futura Spec 009. Con `--sim 2000` (Spec 009, D-103) mide 2,75 (El Chico con Trilladora 11,0 frente a La Viuda con Revólver 4,0): sigue **fuera de rango**.
 
 ### El arma del rival
 
@@ -159,7 +160,7 @@ Por turnos. Empieza el jugador.
 | Rebote | 1 de daño. Tu siguiente disparo con daño hace +2 |
 | Doble | Dos impactos de 1 de daño (el escudo se aplica a cada uno) |
 | Fuego | 1 de daño. El rival se quema: 1 de daño al inicio de sus 2 próximos turnos |
-| Dinamita | Enciende una mecha: 5 de daño al rival al inicio de tu turno dentro de 2 turnos tuyos. Las mechas se acumulan sin tope |
+| Dinamita | Enciende una mecha: 5 de daño al rival al inicio de tu turno dentro de 2 turnos tuyos. Como mucho 2 mechas tuyas encendidas a la vez: con 2, la siguiente Dinamita no prende (D-100) |
 | Punta hueca | 4 de daño si el rival no tiene escudo, 1 si lo tiene |
 | Plata | 1 de daño +1 por recámara vacía o gastada de tu tambor, sin contar la que dispara (máx. +3, D-030) |
 | Esquiva | No dispara. El siguiente daño que recibas en el duelo (disparo, quemadura o mecha) queda anulado; no se acumula (D-048) |
@@ -174,13 +175,14 @@ Por turnos. Empieza el jugador.
 
 En la selección: El Chico, El Tahúr, La Viuda y Juana Desastre (D-074). El Predicador está en `locked`: no sale en la selección ni en el desafío, sí en la simulación. Cómo se desbloquea está **sin decidir**.
 
-| Personaje | Salud | Cartuchera inicial (7) | Carga inicial (recámaras 1 a 6) | Reserva | Regla propia |
-| --- | --- | --- | --- | --- | --- |
-| El Chico | 10 | Plomo x4, Rebote, Fogueo x2 | Plomo, Fogueo, Plomo, Rebote, Plomo, Plomo | Fogueo | La recámara 1 dispara dos veces seguidas |
-| El Tahúr | 11 | Plomo x3, Fogueo x2, Doble, Rebote | Plomo, Fogueo, Doble, Plomo, Rebote, Plomo | Fogueo | En cada giro ve dos resultados al azar y elige uno |
-| La Viuda | 9 | Plomo x3, Fogueo x2, Fuego, Punta hueca | Plomo, Fuego, Plomo, Punta hueca, Fogueo, Plomo | Fogueo | Su recarga obligatoria no le cuesta el turno; no puede recargar por voluntad |
-| Juana Desastre | 9 | Plomo x3, Fogueo x3, Rebote | Plomo, Fogueo, Plomo, Rebote, Fogueo, Plomo | Fogueo | Su Plomo también le da 1 de escudo y su Fogueo también hace 1 de daño |
-| El Predicador (bloqueado) | 9 | Plomo x4, Fogueo x2, Doble | Plomo, Plomo, Plomo, Fogueo, Fogueo, Doble | Plomo | Repetir la bala del disparo anterior le suma +1 |
+Todos empiezan con la misma cartuchera, Plomo x4 y Fogueo, cargada como Plomo, Plomo, Fogueo, Plomo, Plomo y la recámara 6 vacía, sin reserva (D-123). El Plomo es fijo: no sale al descartar ni al cambiar en la recompensa, el vendedor o la diligencia; solo lo quita el Enterrador, que no deja la cartuchera por debajo de 4.
+| Personaje | Salud | Regla propia |
+| --- | --- | --- |
+| El Chico | 20 | La recámara 1 dispara dos veces seguidas |
+| El Tahúr | 21 | En cada giro ve dos resultados al azar y elige uno |
+| La Viuda | 19 | Su recarga obligatoria no le cuesta el turno; no puede recargar por voluntad |
+| Juana Desastre | 19 | Su Plomo también le da 1 de escudo y su Fogueo también hace 1 de daño |
+| El Predicador (bloqueado) | 19 | Repetir la bala del disparo anterior le suma +1 |
 
 La salud máxima en la partida es la del personaje más el `max_hp_mod` del arma.
 
@@ -207,13 +209,13 @@ Todos tienen por ahora revólver de 6 y comportamiento `fixed`: disparan y recar
 
 - **Tramos:** 1, duelos 1 a 3; 2, duelos 4 a 7; 3, del 8 en adelante. En cada duelo sale uno del tramo al azar, sin repetir el anterior.
 - **Jefes:** cada 5 duelos, por turno (sin azar). Su recompensa ofrece 4 balas. Tras un jefe no hay evento.
-- **Escalado:** desde el duelo 8, +1 de salud cada 2 duelos (8 y 9: +1; 10 y 11: +2...), también a los jefes.
+- **Escalado:** desde el duelo 2, +1 de salud cada 2 duelos (2 y 3: +1; 4 y 5: +2; duelo 10: +5), también a los jefes (D-123). Salud base de los rivales y curación entre duelos (12) en `src/data/rivals.lua` y `src/data/run.lua`.
 - Ningún rival lleva todavía Esquiva, Whisky ni Lazo.
-- **Curva:** casi todas las rachas mueren en el primer jefe y nadie pasa del Juez (B2 de la auditoría). La Spec 009 aprobada medirá distribución, IA de rival y balance de balas; absorbe la antigua Spec 010.
+- **Curva:** medida con el bot y el revólver (`--sim 2000`, D-100): pasan el jefe 1 entre el 40 % y el 72 % según el personaje, llegan al duelo 10 entre el 14 % y el 34 %, y vencen a El Juez entre el 6 % y el 21 %. Objetivos de la Spec 009 R5.2.
 
 ## Condiciones del duelo (3)
 
-Desde el duelo 2, un duelo que no es de jefe trae condición con probabilidad 1 de 3. Los jefes traen siempre la suya. Afectan a los dos por igual (D-049).
+Desde el duelo 2, un duelo que no es de jefe trae condición con probabilidad 1 de 3. Los jefes traen siempre la suya. Dos duelos seguidos nunca tienen la misma condición: el duelo anterior a un jefe no saca la del jefe (D-099). Afectan a los dos por igual (D-049).
 
 | Condición | Efecto |
 | --- | --- |
@@ -225,14 +227,14 @@ Desde el duelo 2, un duelo que no es de jefe trae condición con probabilidad 1 
 
 ## Eventos del camino (4)
 
-Tras ganar un duelo que no es de jefe, y tras la curación, hay un 40 % de evento antes de la recompensa. Sale uno al azar, sin repetir el anterior. Cada evento es una pantalla con una frase, sus opciones y "Seguir" (Espacio) (D-050, D-053).
+Tras ganar un duelo que no es de jefe, y tras la curación, hay evento antes de la recompensa: seguro cada 2 victorias contra rivales que no son jefe (con jefes en 5 y 10, tras los duelos 2, 4, 7, 9, 12, 14...) y un 25 % en las demás (D-099). Tras un jefe, nunca. Sale uno al azar, sin repetir el anterior. Cada evento es una pantalla con una frase, sus opciones y "Seguir" (Espacio) (D-050, D-053).
 
 | Evento | Opciones |
 | --- | --- |
 | Vendedor ambulante | Ofrece 4 balas. Cambias hasta 2 de tu cartuchera por 2 suyas, o nada |
 | Diligencia | Trae 3 balas. Coges 1, o la asaltas: pierdes 3 de salud (sin bajar de 1) y te quedas las 3 |
 | Saloon | Curas 3, o pagas 2 de salud para que una bala que elijas haga +1 en el duelo siguiente (Esquiva no se puede elegir) |
-| Enterrador | Quitas una bala de tu cartuchera para siempre, o no. La cartuchera nunca baja de 6 |
+| Enterrador | Quitas una bala de tu cartuchera para siempre (también un Plomo), o no. La cartuchera nunca baja de 4 |
 
 - En recompensa y eventos, el número de las balas que ya están en el tambor sale gris y subrayado.
 
@@ -243,7 +245,7 @@ Tras ganar un duelo: 3 balas distintas al azar del grupo Rebote, Doble, Fuego, D
 ## Mejor racha, números y trofeos
 
 - **Guardado** (`best.txt`, versión 3, con `love.filesystem`): mejor racha por personaje, desbloqueos, aspectos equipados, nombre, opciones distintas de su valor por defecto, estadísticas, mejor racha PvP y desafío del día. Lee las versiones 1 y 2 y migra al guardar. Un archivo dañado se ignora sin error. El silencio de M y N va aparte, en `prefs.txt` (D-070, D-081). Las fotos, en `photos.txt`.
-- **Pizarra** (Tus números): partidas, jefes vencidos, mejor bala (más daño total), rival que más te ha ganado y mejor racha por personaje y arma. Cuentan la racha PvE y el desafío del día (D-084).
+- **Piano** (Tus números, partitura): partidas, jefes vencidos, mejor bala (más daño total), rival que más te ha ganado y mejor racha por personaje y arma. Cuentan la racha PvE y el desafío del día (D-084).
 - **Pared de trofeos:** un cartel por jefe ("CAZADO" con veces, o "SE BUSCA" sin vencer) y los aspectos por capa, con lo que piden los que faltan.
 
 ## La calle y los dos saloones
@@ -268,17 +270,18 @@ No hecho: "texto más grande" (D-081) y reasignar teclas.
 
 | Zona (tecla) | Qué hace |
 | --- | --- |
-| Barra (1) | Jugar una racha (`pve`) |
-| Pizarra (2) | Tus números |
-| Tablón (3) | Desafío del día (`daily`), sin conexión. Subir la puntuación a una tabla es del hito 6 **(no hecho)** |
-| Mesa (4) | Práctica (`practice`) |
-| Pared (5) | Trofeos |
+| Barra (1) | El Camino (`camino`): la partida normal, 10 duelos con final (D-122) |
+| Ruleta (2) | La Racha (`pve`): duelos sin fin hasta perder |
+| Piano (3) | Tus números, en una partitura (antes pizarra, D-122) |
+| Tablón (4) | Desafío del día (`daily`), sin conexión. Subir la puntuación a una tabla es del hito 6 **(no hecho)** |
+| Mesa (5) | Práctica (`practice`) |
+| Pared (6) | Trofeos |
 
 Retroceso vuelve a la calle.
 
 ### La Horca (PvP con fotos)
 
-- **Fotos:** al ganar un duelo en `pve`, `pvp` o `daily` se guarda tu nombre (o "Forastero"), personaje, arma, aspecto, cartuchera, carga y racha (`run:to_data()`, `photos.txt`, hasta 200; las más antiguas se descartan). Hay además 20 **pistoleros del pueblo** de prueba (`src/data/townsfolk.lua`, rachas 0 a 16) marcados como tales para no engañar a nadie.
+- **Fotos:** al ganar un duelo en `pve`, `pvp` o `daily` se guarda tu nombre (o "Forastero"), personaje, arma, aspecto, cartuchera, carga y racha (`run:to_data()`, `photos.txt`, hasta 200; las más antiguas se descartan). Hay además 20 **pistoleros del pueblo** de prueba (`src/data/townsfolk.lua`, rachas 0 a 16) marcados como tales para no engañar a nadie. Los de racha 9 o más llevan una carga mejorada con balas de su cartuchera, como la tendría un jugador a esa altura (D-102).
 - **Nombre:** la primera vez se pide (3 a 16 caracteres: letras, también con tilde y ñ, números y espacios).
 - **Mesas:** 4 a 6 pistoleros con nombre, personaje, arma, racha y recompensa, emparejados con tu racha (siempre el más cercano por encima y por debajo si existen). "Renovar" (R) cambia la sala y espera 15 s.
 - **Muro de "Se busca"** (W): las 10 fotos de más racha. Son los Most Wanted: ganarles da 4 balas de recompensa.
@@ -286,8 +289,24 @@ Retroceso vuelve a la calle.
 - **Retar:** selección en modo PvP, carga normal con tu cartuchera y duelo. La máquina dispara la foto con el bot del rival y su carga guardada, con la salud de su personaje y arma, sin jefe ni condición.
 - **Racha PvP** (D-077, D-087): separada de la PvE. Tras ganar y elegir recompensa se vuelve a La Horca con la racha en curso y se elige el siguiente reto. Retroceso dos veces deja la racha. Perder la termina. Solo guarda su mejor marca (`pvp.best`): no toca la mejor racha del personaje, la pizarra ni los desbloqueos.
 - **Limitación conocida:** con armas de fila las rachas PvP del bot llegan al tope de 50 (B3 de la auditoría, Spec 009). La foto conserva ya su arma y rasgo de personaje; falta que el bot decida los caños de la Recortada como el bot del jugador.
-- **No hecho (hito 6):** fotos de otros jugadores, servidor, tabla semanal, Most Wanted global, "el que cazó a X" en el cartel, posición y "te retaron N veces" en la ficha, moderación de nombres, verificación de duelos en servidor.
-- **PvP en directo (no hecho, hito 6, D-076):** al entrar se buscaría rival en directo un tiempo corto (provisional 20 s) y, si no hay nadie, se ofrecería retar a una foto; la foto siempre se marca como "foto". Carga simultánea (máx. 45 s), turnos con reloj (20 s), abandonar cuenta como derrota. El servidor ejecuta las reglas y los clientes solo envían decisiones. LÖVE 11.5 trae `enet`, sin librerías nuevas.
+- **No hecho (hito 6):** fotos de otros jugadores, servidor, tabla semanal, Most Wanted de la semana, "el que cazó a X" en el cartel, posición y "te retaron N veces" en la ficha, filtro de nombres, verificación de duelos en servidor. Ver "En línea".
+- **PvP en directo (no hecho, hito 6, D-076):** ver "En línea".
+
+## En línea (no hecho, hito 6)
+
+Diseñado en la Spec `.kiro/specs/011-online/` (borrador, pendiente de aprobación). Los detalles están en sus `requirements.md` y `design.md`. Aquí va solo el resumen. Todos los tiempos son provisionales y configurables. Decisiones D-104 a D-112.
+
+- **Orden:** primero el asíncrono con fotos verificadas, después el directo. Las fotos son la reserva del directo (D-076, D-108).
+- **Servidor autoritativo con el mismo código:** el servidor es el propio juego arrancado con `--server`, sin ventana ni audio, con `enet` de LÖVE 11.5 y sin librerías nuevas (D-104, D-105). Los mensajes usan un formato de texto propio con tamaño máximo y se validan uno a uno. Nada de lo que manda el cliente se ejecuta ni se carga como código (D-106). El servidor limita conexiones y mensajes por segundo, guarda en disco con escritura segura y lleva un registro sin datos personales. Su configuración está en `server.cfg`.
+- **Verificación por repetición:** `Run` y `Duel` guardan un registro de acciones. Con la semilla y ese registro, el servidor repite la partida con las mismas reglas y rechaza la que no da el mismo resultado. Fotos, `to_data()` y registro llevan `version` y `rules_version`, y se rechaza una versión distinta de la del servidor (D-107). Antes de nada hay que comprobar que la misma semilla da lo mismo en Windows y en Linux. Así no se pueden inventar resultados, pero sí se puede jugar con un bot perfecto.
+- **Identidad:** la primera conexión da un identificador y un token aleatorio que el cliente guarda en local. No hay contraseña, correo ni IP guardada. Perder el token es perder la identidad. El nombre de La Horca se registra en el servidor, único y con un filtro básico de palabras (D-109).
+- **Asíncrono:** al ganar un duelo con conexión se suben la foto y el registro, y el servidor los verifica. Las mesas (emparejadas por racha) y el muro de Most Wanted de la semana vienen del servidor. Los rivales de otros jugadores llevan su nombre y los del pueblo se marcan como del pueblo. Retar a una foto se juega en el cliente y el servidor repite el registro para apuntar el resultado. La racha PvP oficial es la del servidor. Las pantallas siguen usando solo `photos.list` y `photos.save`.
+- **Tabla semanal:** racha PvP, con reinicio el lunes a las 00:00 UTC. Muestra tu puesto y los 10 primeros (D-111).
+- **Desafío del día en línea:** usa la fecha del servidor. El servidor controla que haya un intento por jugador y día, y lleva la tabla del día.
+- **Sin conexión:** todo sigue con fotos locales (Spec 007) y la interfaz dice "sin conexión". En Opciones está la dirección del servidor, vacía por defecto (sin conexión).
+- **Directo:** "Buscar duelo en directo" en La Horca pone al jugador en cola por racha PvP cercana. Si nadie aparece en 20 s, se ofrece retar a una foto o seguir esperando, nunca en silencio. El servidor crea el duelo con su semilla y es el único que ejecuta las reglas. Los clientes envían decisiones y reciben los mismos eventos que hoy anima la pantalla, filtrados por lado: del tambor rival solo llega lo que hoy se ve (intención y siguiente). Carga simultánea de 45 s y turnos de 20 s; si se acaba el reloj, el servidor dispara la recámara actual. Tras una desconexión hay 30 s para volver y después cuenta como derrota; abandonar también es derrota. Las victorias suman a la misma racha PvP y la ficha cuenta cuántas fueron en directo (D-076, D-110).
+- **Alojamiento:** lo elige el usuario en la tarea 9 entre tres opciones: su PC con VPN privada, Docker con VPN o un servidor alquilado pequeño. La guía por defecto no pide abrir puertos del router y no se alquila nada hasta que la prueba en casa lo justifique (D-112).
+- **Fuera de alcance:** cuentas con contraseña o datos personales, chat, moderación avanzada, Steam, cifrado propio (en pruebas se usa una VPN), servidores públicos para desconocidos, móviles y más de un servidor.
 
 ## Pistoleros
 
@@ -352,3 +371,4 @@ Cada disparo debe verse sin leer texto:
 - Spec 007: ¿entrar por la puerta de un saloon hace que apetezca otra partida? ¿Retar a una foto se siente distinto de un rival diseñado?
 - Spec 008: quedan capturas de curación/escudo en el duelo y la prueba global de usuario se hará tras cerrar las Specs aprobadas.
 - Spec 009: rivales y ritmo de la racha; incluye armas por lado, IA rival, curva, equilibrio de balas, desbloqueos y PvP. Absorbe la antigua Spec 010.
+- Spec 011 (hito 6): ¿retar a las construcciones de otros jugadores es más divertido que la racha contra el pueblo? Éxito: tres o más amigos juegan una semana, se retan entre sus fotos, salen en la tabla semanal y juegan al menos 5 duelos en directo sin partidas rechazadas por error ni caídas del servidor.

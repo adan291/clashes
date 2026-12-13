@@ -31,54 +31,55 @@ Si una tarea en Auto falla dos veces en lo mismo, repetirla en Opus.
 
 ## Tareas
 
-- [ ] 1. Diseño al día
+- [x] 1. Diseño al día
   - Pasar el online a `DISENO.md` y `ROADMAP.md` (hito 6), registrar las decisiones de esta Spec. Sin código.
 
-- [ ] 2. Determinismo entre sistemas — pide aprobación
+- [x] 2. Determinismo entre sistemas — pide aprobación
   - Herramienta que juega N partidas del bot y escribe un resumen por partida. Ejecutarla en Windows y en Linux (WSL o contenedor) con LÖVE 11.5 y comparar. Si no coinciden, **parar**: hará falta un generador propio en Lua y es una decisión del usuario.
   - _R1.5_
 
-- [ ] 3. Registro de acciones y repetición
+- [x] 3. Registro de acciones y repetición
   - Registro en `Run` y `Duel`, `src/rules/replay.lua`, prueba de 200 partidas repetidas.
   - _R1.1, R1.2_
 
-- [ ] 4. Versiones y módulo de sesión
+- [x] 4. Versiones y módulo de sesión
   - `version` y `rules_version` en `to_data`, fotos y registro; `src/session.lua` saca los guardados de las pantallas. Las pruebas existentes no cambian de resultado.
   - _R1.3, R1.4_
 
-- [ ] 5. Protocolo y servidor mínimo
+- [x] 5. Protocolo y servidor mínimo
   - `--server`, `src/net/protocol.lua` con pruebas de mensajes malformados, servidor que acepta conexiones y responde a un ping, límites y `server.cfg`. Prueba local: un servidor y dos clientes sin ventana en el mismo PC.
   - _R2_
 
-- [ ] 6. Identidad y nombre
+- [x] 6. Identidad y nombre
   - Token local, registro del nombre único con filtro, dirección del servidor en Opciones, indicador "sin conexión".
   - _R3, R6.4_
 
-- [ ] 7. Fotos online verificadas
+- [x] 7. Fotos online verificadas
   - Subir foto y registro al ganar; repetición en el servidor; La Horca con mesas y Most Wanted del servidor detrás de la interfaz de `photos`; caída a local sin conexión. Pruebas con fotos válidas, alteradas y de otra versión.
   - _R4.1 a R4.3, R4.6, R4.7_
 
-- [ ] 8. Tabla semanal y desafío del día online
+- [x] 8. Tabla semanal y desafío del día online
   - Tabla PvP semanal, reinicio en UTC, desafío con fecha y control del servidor. Pantallas con tu puesto y los 10 primeros.
   - _R4.4, R4.5_
 
-- [ ] 9. Alojamiento para pruebas — pide aprobación
+- [x] 9. Alojamiento para pruebas — pide aprobación
   - Redactar `docs/SERVIDOR.md` con las tres opciones del diseño (coste, esfuerzo, seguridad). **Parar hasta que el usuario elija.** Después, documentar y probar la elegida (por ejemplo, Dockerfile y guía de Tailscale) y la copia de los datos.
   - _R6_
 
-- [ ] 10. Prueba asíncrona con amigos
-  - Exe nuevo con `tools/build.ps1`, servidor alojado, una semana de juego. Registrar notas, fotos rechazadas y fallos. Decidir si se sigue con el directo.
+- [-] 10. Prueba asíncrona con amigos
+  - Fase 1 (D-120): exe nuevo con `tools/build.ps1` y prueba sin conexión, sin servidor ni VPN: los amigos solo instalan el juego. Registrar notas y fallos en `docs/PRUEBA-AMIGOS.md`.
+  - Fase 2, solo cuando el usuario dé el visto bueno a la fase 1: valorar hostear el servidor para que los amigos se conecten desde el propio juego, y hacer la semana de juego en línea. Registrar fotos rechazadas y fallos. Decidir si se sigue con el directo.
   - _Criterio de éxito (parte asíncrona)_
 
-- [ ] 11. Directo: cola y emparejamiento
+- [x] 11. Directo: cola y emparejamiento
   - Cola por racha, espera configurable, oferta de foto si no hay nadie, cancelar la búsqueda.
   - _R5.1_
 
-- [ ] 12. Directo: duelo con reloj
+- [x] 12. Directo: duelo con reloj
   - El servidor ejecuta el duelo; los clientes envían decisiones y animan eventos filtrados; carga simultánea y turnos con reloj; disparo automático al agotarse. Prueba con dos clientes sin ventana.
   - _R5.2 a R5.4, R5.6_
 
-- [ ] 13. Directo: desconexión y abandono
+- [x] 13. Directo: desconexión y abandono
   - Reconexión en 30 s, derrota después, abandono como derrota. Pruebas cortando un cliente.
   - _R5.5_
 

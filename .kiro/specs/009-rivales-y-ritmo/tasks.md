@@ -39,35 +39,34 @@ Si una tarea en Auto falla dos veces en lo mismo, repetirla en Opus.
   - Niveles `fixed`, `steady` y `tactical` en las reglas, con eventos y líneas de registro; recarga del rival con tambor completo; intención honesta. Pruebas de cada nivel.
   - _R3_
 
-- [ ] 4. Rivales nuevos (diseño) — pide aprobación
+- [x] 4. Rivales nuevos (diseño) — pide aprobación
+  - Aprobada por el usuario como dirección (2026-12-10, D-097): identidades, armas, niveles y frases. Las saludes quedan para las tareas 7 y 8.
   - Propuesta en `Revolver/docs/propuestas/` con los rivales de cada tramo y los jefes: tambor, arma, nivel, idea o combo y frase. Simularla antes de presentarla. **Parar hasta que el usuario la apruebe.**
   - _R2_
 
-- [~] 5. Rivales nuevos (datos y frases)
+- [x] 5. Rivales nuevos (datos y frases)
   - Implementada antes de aprobar la tarea 4 (2026-12-10). Se da por buena solo si el usuario aprueba la propuesta de la tarea 4 sin cambios.
+  - Cerrada el 2026-12-11: El Juez pasa a los datos de la propuesta (D-098). Se corrige además una mecha fantasma de Dinamita en la decisión del rival `tactical` (`BITACORA.md`).
   - Rivales aprobados en `src/data/rivals.lua`, tramos, sin repetir hasta ver todos, frase en la carga. Pruebas.
   - _R2.5, R2.6_
 
-- [ ] 6. Ritmo del camino
+- [x] 6. Ritmo del camino
   - Evento seguro cada 2 victorias normales, probabilidad en las demás, condiciones sin repetir seguidas. Pruebas.
   - _R4.1, R4.2_
 
-- [ ] 7. Curva medida en la simulación
+- [x] 7. Curva medida en la simulación
   - `--sim` con la distribución de R5.1 por personaje; aviso y fallos de R5.3 en `check.ps1`; bot de la Trilladora arreglado o anotado; bot con valores variables e informe por bala (R6.2).
   - _R5.1, R5.3, R5.4, R6.2_
 
-- [ ] 8. Equilibrio de la curva y de las balas
+- [x] 8. Equilibrio de la curva y de las balas
   - Ajustar salud, curación, escalado y tope de mechas hasta los objetivos de R5.2 y R6.3. Registrar cada cambio con su medida.
   - _R5.2, R6.1, R6.3_
 
-- [ ] 9. Desbloqueos y PvP
+- [x] 9. Desbloqueos y PvP
   - Umbral de las armas según la curva nueva; racha PvP sin combinaciones que lleguen al tope más del 10 %.
   - _R7_
 
-- [ ] 10. Intención y giro inicial en pantalla
+- [x] 10. Intención y giro inicial en pantalla
   - Línea y resaltado del giro inicial; giros y recargas del rival visibles; intención con varias balas y daño total, también en el "Ahora" de la Trilladora. Capturas revisadas.
   - _R4.3, R8_
 
-- [ ] 11. Prueba del usuario
-  - Tres rachas. Registrar respuestas en `ESTADO.md` y proponer ajustes.
-  - _Criterio de éxito_

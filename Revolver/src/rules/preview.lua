@@ -83,6 +83,36 @@ function M.current(duel, side, slot)
     return s
 end
 
+-- Preview.volley(duel, side, n): qué haría ahora un disparo de `n` recámaras seguidas de `side`
+-- (Trilladora, Spec 009 R8), sin hacerlo. Resuelve cada recámara con Duel.shot_events sobre copias
+-- de los dos combatientes, en orden, con lo que deja la anterior (escudo, Rebote, lazo, gasto).
+-- n se recorta como en el duelo (Duel.volley_count) y se corta si un lado cae a 0.
+-- Devuelve { count, shots = { { slot, bullet, spent, lassoed, total } }, total, absorbed, dodged,
+-- shield, heal }: total = daño bruto de todas (como Preview.current); absorbed y dodged = lo que
+-- paran el escudo y la Esquiva del blanco; shield y heal = lo que gana el tirador (nil si nada).
+function M.volley(duel, side, n)
+    local shooter = deep_copy(duel:fighter(side))
+    local target = deep_copy(duel:fighter(side == "player" and "rival" or "player"))
+    n = Duel.volley_count(shooter.cylinder, n or 1)
+    local out = { count = n, shots = {}, total = 0, absorbed = 0, dodged = 0 }
+    for k = 1, n do
+        local events = Duel.shot_events(shooter, target, k, n)
+        local fire = events[1]
+        local s = summarize(events, shooter.side, fire.bullet, fire.slot)
+        out.shots[k] = { slot = fire.slot, bullet = fire.bullet, spent = fire.was_spent or false,
+            lassoed = fire.lassoed or false, total = s.total }
+        out.total = out.total + s.total
+        for _, h in ipairs(s.hits) do
+            out.absorbed = out.absorbed + (h.absorbed or 0)
+            out.dodged = out.dodged + (h.dodged or 0)
+        end
+        if s.shield then out.shield = (out.shield or 0) + s.shield end
+        if s.heal then out.heal = (out.heal or 0) + s.heal end
+        if shooter.hp <= 0 or target.hp <= 0 then break end
+    end
+    return out
+end
+
 -- Preview.plan(bullets, opts): modificadores por orden del tambor y nominal de cada recámara, para
 -- la carga y para "Luego"/"Después". No es un pronóstico del duelo: supone una vuelta en orden.
 -- bullets: lista de recámaras (id o false). opts = { trait, chain_bonus, bonus = {bullet_id, amount},

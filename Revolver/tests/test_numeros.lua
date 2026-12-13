@@ -231,7 +231,7 @@ function S.test_pizarra_y_pared_se_abren_desde_el_polvorin_y_vuelven()
     with_tmp(function()
         Save.save_progress({ best = {}, unlocked = { hat_bombin = true }, equipped = {},
             stats = { games = 4, boss_capitan = 1, bosses = 1 } })
-        for key, mod in pairs({ ["2"] = StatsView, ["5"] = TrophiesView }) do
+        for key, mod in pairs({ ["3"] = StatsView, ["6"] = TrophiesView }) do
             local go = capture(function() view(Polvorin, 7):keypressed(key) end)
             t.eq(go and go.screen, mod, "tecla " .. key)
             t.eq(go.args[1], 7, "lleva la semilla")
@@ -248,7 +248,7 @@ function S.test_pizarra_y_pared_se_abren_desde_el_polvorin_y_vuelven()
         t.eq(view(StatsView, 7).board.games, 4, "lee el guardado")
         local tr = view(TrophiesView, 7).trophies
         t.eq(tr.bosses[1].wins, 1); t.eq(tr.cosmetics[1].unlocked, true)
-        t.eq(view(Polvorin, 7, 5).sel, 5)
+        t.eq(view(Polvorin, 7, 6).sel, 6)
         t.eq(view(Polvorin, 7, 99).sel, 1)
     end)
 end

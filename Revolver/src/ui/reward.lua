@@ -82,7 +82,7 @@ end
 
 -- Racha junto al título (R1.3) y siguiente rival, con "jefe" si lo es (R2.5).
 function M.streak_label(run)
-    return Text.streak(run.streak)
+    return Text.progress(run)
 end
 
 function M.next_rival_label(run)
@@ -221,7 +221,8 @@ function M:activate(t)
     if t.kind == "bullet" then
         if self.step == "pick" or t.id ~= self.chosen then return self:choose(t.id) end
     elseif t.kind == "loop" then
-        self.out = t.pos
+        -- D-123: el Plomo es fijo; no se marca para salir.
+        if not self.run.bandolier:locked(t.pos) then self.out = t.pos end
     elseif t.kind == "confirm" then
         self:confirm()
     elseif t.kind == "back" then
@@ -318,6 +319,16 @@ local function draw_belt(self, F)
         local id = list[p]
         if id then
             Sprites.draw("cart_" .. id, r.x, r.y, 2)
+            if self.step == "discard" and Bandolier.is_locked_id(id) then
+                -- Fija (D-123): candado pequeño encima y sin marca al pasar.
+                Style.color("sombra", 0.45)
+                love.graphics.rectangle("fill", r.x, r.y, r.w, r.h)
+                Style.color("laton_claro")
+                love.graphics.rectangle("fill", r.x + r.w / 2 - 4, r.y + r.h / 2 - 1, 8, 6)
+                love.graphics.setLineStyle("rough")
+                love.graphics.rectangle("line", r.x + r.w / 2 - 2.5, r.y + r.h / 2 - 5.5, 5, 5)
+                if hover == p then hover = nil end
+            end
             if self.out == p or hover == p then
                 Style.color(self.out == p and "sello" or "laton_claro")
                 love.graphics.setLineStyle("rough")
@@ -356,7 +367,7 @@ local function draw_info(self, F)
                 .. (slot and ("La recámara " .. slot .. " quedará vacía; podrás recargarla.") or "Tu tambor no cambia.")
             ink = "tinta"
         else
-            text = "Elige qué bala sale de la cartuchera: 1-9 y 0, o clic en un cartucho."
+            text = "Elige qué bala sale de la cartuchera: 1-9 y 0, o clic en un cartucho. El Plomo es fijo: solo lo quita el Enterrador."
             ink = "sello"
         end
     else

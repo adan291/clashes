@@ -46,17 +46,22 @@ Play "Evento del camino" "check_evento.png" @("--char", "chico", "--seed", "1", 
 Play "Pantalla final" "check_final.png" @("--char", "chico", "--seed", "1", "--final", "--keys", "wait")
 
 # Simulacion: el aviso FUERA DE RANGO se repite al final, sin hacer fallar el check (R4.2).
-Write-Output "== Simulacion"
-$simOut = & $lovec $root --sim 200 2>&1 | ForEach-Object { "$_" }
+Write-Output "== Simulacion (2000 partidas)"
+$simOut = & $lovec $root --sim 2000 2>&1 | ForEach-Object { "$_" }
 if ($LASTEXITCODE -ne 0) { $failures += "Simulacion (exit $LASTEXITCODE)" }
 $simOut | ForEach-Object { Write-Output $_ }
 $outOfRange = @($simOut | Where-Object { $_ -match "FUERA DE RANGO" })
+$curveFails = @($simOut | Where-Object { $_ -match "^FALLO DE CURVA" })
 
 if ($outOfRange.Count -gt 0) {
     Write-Output ""
-    Write-Output "AVISO: la simulacion da FUERA DE RANGO (no hace fallar el check; se revisa en la Spec 009, tarea 7):"
+    Write-Output "AVISO: la simulacion da FUERA DE RANGO respecto a los objetivos de la curva (Spec 009 R5.2), a la relacion de armas, al desbloqueo de la Trilladora (R7.1) o al tope PvP (R7.2); no hace fallar el check (Spec 009 R5.3):"
     $outOfRange | ForEach-Object { Write-Output "  $($_.Trim())" }
     Write-Output ""
+}
+# R5.3: solo falla si un personaje gana menos del 50 % o mas del 99 % del duelo 1.
+if ($curveFails.Count -gt 0) {
+    $curveFails | ForEach-Object { $failures += $_.Trim() }
 }
 
 if ($failures.Count -gt 0) {

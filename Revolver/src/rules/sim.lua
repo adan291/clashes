@@ -4,6 +4,8 @@ local Bot = require("src.rules.bot")
 local Characters = require("src.data.characters")
 local Weapons = require("src.data.weapons")
 local Townsfolk = require("src.data.townsfolk")
+local Curve = require("src.data.curve")
+local Rng = require("src.rules.rng")
 
 local M = {}
 
@@ -65,6 +67,7 @@ function M.run(n, random, weapons)
             if c > worst_count then worst, worst_count = duel, c end
         end
         report[#report + 1] = {
+            streaks = all,
             median_streak = median(all),
             past_boss1 = boss1,
             over20 = over20,
@@ -132,6 +135,11 @@ function M.format_matrix(report)
         end
         lines[#lines + 1] = line
     end
+    for _, w in ipairs(weapons) do
+        if Curve.unreliable_bot[w] then
+            lines[#lines + 1] = string.format("  Bot no fiable con %s: %s.", Weapons[w].name, Curve.unreliable_bot[w])
+        end
+    end
     local b = M.balance(report)
     if b then
         lines[#lines + 1] = string.format("  mejor: %s con %s (%.1f)   peor: %s con %s (%.1f)   relación: %.2f (máx. %d) %s",
@@ -142,6 +150,161 @@ function M.format_matrix(report)
 end
 
 local function pct(a, b) return b > 0 and a / b * 100 or 0 end
+
+-- Curva de la racha (Spec 009 R5.1): para cada hito de Curve.milestones, el % de partidas del
+-- informe `r` que ganan al menos `wins` duelos. Devuelve una lista { key, label, pct, min, max, ok }
+-- (ok = dentro del objetivo de R5.2).
+function M.curve(r)
+    local out = {}
+    for _, m in ipairs(Curve.milestones) do
+        local n = 0
+        for _, s in ipairs(r.streaks) do if s >= m.wins then n = n + 1 end end
+        local p = pct(n, #r.streaks)
+        out[#out + 1] = { key = m.key, label = m.label, pct = p, min = m.min, max = m.max,
+            ok = p >= m.min and p <= m.max }
+    end
+    return out
+end
+
+-- R5.3: entradas del informe con el arma por defecto cuyo duelo 1 queda fuera de Curve.hard.
+-- Devuelve una lista de { entry, pct }; vacía si todo está bien.
+function M.hard_failures(report)
+    local fails = {}
+    for _, r in ipairs(report) do
+        if r.weapon == Weapons.default then
+            for _, c in ipairs(M.curve(r)) do
+                if c.key == Curve.hard.key and (c.pct < Curve.hard.min or c.pct > Curve.hard.max) then
+                    fails[#fails + 1] = { entry = r, pct = c.pct }
+                end
+            end
+        end
+    end
+    return fails
+end
+
+-- Texto de la curva de todas las entradas. Los objetivos de R5.2 se juzgan solo con el arma por
+-- defecto (FUERA DE RANGO); las demás armas solo muestran sus números. Las líneas "FALLO DE CURVA"
+-- hacen fallar el check. El arma con bot no fiable (R5.4) lo dice.
+function M.format_curve(report)
+    local lines = { string.format("Curva de la racha (%d partidas por personaje y arma; objetivos de R5.2 solo con %s):",
+        report[1] and report[1].games or 0, Weapons[Weapons.default].name) }
+    for _, r in ipairs(report) do
+        local judged = r.weapon == Weapons.default
+        local parts, bad = {}, {}
+        for _, c in ipairs(M.curve(r)) do
+            parts[#parts + 1] = string.format("%s %.1f%%", c.label, c.pct)
+            if judged and not c.ok then bad[#bad + 1] = string.format("%s (objetivo %d-%d%%)", c.label, c.min, c.max) end
+        end
+        local line = string.format("  %-27s %s", r.name .. " / " .. r.weapon_name, table.concat(parts, "; "))
+        if #bad > 0 then line = line .. "  FUERA DE RANGO: " .. table.concat(bad, ", ") end
+        if Curve.unreliable_bot[r.weapon] then line = line .. "  [bot no fiable: " .. Curve.unreliable_bot[r.weapon] .. "]" end
+        lines[#lines + 1] = line
+    end
+    for _, f in ipairs(M.hard_failures(report)) do
+        lines[#lines + 1] = string.format("FALLO DE CURVA: %s gana el duelo 1 en el %.1f%% de las partidas (debe estar entre %d%% y %d%%)",
+            f.entry.name, f.pct, Curve.hard.min, Curve.hard.max)
+    end
+    return table.concat(lines, "\n")
+end
+
+-- Bot con valores de bala variables (Spec 009 R6.2): cada partida multiplica el valor de cada bala
+-- por un factor entre Curve.variable_values.min y .max (generador propio, semilla de la partida).
+-- Juega n partidas con cada personaje y el arma por defecto y suma por bala: disparos (apariciones),
+-- daño al rival, veces ofrecida y veces elegida en las recompensas. Devuelve una lista ordenada por
+-- daño total descendente de { id, shots, damage, per_shot, offered, picked }.
+function M.run_bullets(n, weapon_id)
+    local Bot = require("src.rules.bot")
+    local V = Curve.variable_values
+    local total = {}
+    for bullet in pairs(Bot.VALUE) do -- todas salen en el informe, aunque no se disparen
+        total[bullet] = { id = bullet, shots = 0, damage = 0, offered = 0, picked = 0 }
+    end
+    for _, id in ipairs(Characters.sim_order) do
+        for seed = 1, n do
+            local rng = Rng.new(seed + 7919)
+            local values = {}
+            for bullet, v in pairs(Bot.VALUE) do
+                values[bullet] = v * (V.min + (V.max - V.min) * (rng:random(1001) - 1) / 1000)
+            end
+            local s = Bot.with_values(values, function() return Bot.play_run(id, seed, false, weapon_id) end)
+            for bullet, b in pairs(s.bullets) do
+                local t = total[bullet]
+                if not t then t = { id = bullet, shots = 0, damage = 0, offered = 0, picked = 0 }; total[bullet] = t end
+                t.shots, t.damage = t.shots + b.shots, t.damage + b.damage
+                t.offered, t.picked = t.offered + b.offered, t.picked + b.picked
+            end
+        end
+    end
+    local list = {}
+    for _, t in pairs(total) do
+        t.per_shot = t.shots > 0 and t.damage / t.shots or 0
+        list[#list + 1] = t
+    end
+    table.sort(list, function(a, b)
+        if a.damage ~= b.damage then return a.damage > b.damage end
+        return a.id < b.id
+    end)
+    return list
+end
+
+function M.format_bullets(list, n, weapon_id)
+    local base
+    for _, t in ipairs(list) do if t.id == "plomo" then base = t.per_shot end end
+    local lines = { string.format("Balas con el bot de valores variables (%d partidas por personaje, %s; sumado de los %d personajes):",
+        n, Weapons[weapon_id or Weapons.default].name, #Characters.sim_order) }
+    lines[#lines + 1] = string.format("  %-12s %9s %12s %10s %9s %9s %10s %9s", "Bala", "Disparos", "Daño total",
+        "Daño/disp.", "x Plomo", "Ofrecida", "Elegida", "% elegida")
+    for _, t in ipairs(list) do
+        lines[#lines + 1] = string.format("  %-12s %9d %12d %10.2f %9s %9d %10d %8.1f%%", t.id, t.shots, t.damage,
+            t.per_shot, (base and base > 0 and t.shots > 0) and string.format("%.2f", t.per_shot / base) or "-",
+            t.offered, t.picked, pct(t.picked, t.offered))
+    end
+    return table.concat(lines, "\n")
+end
+
+-- Desbloqueo de armas (Spec 009 R7.1): para cada arma con unlock_streak > 0, el % de rachas del
+-- informe con el arma por defecto que llegan a ese umbral, con los personajes juntos (total) y por
+-- personaje. Devuelve una lista en el orden de Weapons.order de
+-- { weapon, name, threshold, pct, per = { { name, pct } }, min, max, ok } (min/max/ok solo si el
+-- arma tiene objetivo en Curve.unlock_targets; ok = nil si no lo tiene).
+function M.weapon_gates(report)
+    local out = {}
+    for _, wid in ipairs(Weapons.order) do
+        local th = Weapons[wid].unlock_streak or 0
+        if th > 0 then
+            local hit, total, per = 0, 0, {}
+            for _, r in ipairs(report) do
+                if r.weapon == Weapons.default then
+                    local n = 0
+                    for _, s in ipairs(r.streaks) do if s >= th then n = n + 1 end end
+                    hit, total = hit + n, total + #r.streaks
+                    per[#per + 1] = { name = r.name, pct = pct(n, #r.streaks) }
+                end
+            end
+            local t = Curve.unlock_targets[wid]
+            local p = pct(hit, total)
+            local ok = nil
+            if t then ok = p >= t.min and p <= t.max end
+            out[#out + 1] = { weapon = wid, name = Weapons[wid].name, threshold = th, pct = p, per = per,
+                min = t and t.min, max = t and t.max, ok = ok }
+        end
+    end
+    return out
+end
+
+function M.format_weapon_gates(report)
+    local lines = { string.format("Desbloqueo de armas: rachas con %s que llegan al umbral (personajes juntos y por personaje):",
+        Weapons[Weapons.default].name) }
+    for _, u in ipairs(M.weapon_gates(report)) do
+        local per = {}
+        for _, p in ipairs(u.per) do per[#per + 1] = string.format("%s %.1f%%", p.name, p.pct) end
+        local verdict = u.ok == nil and "sin objetivo"
+            or string.format("objetivo %d-%d%% %s", u.min, u.max, u.ok and "OK" or "FUERA DE RANGO")
+        lines[#lines + 1] = string.format("  %-11s racha %2d: %5.1f%% (%s)  %s", u.name, u.threshold, u.pct,
+            verdict, table.concat(per, "; "))
+    end
+    return table.concat(lines, "\n")
+end
 
 -- Racha PvP (Spec 007 R4.6 a R4.8): n rachas de retos por personaje y arma contra `photos` (por
 -- defecto los pistoleros del pueblo). Partida i = semilla i. Devuelve una lista de
@@ -172,14 +335,24 @@ function M.run_pvp(n, weapons, photos)
     return report
 end
 
+-- R7.2: la entrada del informe PvP llega al tope en más de Curve.pvp_cap_max % de sus rachas.
+function M.pvp_capped_too_often(r)
+    return pct(r.capped, r.games) > Curve.pvp_cap_max
+end
+
 function M.format_pvp(report)
     local lines = { "Racha PvP contra los pistoleros del pueblo (retos elegidos al azar entre las mesas):" }
     lines[#lines + 1] = string.format("  %-27s %8s %11s %9s %9s %18s %14s", "Personaje / arma", "Partidas",
         "Racha media", "Mediana", "Máxima", "Most Wanted ganados", "Llegan a " .. M.PVP_CAP)
     for _, r in ipairs(report) do
-        lines[#lines + 1] = string.format("  %-27s %8d %11.2f %9.1f %9d %10d de %-5d %13.1f%%",
+        local line = string.format("  %-27s %8d %11.2f %9.1f %9d %10d de %-5d %13.1f%%",
             r.name .. " / " .. r.weapon_name, r.games, r.avg_streak, r.median_streak, r.max_streak,
             r.wanted_won, r.wanted_fought, pct(r.capped, r.games))
+        -- R7.2 (Spec 009): ninguna combinación llega al tope más de Curve.pvp_cap_max %.
+        if M.pvp_capped_too_often(r) then
+            line = line .. string.format("  FUERA DE RANGO (máx. %d%%)", Curve.pvp_cap_max)
+        end
+        lines[#lines + 1] = line
     end
     return table.concat(lines, "\n")
 end

@@ -1,0 +1,60 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "6. Ritmo del camino": [
+      {
+        "executionId": "dbdf3df9-e04e-4321-8524-1ed1a8b060d8",
+        "chatSessionId": "sess_018d03bc-7f96-40b0-9426-039050284a88",
+        "timestamp": 1796983269553
+      },
+      {
+        "executionId": "dbdf3df9-e04e-4321-8524-1ed1a8b060d8",
+        "chatSessionId": "sess_018d03bc-7f96-40b0-9426-039050284a88",
+        "timestamp": 1796983601375
+      }
+    ],
+    "7. Curva medida en la simulación": [
+      {
+        "executionId": "8ac3dc2a-4c46-4ad5-924d-9bad2bb0ad4a",
+        "chatSessionId": "sess_785539d0-d906-464c-ad89-f3e148395847",
+        "timestamp": 1796983617728
+      }
+    ],
+    "8. Equilibrio de la curva y de las balas": [
+      {
+        "executionId": "238b9e50-0708-41d9-8d09-9b5639548b95",
+        "chatSessionId": "sess_e55ecccb-35d2-48ed-b05a-20b07ad6d85e",
+        "timestamp": 1796984213124
+      },
+      {
+        "executionId": "ba785d26-2bb7-42b7-8d1d-5aacff46e9bc",
+        "chatSessionId": "sess_e55ecccb-35d2-48ed-b05a-20b07ad6d85e",
+        "timestamp": 1796985132350
+      },
+      {
+        "executionId": "ba785d26-2bb7-42b7-8d1d-5aacff46e9bc",
+        "chatSessionId": "sess_e55ecccb-35d2-48ed-b05a-20b07ad6d85e",
+        "timestamp": 1796986923185
+      }
+    ],
+    "9. Desbloqueos y PvP": [
+      {
+        "executionId": "f0b54dca-3fca-4499-994b-340a323d11c8",
+        "chatSessionId": "sess_5fba7c80-e7c3-4815-9de1-abd4dd552a76",
+        "timestamp": 1796987335451
+      },
+      {
+        "executionId": "30125057-4bae-44a6-961d-32df64630cf6",
+        "chatSessionId": "sess_5fba7c80-e7c3-4815-9de1-abd4dd552a76",
+        "timestamp": 1796989234370
+      }
+    ],
+    "10. Intención y giro inicial en pantalla": [
+      {
+        "executionId": "5028875f-3e2e-40d8-9751-c261600c1719",
+        "chatSessionId": "sess_5911ea1a-8f02-4fd5-87cc-31ce8ecbf8fa",
+        "timestamp": 1796989321506
+      }
+    ]
+  }
+}

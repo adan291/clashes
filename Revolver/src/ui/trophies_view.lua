@@ -20,7 +20,7 @@ local M = {}
 
 M.music_key = "select"
 M.BACK = { x = 270, y = 334, w = 100, h = 20, label = "[Ret] Volver" }
-M.ZONE = 5 -- la pared en el Polvorín
+M.ZONE = 6 -- la pared en el Polvorín
 M.POSTER = { y = 34, w = 150, h = 128, xs = { 150, 340 } }
 M.LAYER_NAMES = { hat = "Sombreros", outfit = "Ropa", weapon = "Acabados del arma" }
 

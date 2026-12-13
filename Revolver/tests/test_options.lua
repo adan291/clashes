@@ -227,7 +227,7 @@ end
 function S.test_opciones_cambian_se_aplican_y_se_guardan()
     with_tmp(nil, function()
         local v = open_options()
-        t.eq(#OptionsView.choices(), #Data.list + 1, "todas las opciones y el nombre")
+        t.eq(#OptionsView.choices(), #Data.list + 2, "todas las opciones, el nombre y el servidor")
         select_row(v, "scale")
         v:keypressed("right")
         t.eq(v.opts.scale, 3)

@@ -1,12 +1,14 @@
 -- Eventos del camino (Spec 004 R4, D-050). Reglas puras: sin love.*.
 --
---   local id = Events.roll(streak, previous, rng)   -- nil o "vendedor"/"diligencia"/"saloon"/"enterrador"
+--   local id = Events.roll(normal_wins, was_boss, previous, rng)  -- nil o "vendedor"/"diligencia"/"saloon"/"enterrador"
 --   local ev = Events.open(id, rng)                 -- { id, offer } (offer: ids de bala, o nil)
 --   local ok, why = Events.apply(run, ev, choice)   -- true, o nil y motivo sin cambiar nada
 --
--- roll: tras ganar el duelo número `streak`. Si era de jefe, nada y sin tirar. Si no, 1 tirada de
--- probabilidad (Balance.events.chance) y, si sale, otra para elegir entre los eventos que no son
--- `previous`. open: el vendedor y la diligencia sacan sus balas distintas de Balance.reward_pool
+-- roll: tras una victoria. normal_wins: victorias de la partida contra rivales que no son jefe,
+-- contando esta; was_boss: si el rival vencido era jefe. Tras un jefe, nada y sin tirar. Si
+-- normal_wins es múltiplo de Balance.events.every, evento seguro: solo la tirada que elige entre
+-- los eventos que no son `previous` (Spec 009 R4.1). Si no, 1 tirada de probabilidad
+-- (Balance.events.chance) y, si sale, la de elegir. open: el vendedor y la diligencia sacan sus balas distintas de Balance.reward_pool
 -- (Fisher-Yates parcial, una tirada por bala); el saloon y el enterrador no tiran.
 --
 -- Elecciones (choice) de cada evento. Las posiciones son de la cartuchera (1..tamaño) antes de
@@ -23,16 +25,15 @@
 --               debe estar en la cartuchera y no estar en saloon.no_bonus.
 --   enterrador: { remove = pos }  quita esa bala para siempre si la cartuchera tiene más de min.
 local Balance = require("src.data.run")
-local Opponents = require("src.rules.opponents")
 local Health = require("src.rules.health")
 
 local M = {}
 
 local Cfg = Balance.events
 
-function M.roll(streak, previous, rng)
-    if Opponents.is_boss(streak) then return nil end
-    local forced = streak % 2 == 0
+function M.roll(normal_wins, was_boss, previous, rng)
+    if was_boss then return nil end
+    local forced = normal_wins > 0 and normal_wins % Cfg.every == 0
     if not forced and rng:random(Cfg.chance[2]) > Cfg.chance[1] then return nil end
     local options = {}
     for _, id in ipairs(Cfg.list) do
@@ -84,6 +85,11 @@ local function remove_positions(bandolier, list)
     for _, p in ipairs(sorted) do bandolier:remove(p) end
 end
 
+local LOCKED = "esa bala es fija: solo la quita el Enterrador" -- D-123
+local function any_locked(b, list)
+    for _, p in ipairs(list) do if b:locked(p) then return true end end
+    return false
+end
 local apply = {}
 
 function apply.vendedor(run, ev, choice)
@@ -98,6 +104,7 @@ function apply.vendedor(run, ev, choice)
             return nil, "cambio no válido"
         end
         if gives[s.give] or takes[s.take] then return nil, "cambio repetido" end
+        if b:locked(s.give) then return nil, LOCKED end
         gives[s.give], takes[s.take] = true, true
     end
     for _, s in ipairs(swaps) do b:replace(s.give, ev.offer[s.take]) end
@@ -117,6 +124,7 @@ function apply.diligencia(run, ev, choice)
         if not check_positions(choice.discards or {}, b:size(), over) then
             return nil, "indica las " .. over .. " balas que salen"
         end
+        if any_locked(b, choice.discards or {}) then return nil, LOCKED end
         run.hp = math.max(1, run.hp - Cfg.diligencia.rob_cost)
         remove_positions(b, choice.discards or {})
         for _, id in ipairs(ev.offer) do b:add(id) end
@@ -125,6 +133,7 @@ function apply.diligencia(run, ev, choice)
     if not is_int(choice.take, 1, #ev.offer) then return nil, "bala no ofrecida" end
     if b:is_full() then
         if not is_int(choice.discard, 1, b:size()) then return nil, "cartuchera llena: indica qué bala sale" end
+        if b:locked(choice.discard) then return nil, LOCKED end
         b:remove(choice.discard)
     elseif choice.discard ~= nil then
         return nil, "la cartuchera no está llena: no hace falta descartar"

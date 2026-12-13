@@ -24,8 +24,7 @@ local Figure = require("src.ui.figure")
 local Figures = require("src.data.figures")
 local Looks = require("src.ui.looks")
 local Settings = require("src.settings")
-local Save = require("src.save")
-local Photos = require("src.photos")
+local Session = require("src.session")
 
 local M = {}
 
@@ -55,12 +54,12 @@ M.CHAR_W = 6 -- ancho de un carácter de Monogram (monoespaciada) para medir bot
 -- count: contador "Balas: N de M" bajo el tambor; rows: filas de balas debajo.
 M.L = {
     player = { head = { x = 16, y = 14, w = 300 }, drum = { x = 18, y = 92 }, fig = { x = 146, y = 120 },
-        count = { y = 222 }, rows = { x = 16, y = 272, w = 300 } },
+        plate = { y = 220 }, count = { y = 233 }, rows = { x = 16, y = 272, w = 300 } },
     rival = { head = { x = 324, y = 14, w = 300 }, drum = { x = 494, y = 92 }, fig = { x = 414, y = 120 },
-        count = { y = 222 }, rows = { x = 324, y = 272, w = 300 } },
+        plate = { y = 220 }, count = { y = 233 }, rows = { x = 324, y = 272, w = 300 } },
     center = { x = 248, y = 80, w = 144 },
     button = { y = 250, h = 18, gap = 8, pad = 8 }, -- fila de botones bajo los pistoleros
-    log = { x = 16, y = 309, w = 608, h = 39 },
+    log = { x = 16, y = 311, w = 608, h = 37 },
     -- Desplazamiento del pistolero tumbado (último fotograma de dead): hacia el centro y abajo,
     -- con los pies en el suelo y sin pisar su tambor.
     fall = { x = 32, y = 14 },
@@ -129,6 +128,14 @@ function M:enter(run, events, seed)
     self.mx, self.my = nil, nil
     if run.streak > 0 then
         self.log[1] = "Empieza el duelo contra " .. run.duel.rival.name .. ". Tu salud sigue en " .. run.duel.player.hp .. "."
+    else
+        -- Primer duelo: decir el coste del arma, que si no pasa sin explicar.
+        local w = run.duel.player_weapon
+        local mod = w and w.max_hp_mod or 0
+        if mod ~= 0 then
+            self.log[1] = w.name .. ": " .. (mod < 0 and "" or "+") .. mod .. " de salud máxima en toda la partida ("
+                .. run.duel.player.max_hp .. ")."
+        end
     end
     self.anim:reset(run.duel)
     self:absorb(events)
@@ -150,7 +157,7 @@ end
 function M.center_info(run)
     local c = run.duel and run.duel.condition
     return {
-        head = "Duelo " .. run:duel_number() .. ". " .. Text.streak(run.streak) .. ".",
+        head = "Duelo " .. run:duel_number() .. ". " .. Text.progress(run) .. ".",
         condition = c and (Text.condition_name(c) .. ": " .. Text.condition_short(c) .. ".") or nil,
         icon = c and Sprites.CONDITION_ICON[c] or nil,
     }
@@ -227,7 +234,9 @@ function M.barrel_name(d, slot)
 end
 
 -- Balas que resuelve un disparo del arma cuando no se elige cuántas (Trilladora: 3); 1 en el resto.
-function M.volley_size(d)
+-- side: "player" (por defecto) o "rival". El rival dispara siempre shots_per_fire (no elige).
+function M.volley_size(d, side)
+    if side == "rival" then return d.rival_weapon.shots_per_fire or 1 end
     local w = d.weapon
     if w.can_fire_all then return 1 end
     return w.shots_per_fire or 1
@@ -237,10 +246,7 @@ end
 function M.volley_text(pvis, per)
     local names = {}
     for i = 1, math.min(per, #pvis) do
-        local v = pvis[i]
-        if v.spent then names[#names + 1] = "gastada"
-        elseif v.bullet then names[#names + 1] = Text.bullet_name(v.bullet)
-        else names[#names + 1] = "vacía" end
+        names[#names + 1] = Text.volley_name(pvis[i])
     end
     return "Un disparo de " .. per .. ": " .. table.concat(names, " + ")
 end
@@ -280,15 +286,9 @@ function M:choose(i)
     if d.phase == "rival" then self:absorb(d:rival_turn()) end
 end
 
--- Foto al ganar un duelo (Spec 007 R4.1), en cualquier modo salvo la práctica (no cuenta, como
--- las estadísticas). Sin nombre guardado aún (se pide al entrar en La Horca) sale "Forastero".
-M.DEFAULT_NAME = "Forastero"
-function M.save_photo(run)
-    if run.duel.winner ~= "player" or not run.records then return end
-    local progress = Save.load_progress()
-    run:set_profile(progress.name or M.DEFAULT_NAME, progress.equipped)
-    Photos.save(run:to_data())
-end
+-- Foto al ganar un duelo (Spec 007 R4.1): la decide src/session.lua.
+M.DEFAULT_NAME = Session.DEFAULT_NAME
+M.save_photo = Session.duel_won
 
 function M:escape()
     require("src.ui.abandon").ask(self.run, self.seed)
@@ -455,7 +455,7 @@ local function plural(n, one, many)
 end
 
 -- Geometría del tambor según el arma (R3.3): "drum6" = el tambor de 6 recámaras con su sprite;
--- "disk" = circular de otra capacidad (12), recámaras más pequeñas sobre un disco; "hrow" = fila corta
+-- "disk" = circular de otra capacidad (9), recámaras más pequeñas sobre un disco; "hrow" = fila corta
 -- horizontal (2 caños); "col" = fila larga (8) en columna junto al borde del cartel, porque en horizontal
 -- no cabe entre el tambor y el pistolero. s = tamaño de píxel de la recámara.
 M.COL_MARGIN = 40 -- ancho que se quita a los textos de debajo cuando hay columna
@@ -607,21 +607,65 @@ local function draw_drum(f, D, rot, seen, marks, show_x2, muzzle, kick, geo)
         love.graphics.setLineStyle("rough")
         color("tinta")
         love.graphics.circle("line", cx, cy, DS.radius * S)
+    elseif kind == "hrow" then
+        -- Recortada vista de frente: un cañón redondo por recámara, unidos por la banda de arriba.
+        love.graphics.setLineStyle("rough")
+        local x1, y1 = chamber_center(D, 1, rot, n, geo)
+        local x2 = chamber_center(D, n, rot, n, geo)
+        local r = h + 5
+        color("sombra", 0.35)
+        for slot = 1, n do
+            local x, y = chamber_center(D, slot, rot, n, geo)
+            love.graphics.circle("fill", x + 3, y + 3, r)
+        end
+        color("acero_osc")
+        love.graphics.rectangle("fill", math.floor(x1), math.floor(y1 - r), math.floor(x2 - x1), 2 * r)
+        for slot = 1, n do
+            local x, y = chamber_center(D, slot, rot, n, geo)
+            color("acero_osc")
+            love.graphics.circle("fill", x, y, r)
+            color("acero")
+            love.graphics.circle("fill", x, y, r - 2)
+            color("tinta")
+            love.graphics.circle("line", x, y, r)
+        end
+        -- banda (ventilada) entre los dos cañones
+        color("acero_claro")
+        love.graphics.rectangle("fill", math.floor((x1 + x2) / 2 - 3), math.floor(y1 - r), 6, 2 * r)
+        color("tinta")
+        love.graphics.rectangle("line", math.floor((x1 + x2) / 2 - 3) + 0.5, math.floor(y1 - r) + 0.5, 5, 2 * r - 1)
     else
-        -- barra de acero detrás de las recámaras en fila
+        -- Carabina: tubo de acero del cargador dentro de la caja de madera del fusil, con la boca
+        -- del cañón arriba y la culata abajo.
         local x1, y1 = chamber_center(D, 1, rot, n, geo)
         local x2, y2 = chamber_center(D, n, rot, n, geo)
         local bx, by = math.floor(math.min(x1, x2) - h - 3), math.floor(math.min(y1, y2) - h - 3)
         local bw, bh = math.floor(math.abs(x2 - x1) + 2 * h + 6), math.floor(math.abs(y2 - y1) + 2 * h + 6)
+        love.graphics.setLineStyle("rough")
         color("sombra", 0.35)
         love.graphics.rectangle("fill", bx + 3, by + 3, bw, bh)
-        color("acero_osc")
-        love.graphics.rectangle("fill", bx, by, bw, bh)
-        color("acero")
-        love.graphics.rectangle("fill", bx + 2, by + 2, bw - 4, bh - 4)
-        love.graphics.setLineStyle("rough")
+        color("madera")
+        love.graphics.rectangle("fill", bx - 2, by + 6, bw + 6, bh - 6)
         color("tinta")
-        love.graphics.rectangle("line", bx + 0.5, by + 0.5, bw - 1, bh - 1)
+        love.graphics.rectangle("line", bx - 1.5, by + 6.5, bw + 5, bh - 7)
+        color("acero_osc")
+        love.graphics.rectangle("fill", bx + 1, by, bw - 2, bh - 2)
+        color("acero")
+        love.graphics.rectangle("fill", bx + 3, by + 2, bw - 6, bh - 6)
+        -- boca del cañón
+        color("acero_osc")
+        love.graphics.rectangle("fill", math.floor(bx + bw / 2 - 3), by - 6, 6, 7)
+        color("tinta")
+        love.graphics.rectangle("line", math.floor(bx + bw / 2 - 3) + 0.5, by - 5.5, 5, 6)
+    end
+    if kind == "disk" then
+        -- Trilladora: aro de latón que sujeta los cañones.
+        color("laton_osc")
+        love.graphics.setLineWidth(3)
+        love.graphics.circle("line", cx, cy, DS.radius * S - 2)
+        love.graphics.setLineWidth(1)
+        color("tinta")
+        love.graphics.circle("line", cx, cy, DS.radius * S)
     end
 
     love.graphics.setLineStyle("rough")
@@ -632,8 +676,9 @@ local function draw_drum(f, D, rot, seen, marks, show_x2, muzzle, kick, geo)
         local x, y = chamber_center(D, slot, rot, n, geo)
         local bullet = f.slots[slot]
         if not seen[slot] then
-            sprite(cs .. "empty", x - h, y - h, gs)
-            color("papel_osc")
+            -- Oculta: culote de acero con "?" (no es un hueco vacío; puede llevar bala).
+            sprite(cs .. "hidden", x - h, y - h, gs)
+            color("papel_claro")
             love.graphics.printf("?", math.floor(x) - 19, math.floor(y - fh / 2), 38, "center")
         elseif bullet and f.spent[slot] then
             sprite(cs .. "spent", x - h, y - h, gs)
@@ -655,25 +700,34 @@ local function draw_drum(f, D, rot, seen, marks, show_x2, muzzle, kick, geo)
             love.graphics.circle("line", x, y, h + 1 + m.width / 2)
             love.graphics.setLineWidth(1)
         end
+    end
 
-        -- Número de recámara: entre el eje y la recámara (circular), encima (fila) o al lado de la columna
+    -- Números de recámara, después de recámaras y anillos para que nada los tape: entre el eje y
+    -- la recámara sobre un disco oscuro (circular), encima (fila) o al lado de la columna.
+    for slot = 1, n do
+        local x, y = chamber_center(D, slot, rot, n, geo)
         local text = tostring(slot)
         local nx, ny
         local ink = Palette.papel_claro -- sobre el acero del tambor
+        local disc
         if kind == "drum6" then
-            nx = cx + (x - cx) * 0.4
-            ny = cy + (y - cy) * 0.4
+            nx, ny = cx + (x - cx) * 0.36, cy + (y - cy) * 0.36
+            disc = 6
         elseif kind == "disk" then
             -- Radios alternos (0,44 y 0,56 del de la recámara) para que los de dos cifras no se pisen
             -- entre sí ni toquen las recámaras ni el eje.
             local k = (slot % 2 == 0) and 0.56 or 0.44
             nx, ny = cx + (x - cx) * k, cy + (y - cy) * k
         elseif kind == "hrow" then
-            nx, ny = x, y - h - 8
+            nx, ny = x, y - h - 10
             ink = Palette.tinta -- sobre el papel, no sobre el acero
         elseif kind == "col" then
             nx, ny = x + inward * (h + 8), y
             ink = Palette.tinta
+        end
+        if disc then
+            color("acero_osc")
+            love.graphics.circle("fill", math.floor(nx + 0.5), math.floor(ny + 0.5), disc)
         end
         number(text, nx - number_width(text, 2) / 2, ny - 5, 2, ink)
     end
@@ -720,6 +774,67 @@ local function draw_drum(f, D, rot, seen, marks, show_x2, muzzle, kick, geo)
         sprite("flash", fx - 16, fy - 16, 3, nil, muzzle)
     end
 end
+-- Silueta lateral de cada arma (1 carácter = 1 píxel del lienzo), mirando a la derecha. Va junto al
+-- nombre del arma bajo el tambor para que cada arma se reconozca (no solo por su tambor).
+-- k tinta, a acero, A acero claro, m madera, h latón. Se elige por la geometría del tambor.
+M.GUN_ART = {
+    drum6 = { -- revólver
+        "......kk..................",
+        ".....kaakkkkkkkkkkkkkkkkk.",
+        ".....kaAAaaaaaaaaaaaaaaaak",
+        ".....kaaaakkkkkkkkkkkkkkk.",
+        "....kmmaaak...............",
+        "...kmmmkkk................",
+        "..kmmmk...................",
+        ".kmmmk....................",
+        ".kkkk.....................",
+    },
+    col = { -- carabina
+        "...............................k",
+        "kkkk.......kkkkkkkkkkkkkkkkkkkkk",
+        "kmmmkkkkkkkaaaaaaaaaaaaaaaaaaaak",
+        "kmmmmmmmmmkaAAkkkkkkkkkkkkkkkkkk",
+        "kmmmmmmmmmmkkmmmmmmmmmmmmmk.....",
+        "kmmmkkkkkk.k.kkkkkkkkkkkkkk.....",
+        "kkkk.......kk...................",
+    },
+    hrow = { -- recortada
+        "kkkk.......kkkkkkkkkkkkkk",
+        "kmmmkkkkkkkaaaaaaaaaaaaak",
+        "kmmmmmmmmmkkkkkkkkkkkkkkk",
+        "kmmmmmmmmmkaaaaaaaaaaaaak",
+        "kmmmkkkkkk.kkkkkkkkkkkkkk",
+        "kkkk......kk.............",
+    },
+    disk = { -- trilladora
+        "......kkkkkkkkkkkkkkkkkkkkkk",
+        "..k..khhhaaaaaaaaaaaaaaaaaak",
+        ".kak.khhhkkkkkkkkkkkkkkkkkkk",
+        "..k.kkhhhaaaaaaaaaaaaaaaaaak",
+        "..kk.khhhkkkkkkkkkkkkkkkkkkk",
+        "....kkhhhaaaaaaaaaaaaaaaaaak",
+        ".....kkkkkkkkkkkkkkkkkkkkkkk",
+        "......kk...........kk.......",
+    },
+}
+local GUN_INK = { k = "tinta", a = "acero", A = "acero_claro", m = "madera", h = "laton" }
+-- Dibuja la silueta con la esquina superior izquierda en (x, y); flip = mirando a la izquierda.
+local function draw_gun(kind, x, y, flip)
+    local art = M.GUN_ART[kind]
+    if not art then return 0 end
+    local w = #art[1]
+    for r, row in ipairs(art) do
+        for c = 1, w do
+            local ink = GUN_INK[row:sub(c, c)]
+            if ink then
+                color(ink)
+                love.graphics.rectangle("fill", x + (flip and (w - c) or (c - 1)), y + r - 1, 1, 1)
+            end
+        end
+    end
+    return w
+end
+
 -- Medida de la caja de un texto del disparo en una zona de ancho zw: { w, h } más lo que hace
 -- falta para dibujarlo (líneas, número y resto).
 local function float_box(f, zw)
@@ -859,6 +974,18 @@ local function panel_entries(self)
     if not a.spinning.rival then
         e.rvis = M.shown_rival(d, busy and visible_from(rs, a:view_pointer("rival"), Duel.VISIBLE.rival) or d:visible("rival"))
     end
+    -- Rival con un arma de varias balas por disparo (Spec 009 R8): si va a disparar, las recámaras
+    -- de ese disparo. Parado, de las reglas (Preview.volley, con el daño total); animando, del
+    -- modelo mostrado (solo nombres).
+    local rper = M.volley_size(d, "rival")
+    if rper > 1 and e.rvis[1] and e.rvis[1].intent == "fire" then
+        if busy then
+            e.rvolley = { list = visible_from(rs, a:view_pointer("rival"), rper), count = rper }
+        else
+            local vol = Preview.volley(d, "rival", rper)
+            e.rvolley = { list = vol.shots, count = vol.count, preview = vol }
+        end
+    end
     e.winner = a.winner or (over and d.winner)
     return e
 end
@@ -912,7 +1039,9 @@ function M.panel_texts(view, e)
         if per > 1 then
             -- Un disparo de varias balas (Trilladora): "Ahora" las describe juntas; sin Luego/Después,
             -- que repetirían las mismas recámaras.
-            t.now = M.volley_text(e.pvis, per)
+            -- Parada la animación, con el daño total (Spec 009 R8).
+            t.now = busy and M.volley_text(e.pvis, per)
+                or Text.volley_desc(Preview.volley(d, "player", per), { target = "rival" })
         else
             t.now = shot_text(d, "player", e.pvis[1], busy, player)
             if e.pvis[2] then t.later = short_text(e.pvis[2], plan) end
@@ -920,8 +1049,15 @@ function M.panel_texts(view, e)
         end
     end
     if #e.rvis > 0 and not e.winner then
-        t.intent = shot_text(d, "rival", e.rvis[1], busy, { target = "player", both_values = true })
-        if e.rvis[2] then t.rival_after = short_text(e.rvis[2], not busy and live_plan(d.rival) or nil) end
+        if e.rvolley then
+            -- Varias balas en un disparo: todas en la intención; sin "Después", que repetiría las mismas.
+            local rv = e.rvolley
+            t.intent = rv.preview and Text.volley_desc(rv.preview, { target = "player" })
+                or M.volley_text(rv.list, rv.count)
+        else
+            t.intent = shot_text(d, "rival", e.rvis[1], busy, { target = "player", both_values = true })
+            if e.rvis[2] then t.rival_after = short_text(e.rvis[2], not busy and live_plan(d.rival) or nil) end
+        end
     end
     return t
 end
@@ -1021,11 +1157,30 @@ function M:draw()
         end
     end
     local rseen, rmarks, rvis = {}, {}, entries.rvis
+    -- Lo que el rival ya disparó se ve gastado; el resto de su tambor queda oculto.
+    for slot = 1, #rs.slots do
+        if rs.spent[slot] then rseen[slot] = true end
+    end
     if not a.spinning.rival then
         for _, v in ipairs(rvis) do
             if v.slot then rseen[v.slot] = true end
         end
         if rvis[1] and rvis[1].slot then rmarks[rvis[1].slot] = { ring = "fogonazo", width = 3 } end
+        -- Disparo de varias balas del rival (R8): se ven y se marcan todas las de su intención.
+        for _, v in ipairs(entries.rvolley and entries.rvolley.list or {}) do
+            if v.slot then
+                rseen[v.slot] = true
+                rmarks[v.slot] = { ring = "fogonazo", width = 3 }
+            end
+        end
+    end
+    -- Recámara donde acaba de pararse un giro (Spec 009 R4.3): anillo grueso que parpadea un momento.
+    for _, side in ipairs({ "player", "rival" }) do
+        local l = a.landed[side]
+        if l and not a.spinning[side] and math.floor(l.t / 0.2) % 2 == 0 then
+            local marks = side == "player" and pmarks or rmarks
+            marks[l.slot] = { ring = "sello", width = 5 }
+        end
     end
 
     local geo = { player = drum_geo(d.player_weapon), rival = drum_geo(d.rival_weapon) }
@@ -1059,12 +1214,26 @@ function M:draw()
         local off = (side == "player" and geo.player.kind == "col") and colw or 0
         local weapon = side == "player" and d.player_weapon or d.rival_weapon
         local width = DRUM_HALF * 2 + 40 - (side == "player" and colw or 0)
+        -- Placa del arma: silueta y nombre, encima del contador.
+        local kind = geo[side].kind
+        local art = M.GUN_ART[kind]
+        local name = weapon.name or ""
+        local gw = art and #art[1] or 0
+        local tw = gw + 4 + F.body:getWidth(name)
+        local gx = math.floor(D.x - 20 + off + (width - tw) / 2)
+        local gy = L[side].plate.y
+        -- El arma del rival apunta hacia ti (a la izquierda).
+        draw_gun(kind, gx, gy + 6 - math.floor((art and #art or 0) / 2), side == "rival")
+        color("tinta_suave")
+        love.graphics.print(name, gx + gw + 4, gy)
+        color(live == 0 and "sello" or "tinta")
         love.graphics.printf("Balas: " .. live .. " de " .. weapon.capacity, D.x - 20 + off, L[side].count.y, width, "center")
     end
 
     -- Debajo de tu tambor: lo que vas a disparar (o las opciones del Tahúr).
     local winner = a.winner or (over and d.winner)
-    local R = { x = L.player.rows.x + colw, y = L.player.rows.y, w = L.player.rows.w - colw }
+    -- La columna de la Carabina acaba por encima de estas filas: tienen todo el ancho.
+    local R = { x = L.player.rows.x, y = L.player.rows.y, w = L.player.rows.w }
     if choosing then
         local y = R.y
         for i, v in ipairs(entries.options) do
@@ -1085,9 +1254,9 @@ function M:draw()
 
     -- Debajo del tambor rival: su intención y la siguiente.
     if #rvis > 0 and not winner then
-        local RR = { x = L.rival.rows.x, y = L.rival.rows.y, w = L.rival.rows.w - colw }
+        local RR = { x = L.rival.rows.x, y = L.rival.rows.y, w = L.rival.rows.w }
         local _, n = bullet_item(RR.x, RR.y, RR.w, "Intención:", rvis[1], true, texts.intent)
-        if rvis[2] then bullet_item(RR.x, RR.y + n * LINE, RR.w, "Después:", rvis[2], false, texts.rival_after) end
+        if rvis[2] and texts.rival_after then bullet_item(RR.x, RR.y + n * LINE, RR.w, "Después:", rvis[2], false, texts.rival_after) end
     end
 
     -- Columna central
@@ -1114,13 +1283,16 @@ function M:draw()
         end
     end
     color("tinta_suave")
-    ty = ty + wrap(run.character.trait_text .. ".", C.x, ty, C.w, "center") * LINE
+    ty = ty + wrap(Text.trait_text(run.character, d.player_weapon) .. ".", C.x, ty, C.w, "center") * LINE
 
     local headline, sub
     if winner then
         headline = winner == "player" and "HAS GANADO" or "HAS PERDIDO"
-        if winner == "player" then
-            sub = "Recuperarás " .. require("src.data.run").heal_between_duels .. " de salud para el siguiente duelo."
+        local Balance = require("src.data.run")
+        if winner == "player" and run.mode == "camino" and run:duel_number() >= Balance.camino.duels then
+            sub = "Has completado El Camino."
+        elseif winner == "player" and run.mode ~= "practice" then
+            sub = "Recuperarás " .. Balance.heal_between_duels .. " de salud para el siguiente duelo."
         end
     elseif choosing then
         headline = "ELIGE EL GIRO"

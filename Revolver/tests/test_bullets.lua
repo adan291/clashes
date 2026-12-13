@@ -132,6 +132,25 @@ function S.test_dinamita_enciende_mecha_sin_dano()
     t.eq(ev[1].type, "fuse")
 end
 
+-- Spec 009 R6.1: con max_fuses mechas activas, la siguiente Dinamita no prende.
+function S.test_dinamita_respeta_tope_de_mechas()
+    local ctx, s, tg = setup()
+    local max = Data.dinamita.max_fuses
+    t.eq(max, 2)
+    for _ = 1, max do Bullets.resolve("dinamita", ctx) end
+    t.eq(#s.fuses, max)
+    local ev = Bullets.resolve("dinamita", ctx)
+    t.eq(#s.fuses, max)
+    t.eq(ev[1].type, "fuse")
+    t.eq(ev[1].capped, true)
+    t.eq(ev[1].amount, 0)
+    t.eq(tg.hp, 10)
+    -- Cuando una estalla, vuelve a haber hueco.
+    table.remove(s.fuses, 1)
+    Bullets.resolve("dinamita", ctx)
+    t.eq(#s.fuses, max)
+end
+
 function S.test_punta_hueca_4_sin_escudo_1_con_escudo()
     local ctx, _, tg = setup()
     Bullets.resolve("punta_hueca", ctx)

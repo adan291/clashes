@@ -54,6 +54,21 @@ function M:replace(i, id)
     return old
 end
 
+-- Bala fija (D-123): solo la quita el Enterrador. Por id o por posición.
+function M.is_locked_id(id)
+    return (RunData.locked_bullets or {})[id] == true
+end
+function M:locked(i)
+    return M.is_locked_id(self.items[i])
+end
+-- Posiciones de las balas que sí se pueden cambiar o descartar.
+function M:free_positions()
+    local out = {}
+    for i, id in ipairs(self.items) do
+        if not M.is_locked_id(id) then out[#out + 1] = i end
+    end
+    return out
+end
 function M:count(id)
     local n = 0
     for _, v in ipairs(self.items) do

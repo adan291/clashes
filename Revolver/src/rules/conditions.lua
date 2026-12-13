@@ -1,6 +1,6 @@
 -- Condiciones del duelo (Spec 004 R3). Reglas puras.
 --
---   local c = Conditions.roll(n, is_boss, rival, rng)  -- id de la condición del duelo n o nil
+--   local c = Conditions.roll(n, is_boss, rival, rng, previous, next_fixed)  -- id o nil
 --   Duel.new(jugador, rival, semilla, arma, c)         -- el duelo llama a los ganchos:
 --     Conditions.on_start(duel)       -- Emboscada: devuelve los eventos de las recámaras gastadas
 --     Conditions.spins_allowed(duel)  -- Mediodía: false (sin giros voluntarios)
@@ -15,16 +15,18 @@ local Balance = require("src.data.run")
 local M = {}
 
 -- n: número del duelo (1, 2, 3...). rival: { condition } (la de Opponents.pick).
-function M.roll(n, is_boss, rival, rng, previous)
-    if is_boss then
-        local id = rival and rival.condition or nil
-        return id == previous and nil or id
-    end
+-- previous: condición del duelo anterior (nil si no tuvo). next_fixed: la fija del duelo siguiente
+-- si es de jefe. Un duelo normal no saca ninguna de las dos, así el jefe conserva siempre la suya
+-- (R3.1) y nunca hay dos duelos seguidos con la misma (Spec 009 R4.2).
+function M.roll(n, is_boss, rival, rng, previous, next_fixed)
+    if is_boss then return rival and rival.condition or nil end
     if n < Balance.condition_from then return nil end
     local chance = Balance.condition_chance
     if rng:random(chance[2]) > chance[1] then return nil end
     local list = {}
-    for _, id in ipairs(Balance.conditions) do if id ~= previous then list[#list + 1] = id end end
+    for _, id in ipairs(Balance.conditions) do
+        if id ~= previous and id ~= next_fixed then list[#list + 1] = id end
+    end
     return list[rng:random(#list)]
 end
 

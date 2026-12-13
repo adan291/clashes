@@ -41,17 +41,18 @@ local function rejected(run, choice, what)
     t.eq(run.rng:get_state(), state, "el generador no avanza: " .. what)
 end
 
--- R4.1: tras jefe no hay evento ni tirada; si no, 40 % y sin repetir el anterior.
+-- R4.1: tras jefe no hay evento ni tirada; con victorias normales impares, chance y sin repetir
+-- el anterior (el evento seguro de las pares se prueba en test_ritmo_camino.lua).
 function S.test_roll_probabilidad_jefe_y_sin_repetir()
     local rng = Rng.new(7)
     local state = rng:get_state()
-    t.eq(Events.roll(5, nil, rng), nil, "tras el jefe del duelo 5")
-    t.eq(Events.roll(10, "saloon", rng), nil, "tras el jefe del duelo 10")
+    t.eq(Events.roll(4, true, nil, rng), nil, "tras el jefe del duelo 5")
+    t.eq(Events.roll(8, true, "saloon", rng), nil, "tras el jefe del duelo 10")
     t.eq(rng:get_state(), state, "tras un jefe no se tira")
     local hits, n, count = 0, 10000, {}
     for i = 1, n do
         local prev = Cfg.list[i % #Cfg.list + 1]
-        local id = Events.roll(1, prev, rng)
+        local id = Events.roll(1, false, prev, rng)
         if id then
             hits = hits + 1
             t.truthy(id ~= prev, "no repite el anterior")
@@ -62,7 +63,9 @@ function S.test_roll_probabilidad_jefe_y_sin_repetir()
     t.truthy(math.abs(hits - want) < n * 0.03, "frecuencia del evento: " .. hits .. " de " .. n)
     for _, id in ipairs(Cfg.list) do t.truthy((count[id] or 0) > n * 0.05, "sale " .. id) end
     local a, b = Rng.new(3), Rng.new(3)
-    for s = 1, 50 do t.eq(Events.roll(s, "vendedor", a), Events.roll(s, "vendedor", b), "determinista") end
+    for s = 1, 50 do
+        t.eq(Events.roll(s, false, "vendedor", a), Events.roll(s, false, "vendedor", b), "determinista")
+    end
 end
 
 function S.test_open_ofertas_del_grupo_de_recompensa()
@@ -99,9 +102,10 @@ function S.test_vendedor_cambia_hasta_dos()
     rejected(run, { }, "sin swaps")
     rejected(run, "vende", "elección que no es tabla")
     local list = run.bandolier:list()
-    t.truthy(run:choose_event({ swaps = { { give = 2, take = 4 }, { give = 7, take = 1 } } }))
+    rejected(run, { swaps = { { give = 2, take = 4 } } }, "el Plomo es fijo (D-123)")
+    t.truthy(run:choose_event({ swaps = { { give = 5, take = 4 }, { give = 7, take = 1 } } }))
     t.eq(run.phase, "reward")
-    list[2], list[7] = offer[4], offer[1]
+    list[5], list[7] = offer[4], offer[1]
     t.eq(joined(run.bandolier:list()), joined(list), "cambiadas en su sitio")
     t.eq(run.bandolier:size(), size, "mismo tamaño")
 
@@ -122,12 +126,13 @@ function S.test_diligencia_coger_una()
     t.eq(#list, 8)
 
     local full = at_event("diligencia")
-    while not full.bandolier:is_full() do full.bandolier:add("plomo") end
+    while not full.bandolier:is_full() do full.bandolier:add("lazo") end
     rejected(full, { take = 1 }, "llena sin descarte")
     rejected(full, { take = 1, discard = 11 }, "descarte fuera")
+    rejected(full, { take = 1, discard = 1 }, "el Plomo es fijo (D-123)")
     local list = full.bandolier:list()
-    t.truthy(full:choose_event({ take = 3, discard = 1 }))
-    table.remove(list, 1)
+    t.truthy(full:choose_event({ take = 3, discard = 5 }))
+    table.remove(list, 5)
     list[#list + 1] = offer[3] -- misma semilla que `run`: misma oferta
     t.eq(joined(full.bandolier:list()), joined(list), "sale la 1 y entra la elegida")
 end
@@ -157,13 +162,14 @@ function S.test_diligencia_asalto()
 
     local full = at_event("diligencia", 2)
     local o2 = full:event_info().offer
-    while not full.bandolier:is_full() do full.bandolier:add("plomo") end
-    rejected(full, { rob = true, discards = { 1, 1, 2 } }, "descarte repetido")
-    rejected(full, { rob = true, discards = { 1, 2, 11 } }, "descarte fuera")
+    while not full.bandolier:is_full() do full.bandolier:add("lazo") end
+    rejected(full, { rob = true, discards = { 5, 5, 6 } }, "descarte repetido")
+    rejected(full, { rob = true, discards = { 5, 6, 11 } }, "descarte fuera")
+    rejected(full, { rob = true, discards = { 10, 1, 5 } }, "el Plomo es fijo (D-123)")
     local list = full.bandolier:list()
-    t.truthy(full:choose_event({ rob = true, discards = { 10, 1, 5 } }))
+    t.truthy(full:choose_event({ rob = true, discards = { 10, 6, 5 } }))
     local want = {}
-    for i, id in ipairs(list) do if i ~= 1 and i ~= 5 and i ~= 10 then want[#want + 1] = id end end
+    for i, id in ipairs(list) do if i ~= 6 and i ~= 5 and i ~= 10 then want[#want + 1] = id end end
     for _, id in ipairs(o2) do want[#want + 1] = id end
     t.eq(joined(full.bandolier:list()), joined(want), "salen las 3 elegidas y entran las 3")
 end
@@ -228,11 +234,11 @@ function S.test_enterrador()
     t.truthy(run:choose_event({ remove = 3 }))
     table.remove(list, 3)
     t.eq(joined(run.bandolier:list()), joined(list))
-    t.eq(run.bandolier:size(), Cfg.enterrador.min)
+    t.eq(run.bandolier:size(), size - 1)
 
     local six = at_event("enterrador")
-    six.bandolier:remove(1)
-    rejected(six, { remove = 1 }, "la cartuchera no baja de 6")
+    while six.bandolier:size() > Cfg.enterrador.min do six.bandolier:remove(1) end
+    rejected(six, { remove = 1 }, "la cartuchera no baja del mínimo")
     six:skip_event()
     t.eq(six.phase, "reward", "no hacer nada pasa a la recompensa")
 end
@@ -297,4 +303,6 @@ function S.test_sin_evento_no_hay_fase_event()
     t.eq(pcall(run.choose_event, run, { heal = true }), false)
 end
 
+-- Mecánica con las cargas de antes del bloque D (tests/fixtures.lua, D-123).
+S.FIXTURE = "legacy_characters"
 return S

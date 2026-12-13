@@ -14,7 +14,7 @@ local Sprites = require("src.ui.sprites")
 local Figure = require("src.ui.figure")
 local Looks = require("src.ui.looks")
 local Text = require("src.ui.text")
-local Photos = require("src.photos")
+local Photos = require("src.photos_online") -- misma interfaz que src/photos.lua (R4.7)
 local Save = require("src.save")
 local Matchmaking = require("src.rules.matchmaking")
 local Rng = require("src.rules.rng")
@@ -32,9 +32,15 @@ M.COLS = 3
 M.CARD = { w = 196, h = 116, xs = { 14, 222, 430 }, ys = { 44, 166 } }
 M.WALL_COLS = 5
 M.POSTER = { w = 116, h = 112, xs = { 12, 136, 260, 384, 508 }, ys = { 44, 162 } }
-M.BTN_RENEW = { x = 14, y = 296, w = 190, h = 22 }
-M.BTN_WALL = { x = 222, y = 296, w = 190, h = 22 }
-M.BTN_BACK = { x = 430, y = 296, w = 196, h = 22, label = "[Ret] Calle" }
+M.BTN_RENEW = { x = 14, y = 296, w = 146, h = 22 }
+M.BTN_WALL = { x = 170, y = 296, w = 146, h = 22 }
+M.BTN_BOARD = { x = 326, y = 296, w = 146, h = 22, label = "[T] Tabla semanal" }
+M.BTN_BACK = { x = 482, y = 296, w = 144, h = 22, label = "[Ret] Calle" }
+M.BTN_LIVE = { x = 14, y = 320, w = 210, h = 20, label = "[B] Buscar duelo en directo" }
+M.SEARCH = { x = 120, y = 70, w = 400, h = 190 }
+M.BTN_PHOTO = { x = 140, y = 220, w = 170, h = 24, label = "[F] Retar a una foto" }
+M.BTN_KEEP = { x = 330, y = 220, w = 170, h = 24, label = "[Intro] Seguir esperando" }
+M.BTN_ONE = { x = 235, y = 220, w = 170, h = 24 }
 M.SHEET = { x = 120, y = 40, w = 400, h = 250 }
 M.BTN_CHALLENGE = { x = 140, y = 252, w = 170, h = 24, label = "[Intro] Retar" }
 M.BTN_CLOSE = { x = 330, y = 252, w = 170, h = 24, label = "[Ret] Volver" }
@@ -118,6 +124,7 @@ function M:enter(seed, run)
     self.view = "sala"
     self.sel = 1
     self.open_photo, self.came_from = nil, nil
+    self.sample_live, self.search_t = nil, 0
 end
 
 -- Renueva la sala si ha pasado la espera. true si lo hizo.
@@ -196,9 +203,68 @@ function M:back()
     self:leave()
 end
 
+-- Duelo en directo (Spec 011 R5.1) ------------------------------------------------------------
+
+local function online() return require("src.net.online").get() end
+
+-- Estado de la búsqueda: el de la conexión (o el de ejemplo de las capturas).
+function M:live()
+    return self.sample_live or online().live
+end
+
+-- El botón de buscar solo existe con conexión identificada y sin racha PvP en curso.
+function M:can_search()
+    return not self.run and online().status == "online"
+end
+
+function M:search()
+    if self.view ~= "sala" or not self:can_search() then return false end
+    if not online():live_join() then return false end
+    self.view, self.search_t = "buscar", 0
+    Sfx.play("ui")
+    return true
+end
+
+-- Cierra el panel: cancela la búsqueda si seguía en marcha.
+function M:stop_search()
+    if self.view ~= "buscar" then return end
+    online():live_cancel()
+    self.sample_live = nil
+    self.view = "sala"
+    Sfx.play("ui")
+end
+
+-- Tras la oferta: retar a una foto. Solo ocurre porque el jugador lo pide.
+function M:take_photo()
+    local live = self:live()
+    if self.view ~= "buscar" or not live or live.state ~= "offer" then return false end
+    self:stop_search()
+    self.msg, self.msg_t = "Búsqueda cancelada. Elige a quién retar.", 4
+    return true
+end
+
+function M:keep_waiting()
+    local live = self:live()
+    if self.view ~= "buscar" or not live or live.state ~= "offer" then return false end
+    if self.sample_live then
+        live.state = "searching"
+    elseif not online():live_wait() then
+        return false
+    end
+    self.search_t = 0
+    Sfx.play("ui")
+    return true
+end
+
+-- Tabla semanal del servidor (Spec 011 R4.4). Vuelve aquí con la misma racha en curso.
+function M:open_board()
+    Sfx.play("ui")
+    Screens.switch(require("src.ui.board_view"), self.seed, "week", "horca", self.run)
+end
+
 -- Sale a la calle; si había racha PvP, guarda su marca.
 function M:leave()
-    if self.run then require("src.ui.final").save_pvp_best(self.run.streak) end
+    require("src.session").leave_horca(self.run)
     Screens.switch(require("src.ui.street_view"), self.seed)
 end
 
@@ -221,6 +287,7 @@ end
 -- Esc: cierra la ficha abierta o vuelve atrás (a la calle). Con una racha PvP en curso pregunta
 -- con el mismo diálogo Sí/No que el resto de la partida (Spec 008 R7.4); Sí la deja como back().
 function M:escape()
+    if self.view == "buscar" then return self:stop_search() end
     if self.view == "ficha" then return self:close_sheet() end
     if self.run then
         self.quit_armed = false
@@ -230,6 +297,18 @@ function M:escape()
 end
 
 function M:keypressed(key)
+    if self.view == "buscar" then
+        local live = self:live()
+        local offer = live and live.state == "offer"
+        if key == "backspace" then return self:stop_search() end
+        if offer and key == "f" then return self:take_photo() end
+        if key == "return" or key == "kpenter" or key == "space" then
+            if offer then return self:keep_waiting() end
+            if not live or live.state ~= "searching" then return self:stop_search() end
+        end
+        return
+    end
+    if key == "b" then return self:search() end
     if self.view == "ficha" then
         if key == "return" or key == "kpenter" or key == "space" then return self:challenge() end
         if key == "backspace" then return self:close_sheet() end
@@ -238,6 +317,7 @@ function M:keypressed(key)
     if key == "backspace" then return self:back() end
     self.quit_armed = false
     if key == "w" then return self:show_wall(self.view == "sala") end
+    if key == "t" then return self:open_board() end
     if key == "r" then return self:renew() end
     if key == "left" then return self:move(-1, 0) end
     if key == "right" then return self:move(1, 0) end
@@ -272,6 +352,17 @@ function M:mousemoved(x, y)
 end
 
 function M:pointer_down(x, y)
+    if self.view == "buscar" then
+        local live = self:live()
+        if live and live.state == "offer" then
+            if Style.inside(M.BTN_PHOTO, x, y) then return self:take_photo() end
+            if Style.inside(M.BTN_KEEP, x, y) then return self:keep_waiting() end
+        elseif Style.inside(M.BTN_ONE, x, y) then
+            return self:stop_search()
+        end
+        return
+    end
+    if self.view == "sala" and self:can_search() and Style.inside(M.BTN_LIVE, x, y) then return self:search() end
     if self.view == "ficha" then
         if Style.inside(M.BTN_CHALLENGE, x, y) then return self:challenge() end
         if Style.inside(M.BTN_CLOSE, x, y) or not Style.inside(M.SHEET, x, y) then return self:close_sheet() end
@@ -279,6 +370,7 @@ function M:pointer_down(x, y)
     end
     if Style.inside(M.BTN_BACK, x, y) then return self:back() end
     if Style.inside(M.BTN_WALL, x, y) then return self:show_wall(self.view == "sala") end
+    if Style.inside(M.BTN_BOARD, x, y) then return self:open_board() end
     if self.view == "sala" and Style.inside(M.BTN_RENEW, x, y) then return self:renew() end
     local i = self:cell_at(x, y)
     if i then self:open(i) end
@@ -291,6 +383,7 @@ end
 
 function M:update(dt)
     self.t = self.t + dt
+    if self.view == "buscar" then self.search_t = (self.search_t or 0) + dt end
     if self.cool > 0 then self.cool = math.max(0, self.cool - dt) end
     if self.msg then
         self.msg_t = self.msg_t - dt
@@ -468,6 +561,47 @@ local function draw_sheet(self, F)
     Style.button(M.BTN_CLOSE, F.body, Style.inside(M.BTN_CLOSE, self.mx, self.my))
 end
 
+-- Texto del panel de búsqueda según el estado (sin dibujar, para las pruebas).
+function M.search_text(live, secs)
+    local s = live and live.state
+    if s == "offer" then
+        return "Nadie de racha parecida por ahora.",
+            "Puedes retar a una foto o seguir esperando. No cambiamos de rival sin que lo elijas."
+    elseif s == "matched" then
+        return "Emparejado con " .. live.opponent.name .. " (mejor racha " .. live.opponent.streak .. ").",
+            "El duelo en directo llega en la próxima versión."
+    elseif s == "failed" then
+        return "No se pudo buscar rival.", live.code == "lost" and "Se perdió la conexión con el servidor."
+            or "El servidor no aceptó la búsqueda."
+    end
+    return "Buscando rival de racha parecida... " .. math.floor(secs or 0) .. " s",
+        "Retroceso cancela la búsqueda."
+end
+
+local function draw_search(self, F)
+    local S, live = M.SEARCH, self:live()
+    rect("sombra", 0, 0, Canvas.W, Canvas.H, 0.6)
+    Style.card(S, "tinta", 2)
+    love.graphics.setFont(F.name)
+    Style.color("sello")
+    love.graphics.printf("DUELO EN DIRECTO", S.x + 12, S.y + 10, S.w - 24, "center")
+    local head, sub = M.search_text(live, self.search_t)
+    love.graphics.setFont(F.body)
+    Style.color("tinta")
+    Style.wrap(head, S.x + 20, S.y + 56, S.w - 40, "center")
+    Style.color("tinta_suave")
+    Style.wrap(sub, S.x + 20, S.y + 96, S.w - 40, "center")
+    local state = live and live.state
+    if state == "offer" then
+        Style.button(M.BTN_PHOTO, F.body, Style.inside(M.BTN_PHOTO, self.mx, self.my))
+        Style.button(M.BTN_KEEP, F.body, Style.inside(M.BTN_KEEP, self.mx, self.my))
+    else
+        local label = (state == "searching" or not state) and "[Ret] Cancelar" or "[Intro] Cerrar"
+        Style.button({ x = M.BTN_ONE.x, y = M.BTN_ONE.y, w = M.BTN_ONE.w, h = M.BTN_ONE.h, label = label },
+            F.body, Style.inside(M.BTN_ONE, self.mx, self.my))
+    end
+end
+
 function M:draw()
     Canvas.init()
     local F = Fonts.load()
@@ -480,6 +614,9 @@ function M:draw()
     love.graphics.print(wall and "Los 10 de más racha" or "Elige a quién retar", 14, 14)
     Style.color("laton_claro")
     love.graphics.printf(M.header_streak(self), 360, 14, 266, "right")
+    -- R4.6: la interfaz dice si hay servidor; sin conexión todo sigue con fotos locales.
+    Style.color("papel_claro")
+    love.graphics.printf(require("src.net.online").get():label(), 300, 27, 326, "right")
 
     if wall then
         for i, photo in ipairs(self.wall) do
@@ -506,16 +643,21 @@ function M:draw()
     Style.button({ x = M.BTN_WALL.x, y = M.BTN_WALL.y, w = M.BTN_WALL.w, h = M.BTN_WALL.h,
         label = sala and "[W] Muro Se busca" or "[W] Volver a las mesas" },
         F.body, Style.inside(M.BTN_WALL, self.mx, self.my))
+    Style.button(M.BTN_BOARD, F.body, Style.inside(M.BTN_BOARD, self.mx, self.my))
     local back = self.run and { x = M.BTN_BACK.x, y = M.BTN_BACK.y, w = M.BTN_BACK.w, h = M.BTN_BACK.h,
         label = "[Ret] Dejar la racha" } or M.BTN_BACK
     Style.button(back, F.body, Style.inside(M.BTN_BACK, self.mx, self.my))
+    if sala and self:can_search() then
+        Style.button(M.BTN_LIVE, F.body, Style.inside(M.BTN_LIVE, self.mx, self.my))
+    end
     love.graphics.setFont(F.body)
     local hint = self.msg
         or "Flechas: elegir   Intro o clic: ver la ficha   1 a " .. #self:list() .. ": ficha directa"
     Style.color(self.msg and "laton_claro" or "papel_claro")
-    love.graphics.printf(hint, 14, 330, Canvas.W - 28, "center")
+    love.graphics.printf(hint, 14, 344, Canvas.W - 28, "center")
 
     if self.view == "ficha" then draw_sheet(self, F) end
+    if self.view == "buscar" then draw_search(self, F) end
     Style.color("blanco")
     Canvas.finish()
 end

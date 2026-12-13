@@ -7,6 +7,15 @@ local Run = require("src.rules.run")
 
 local S = {}
 
+-- Cada geometria de tambor tiene su silueta de arma con todas las filas del mismo ancho.
+function S.test_siluetas_de_arma()
+    for _, kind in ipairs({ "drum6", "disk", "hrow", "col" }) do
+        local art = DuelView.GUN_ART[kind]
+        t.truthy(art, "silueta de " .. kind)
+        for i, row in ipairs(art) do t.eq(#row, #art[1], kind .. " fila " .. i) end
+        t.truthy(#art <= 12, kind .. " cabe en una linea de texto")
+    end
+end
 local function open(char, seed)
     local run = Run.new(char, seed)
     local events = run:close_and_spin()
@@ -254,4 +263,6 @@ function S.test_ahora_del_revolver_sigue_igual()
     t.truthy(texts.later ~= nil)
 end
 
+-- Mecánica con las cargas de antes del bloque D (tests/fixtures.lua, D-123).
+S.FIXTURE = "legacy_characters"
 return S

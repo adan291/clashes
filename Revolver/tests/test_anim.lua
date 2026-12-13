@@ -114,6 +114,8 @@ function S.test_log_lines_arrive_in_order_with_their_event()
     a:reset(d)
     a:push(ev, Text.describe(ev, names))
     a:finish()
+    t.truthy(#log >= 1, "el giro inicial tiene su línea (Spec 009 R4.3)")
+    log = {}
     local fire_ev = d:player_fire()
     local lines, starts = Text.describe(fire_ev, names)
     t.eq(#lines, 1)

@@ -4,7 +4,7 @@
 --   Photos.list(filtro)  -> lista de fotos (copias)
 --   Photos.save(foto)    -> true, o false y el motivo
 --
--- Foto: { name, character, weapon, streak, look = { capa = id_aspecto }, bandolier = { max,
+-- Foto: { version, rules_version, name, character, weapon, streak, look = { capa = id_aspecto }, bandolier = { max,
 -- bullets }, load = { 6 o más recámaras, false = vacía }, town } (es la forma de run:to_data()).
 -- town = true marca a los pistoleros del pueblo (src/data/townsfolk.lua), que no se guardan.
 --
@@ -22,11 +22,16 @@ local Bullets = require("src.data.bullets")
 local Cosmetics = require("src.data.cosmetics")
 local Townsfolk = require("src.data.townsfolk")
 local Balance = require("src.data.run")
+local Versions = require("src.data.versions")
 
 local M = {}
 
 M.DEFAULT_FILE = "photos.txt"
-M.VERSION = 2
+-- Versión de formato que se escribe (src/data/versions.lua). En local también se leen las fotos v2
+-- (sin rules_version, que queda en nil) y las de otra versión de reglas (D-113): el rechazo por
+-- versión es del servidor (Replay.check_versions). Las v1, sin versión, se descartan (D-095).
+M.VERSION = Versions.photo
+M.READS = { [2] = true, [Versions.photo] = true }
 local file = M.DEFAULT_FILE
 
 -- Cambia el archivo (las pruebas usan uno temporal). Sin argumento vuelve al de siempre.
@@ -49,7 +54,8 @@ end
 -- Devuelve una copia limpia de la foto o nil y el motivo.
 local function check(p)
     if type(p) ~= "table" then return nil, "no es una foto" end
-    if p.version ~= M.VERSION then return nil, "versión de foto no compatible" end
+    if not M.READS[p.version] then return nil, "versión de foto no compatible" end
+    if p.rules_version ~= nil and not is_count(p.rules_version) then return nil, "versión de reglas no válida" end
     if not Settings.valid_name(p.name) then return nil, "nombre no válido" end
     local c = type(p.character) == "string" and Characters[p.character]
     if type(c) ~= "table" or not c.bullets then return nil, "personaje desconocido" end
@@ -88,7 +94,7 @@ local function check(p)
             load[i] = false
         end
     end
-    return { version = M.VERSION, name = p.name, character = p.character, weapon = p.weapon, streak = p.streak, look = look,
+    return { version = M.VERSION, rules_version = p.rules_version, name = p.name, character = p.character, weapon = p.weapon, streak = p.streak, look = look,
         bandolier = { max = b.max, bullets = bullets }, load = load, town = p.town == true }
 end
 
@@ -107,7 +113,8 @@ local function encode(p)
     return table.concat({ tostring(p.version), p.name, p.character, p.weapon, string.format("%d", p.streak),
         #look > 0 and table.concat(look, ",") or "-", string.format("%d", p.bandolier.max),
         #p.bandolier.bullets > 0 and table.concat(p.bandolier.bullets, ",") or "-",
-        table.concat(load, ",") }, "\t")
+        table.concat(load, ","),
+        p.rules_version and string.format("%d", p.rules_version) or "-" }, "\t")
 end
 
 local function split(s, sep)
@@ -119,7 +126,19 @@ end
 local function decode(line)
     local f = split(line, "\t")
     -- Las líneas sin versión son fotos antiguas: se descartan deliberadamente (D-095).
-    if #f ~= 9 or tonumber(f[1]) ~= M.VERSION then return nil end
+    -- v2: 9 campos. v3: 10, el último la versión de reglas ("-" si no se sabe).
+    local version = tonumber(f[1])
+    local rules
+    if version == 2 and #f == 9 then
+        rules = nil
+    elseif version == M.VERSION and #f == 10 then
+        if f[10] ~= "-" then
+            if not f[10]:match("^%d+$") or #f[10] > 9 then return nil end
+            rules = tonumber(f[10])
+        end
+    else
+        return nil
+    end
     local look = {}
     if f[6] ~= "-" then
         for _, pair in ipairs(split(f[6], ",")) do
@@ -133,7 +152,7 @@ local function decode(line)
     local load = {}
     for i, id in ipairs(split(f[9], ",")) do load[i] = id ~= "-" and id or false end
     local streak, max = f[5]:match("^%d+$") and #f[5] <= 9 and tonumber(f[5]), f[7]:match("^%d+$") and #f[7] <= 2 and tonumber(f[7])
-    return check({ version = tonumber(f[1]), name = f[2], character = f[3], weapon = f[4], streak = streak, look = look,
+    return check({ version = version, rules_version = rules, name = f[2], character = f[3], weapon = f[4], streak = streak, look = look,
         bandolier = { max = max, bullets = bullets }, load = load })
 end
 
@@ -182,14 +201,28 @@ local function matches(p, f)
     return true
 end
 
-function M.list(filter)
-    local f = filter or {}
-    local all = {}
-    for _, p in ipairs(read_saved()) do all[#all + 1] = p end
+-- Piezas que usa también el servidor (src/net/): comprobar una foto, pasarla a su línea de texto y
+-- leerla de vuelta. No tocan archivos.
+M.check, M.encode = check, encode
+function M.decode(line)
+    if type(line) ~= "string" or line:find("[\r\n]") then return nil end
+    return decode(line)
+end
+
+-- Los pistoleros del pueblo (town = true), ya comprobados.
+function M.townsfolk()
+    local out = {}
     for _, p in ipairs(Townsfolk) do
         local copy = check(p)
-        if copy then all[#all + 1] = copy end
+        if copy then out[#out + 1] = copy end
     end
+    return out
+end
+
+-- Aplica el filtro de M.list (character, weapon, min_streak, max_streak, town, sort, limit) a una
+-- lista de fotos ya comprobadas. Devuelve la lista nueva; las fotos son las mismas.
+function M.select(all, filter)
+    local f = filter or {}
     local items = {}
     for i, p in ipairs(all) do
         if matches(p, f) then items[#items + 1] = { photo = p, index = i } end
@@ -206,6 +239,12 @@ function M.list(filter)
         out[#out + 1] = item.photo
     end
     return out
+end
+
+function M.list(filter)
+    local all = read_saved()
+    for _, p in ipairs(M.townsfolk()) do all[#all + 1] = p end
+    return M.select(all, filter)
 end
 
 return M

@@ -13,6 +13,7 @@
 --     con más de 7. Con Mediodía y Emboscada carga igual.
 --   * M.random: bot aleatorio para comparar (play_run(id, seed, true)).
 local Run = require("src.rules.run")
+local Bandolier = require("src.rules.bandolier")
 local Weapons = require("src.data.weapons")
 local BulletData = require("src.data.bullets")
 local EventData = require("src.data.run").events
@@ -37,9 +38,22 @@ M.VALUE = {
 }
 M.SPIN_BELOW = 2 -- gira si la bala actual vale menos que esto
 
+local active = M.VALUE -- tabla de valores en uso (M.with_values la cambia un momento)
+
 function M.value(bullet)
     if not bullet then return 0 end
-    return M.VALUE[bullet] or 2
+    return active[bullet] or 2
+end
+
+-- Ejecuta fn() con otra tabla de valores de bala (R6.2: bot con valores variables) y restaura la
+-- de siempre al terminar, también si fn falla. Devuelve lo que devuelve fn.
+function M.with_values(values, fn)
+    local before = active
+    active = values
+    local ok, a = pcall(fn)
+    active = before
+    if not ok then error(a, 0) end
+    return a
 end
 
 local function current_value(duel)
@@ -176,7 +190,7 @@ function M.pick_reward(options, bandolier)
     local worst_i, worst_value = nil, math.huge
     for i, id in ipairs(list) do
         local v = M.value(id)
-        if v <= worst_value then worst_i, worst_value = i, v end
+        if not Bandolier.is_locked_id(id) and v <= worst_value then worst_i, worst_value = i, v end
     end
     if worst_i and best_value > worst_value then return best, worst_i end
     return nil
@@ -192,10 +206,12 @@ M.ROB_ABOVE = 6   -- diligencia: asalta si la salud es mayor que esto
 M.HEAL_BELOW = 6  -- saloon: cura si la salud es menor que esto; si no, +1 a su mejor bala
 M.BURY_ABOVE = 7  -- enterrador: quita la peor bala si la cartuchera tiene más que esto
 
--- Posiciones de las `n` peores balas de la lista (la última en los empates), sin repetir.
+-- Posiciones de las `n` peores balas de la lista (la última en los empates), sin repetir. Las
+-- balas fijas (D-123) no se cuentan: no se pueden cambiar ni descartar.
 local function worst_positions(list, n, skip)
     local out, used = {}, {}
     for p in pairs(skip or {}) do used[p] = true end
+    for i, id in ipairs(list) do if Bandolier.is_locked_id(id) then used[i] = true end end
     for _ = 1, n do
         local wi, wv = nil, math.huge
         for i, id in ipairs(list) do
@@ -348,7 +364,8 @@ function R.choose_reward(run, rng)
     local opts = run:reward_options()
     local k = rng:random(#opts + 1)
     if k > #opts then return run:skip_reward() end
-    local discard = run.bandolier:is_full() and rng:random(run.bandolier:size()) or nil
+    local free = run.bandolier:free_positions()
+    local discard = run.bandolier:is_full() and free[rng:random(#free)] or nil
     run:choose_reward(opts[k], discard)
 end
 
@@ -357,21 +374,23 @@ function R.choose_event(run, rng)
     if run.phase ~= "event" then return end
     if rng:random(2) == 1 then return run:skip_event() end
     local ev, b = run:event_info(), run.bandolier
+    local free = b:free_positions() -- D-123: las fijas no se cambian ni se descartan
+    if #free == 0 and (ev.id == "vendedor" or ev.id == "diligencia") then return run:skip_event() end
     local choice
     if ev.id == "vendedor" then
-        choice = { swaps = { { give = rng:random(b:size()), take = rng:random(#ev.offer) } } }
+        choice = { swaps = { { give = free[rng:random(#free)], take = rng:random(#ev.offer) } } }
     elseif ev.id == "diligencia" then
         if rng:random(2) == 1 then
             local over = math.max(0, b:size() + #ev.offer - b.max)
             local pos = {}
-            for i = 1, b:size() do pos[i] = i end
+            for i, p in ipairs(free) do pos[i] = p end
             for i = 1, over do
                 local j = i + rng:random(#pos - i + 1) - 1
                 pos[i], pos[j] = pos[j], pos[i]
             end
             choice = { rob = true, discards = { unpack(pos, 1, over) } }
         else
-            choice = { take = rng:random(#ev.offer), discard = b:is_full() and rng:random(b:size()) or nil }
+            choice = { take = rng:random(#ev.offer), discard = b:is_full() and free[rng:random(#free)] or nil }
         end
     elseif ev.id == "saloon" then
         local list = b:list()
@@ -493,7 +512,13 @@ function M.play_run(character_id, seed, random, weapon_id, photos, max_streak)
     local rng = random and Rng.new(seed) or nil
     local events = M.load_and_spin(run, rng)
     local stats = { result = nil, duels_won = 0, duels = 1, player_turns = 0, damage_dealt = 0, damage_taken = 0,
-        reloads = 0, max_shot = 0, max_shot_bullet = nil, wanted_fought = 0, wanted_won = 0 }
+        reloads = 0, max_shot = 0, max_shot_bullet = nil, wanted_fought = 0, wanted_won = 0,
+        bullets = {} } -- por bala: shots (disparos), damage (al rival), offered y picked (recompensas)
+    local function per(id)
+        local b = stats.bullets[id]
+        if not b then b = { shots = 0, damage = 0, offered = 0, picked = 0 }; stats.bullets[id] = b end
+        return b
+    end
     local shot, shot_bullet = nil, nil
     local function count(list)
         for _, e in ipairs(list) do
@@ -502,10 +527,15 @@ function M.play_run(character_id, seed, random, weapon_id, photos, max_streak)
             if e.type == "fire" or e.type == "turn" then
                 shot = (e.type == "fire" and e.who == "player") and 0 or nil
                 shot_bullet = e.bullet
+                if shot and e.bullet then per(e.bullet).shots = per(e.bullet).shots + 1 end
             end
             if e.type == "damage" then
                 if e.target == "rival" then
                     stats.damage_dealt = stats.damage_dealt + e.amount
+                    -- Daño por bala: la del disparo; la mecha es de la Dinamita y la quemadura del Fuego.
+                    local owner = (e.cause == "fuse" and "dinamita") or (e.cause == "burn" and "fuego")
+                        or (not e.cause and shot and shot_bullet) or nil
+                    if owner then per(owner).damage = per(owner).damage + e.amount end
                     if shot and not e.cause then
                         shot = shot + e.amount
                         if shot > stats.max_shot then stats.max_shot, stats.max_shot_bullet = shot, shot_bullet end
@@ -535,7 +565,13 @@ function M.play_run(character_id, seed, random, weapon_id, photos, max_streak)
         end
         if rng then M.random.choose_event(run, rng) else M.choose_event(run) end
         if run.phase == "reward" then
-            if rng then M.random.choose_reward(run, rng) else M.choose_reward(run) end
+            if rng then M.random.choose_reward(run, rng) else
+                local opts = run:reward_options()
+                for _, id in ipairs(opts) do per(id).offered = per(id).offered + 1 end
+                local pick = M.pick_reward(opts, run.bandolier)
+                if pick then per(pick).picked = per(pick).picked + 1 end
+                M.choose_reward(run)
+            end
             if run.phase == "challenge" then
                 local photo = M.pick_challenge(sorted, run.streak, pick_rng)
                 run:challenge(photo, most[photo])
@@ -547,7 +583,7 @@ function M.play_run(character_id, seed, random, weapon_id, photos, max_streak)
     -- La racha no tiene fin fijo (Spec 004 R1.1): la partida siempre acaba en derrota.
     stats.duels_won = run.streak
     stats.result = run.result
-    return stats
+    return stats, run -- la partida, con su registro (run.start, run.actions; Spec 011 R1.2)
 end
 
 return M

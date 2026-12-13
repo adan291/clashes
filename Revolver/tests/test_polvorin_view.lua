@@ -35,14 +35,14 @@ local function select_in(mode, opts)
     return v
 end
 
-function S.test_cinco_zonas_en_orden_dentro_del_lienzo_y_sin_solaparse()
-    local ids = { "barra", "pizarra", "tablon", "mesa", "pared" }
-    t.eq(#Polvorin.ZONES, 5)
+function S.test_seis_zonas_en_orden_dentro_del_lienzo_y_sin_solaparse()
+    local ids = { "barra", "ruleta", "piano", "tablon", "mesa", "pared" }
+    t.eq(#Polvorin.ZONES, 6)
     for i, z in ipairs(Polvorin.ZONES) do
         t.eq(z.id, ids[i]); t.eq(z.key, tostring(i))
         local r = z.rect
         t.truthy(r.x >= 0 and r.y >= 18 and r.x + r.w <= 640 and r.y + r.h <= Polvorin.CAPTION.y, z.id .. " dentro")
-        for j = i + 1, 5 do
+        for j = i + 1, #Polvorin.ZONES do
             local o = Polvorin.ZONES[j].rect
             t.truthy(r.x + r.w <= o.x or o.x + o.w <= r.x or r.y + r.h <= o.y or o.y + o.h <= r.y,
                 z.id .. " y " .. Polvorin.ZONES[j].id .. " sin solaparse")
@@ -50,8 +50,8 @@ function S.test_cinco_zonas_en_orden_dentro_del_lienzo_y_sin_solaparse()
     end
 end
 
-function S.test_teclas_1_3_4_abren_la_seleccion_en_su_modo()
-    for key, mode in pairs({ ["1"] = "pve", ["3"] = "daily", ["4"] = "practice" }) do
+function S.test_teclas_de_modo_abren_la_seleccion_en_su_modo()
+    for key, mode in pairs({ ["1"] = "camino", ["2"] = "pve", ["4"] = "daily", ["5"] = "practice" }) do
         local go = capture(function() open():keypressed(key) end)
         t.eq(go and go.screen, Select, "tecla " .. key)
         t.eq(go.args[1], 7, "lleva la semilla")
@@ -59,28 +59,28 @@ function S.test_teclas_1_3_4_abren_la_seleccion_en_su_modo()
     end
 end
 
--- La pizarra (2) y la pared (5) abren su pantalla: tests/test_numeros.lua (tarea 6).
+-- El piano (3) y la pared (6) abren su pantalla: tests/test_numeros.lua (tarea 6).
 function S.test_rotulo_describe_la_zona_marcada()
     local v = open()
-    v:keypressed("right")
+    v:keypressed("right"); v:keypressed("right")
     local text, warn = v:caption()
     t.eq(warn, false)
-    t.truthy(text:find("Pizarra", 1, true), text)
+    t.truthy(text:find("Piano", 1, true), text)
 end
 
 function S.test_raton_flechas_intro_y_retroceso()
     local v = open()
-    local mesa = Polvorin.ZONES[4].rect
+    local mesa = Polvorin.ZONES[5].rect
     v:mousemoved((mesa.x + 5) * 2, (mesa.y + 5) * 2)
-    t.eq(v.sel, 4)
+    t.eq(v.sel, 5)
     local go = capture(function() v:mousepressed((mesa.x + 5) * 2, (mesa.y + 5) * 2, 1) end)
     t.eq(go.args[3], "practice")
     t.eq(capture(function() v:mousepressed(2, 2, 1) end), nil, "fuera de las zonas no hace nada")
-    v:keypressed("right") -- de la mesa (4) a la pared (5) y vuelta a la barra (1)
+    v:keypressed("right") -- de la mesa (5) a la pared (6) y vuelta a la barra (1)
     v:keypressed("right")
     t.eq(v.sel, 1)
     v:keypressed("left")
-    t.eq(v.sel, 5)
+    t.eq(v.sel, 6)
     go = capture(function() v:keypressed("left"); v:keypressed("return") end)
     t.eq(go.args[3], "practice")
     go = capture(function() v:keypressed("backspace") end)

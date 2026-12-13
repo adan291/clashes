@@ -57,6 +57,7 @@ function M:confirm()
         self.msg = "No se pudo guardar: " .. tostring(err)
         return false, err
     end
+    require("src.net.online").get():set_name(name)
     Sfx.play("ui")
     Screens.switch(require("src.ui.horca_view"), self.seed)
     return true

@@ -53,7 +53,7 @@ local function find(list, kind)
     for _, x in ipairs(list) do if x.kind == kind then return x end end
 end
 
-local FULL = { "plomo", "plomo", "plomo" } -- El Chico tiene 7: con 3 más, 10 de 10
+local FULL = { "fogueo", "fogueo", "fogueo" } -- El Chico tiene 7: con 3 más, 10 de 10 (1-4 Plomo, fijos)
 
 function S.test_cada_evento_tiene_frase_opciones_y_seguir_dentro_del_lienzo()
     local expected = { vendedor = 4, diligencia = 4, saloon = 2, enterrador = 1 }
@@ -96,7 +96,8 @@ function S.test_espacio_sigue_tambien_a_mitad_de_eleccion()
     local run = open("vendedor")
     local list = run.bandolier:list()
     press("1")
-    press("2")
+    t.eq(EventView:pickable(2), false, "el Plomo no se da (D-123)")
+    press("5")
     t.eq(#EventView.pairs, 1)
     t.eq(press("space").screen, Reward)
     t.eq(table.concat(run.bandolier:list(), ","), table.concat(list, ","), "sin confirmar no cambia")
@@ -107,11 +108,11 @@ function S.test_vendedor_cambia_dos_y_no_deja_un_tercero()
     local ev, list = run:event_info(), run.bandolier:list()
     t.eq(press("1"), nil)
     t.eq(EventView.mode, "give")
-    t.eq(press("2"), nil) -- la 2 de la cartuchera
+    t.eq(press("5"), nil) -- la 5 de la cartuchera (las 1-4 son Plomo, fijo)
     t.eq(EventView.mode, nil)
     t.eq(EventView:choice() ~= nil, true, "un cambio ya se puede confirmar")
     press("3")
-    press("5")
+    press("6")
     t.eq(#EventView.pairs, 2)
     -- un tercero no: la tarjeta 4 está apagada
     press("4")
@@ -121,24 +122,24 @@ function S.test_vendedor_cambia_dos_y_no_deja_un_tercero()
     press("backspace")
     t.eq(#EventView.pairs, 1)
     press("3")
-    press("5")
+    press("6")
     local go = press("return")
     t.eq(go.screen, Reward)
     local now = run.bandolier:list()
-    t.eq(now[2], ev.offer[1])
-    t.eq(now[5], ev.offer[3])
+    t.eq(now[5], ev.offer[1])
+    t.eq(now[6], ev.offer[3])
     for p = 1, #list do
-        if p ~= 2 and p ~= 5 then t.eq(now[p], list[p]) end
+        if p ~= 5 and p ~= 6 then t.eq(now[p], list[p]) end
     end
 end
 
 function S.test_vendedor_no_da_dos_veces_la_misma_bala()
     open("vendedor")
     press("1")
-    press("2")
+    press("5")
     press("3")
-    t.eq(EventView:pickable(2), false, "la 2 ya se dio")
-    press("2")
+    t.eq(EventView:pickable(5), false, "la 5 ya se dio")
+    press("5")
     t.eq(EventView.mode, "give", "sigue esperando otra bala")
     t.eq(#EventView.pairs, 1)
 end
@@ -158,6 +159,8 @@ function S.test_diligencia_coger_con_hueco_y_con_cartuchera_llena()
     t.eq(EventView.mode, "discard")
     t.eq(press("return"), nil, "sin marcar la que sale no se confirma")
     press("3")
+    t.eq(EventView.marks[1], nil, "el Plomo no sale (D-123)")
+    press("6")
     go = press("return")
     t.eq(go.screen, Reward)
     t.eq(run.bandolier:size(), run.bandolier.max)
@@ -175,14 +178,17 @@ function S.test_diligencia_asalto_cuesta_salud_y_pide_las_que_no_caben()
     t.eq(run.bandolier:size(), size + Cfg.diligencia.offer)
 
     run = open("diligencia", 1, FULL)
+    run.hp = 9 -- con salud de sobra para asaltar, sea cual sea la semilla que encuentre
     hp = run.hp
     press("4")
+    t.eq(EventView.mode, "rob")
     t.eq(press("return"), nil)
-    press("1")
-    press("2")
+    press("1") -- Plomo: no se marca (D-123)
+    press("5")
+    press("6")
     t.eq(EventView:choice(), nil, "faltan descartes")
-    press("3")
-    press("4") -- una más que las que hacen falta: sustituye a la más antigua
+    press("7")
+    press("8") -- una más que las que hacen falta: sustituye a la más antigua
     t.eq(#EventView.marks, Cfg.diligencia.offer)
     go = press("return")
     t.eq(go.screen, Reward)
@@ -323,4 +329,6 @@ function S.test_propiedad_entradas_al_azar()
     end
 end
 
+-- Mecánica con las cargas de antes del bloque D (tests/fixtures.lua, D-123).
+S.FIXTURE = "legacy_characters"
 return S

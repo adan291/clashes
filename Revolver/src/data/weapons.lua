@@ -74,13 +74,13 @@ M.carbine = {
     con = "No vuelve a la primera: al llegar al final hay que recargar.",
 }
 
--- Trilladora: 12 recámaras, 3 por disparo, recarga de 2 turnos y -2 de salud máxima.
+-- Trilladora: 9 recámaras (3 ráfagas), 3 por disparo, recarga de 3 turnos y -2 de salud máxima (D-103).
 M.gatling = {
-    capacity = 12,
+    capacity = 9,
     spin_on_start = false,
     spin_on_reload = false,
     voluntary_spins = 0,
-    reload_turns = 2,
+    reload_turns = 3,
     circular = true,
     shots_per_fire = 3,
     can_fire_all = false,
@@ -88,8 +88,8 @@ M.gatling = {
     layout = "circle",
     unlock_streak = 10,
     name = "Trilladora",
-    pro = "12 recámaras y cada disparo resuelve 3 balas seguidas.",
-    con = "Recargar cuesta 2 turnos, no gira y tienes 2 de salud menos.",
+    pro = "9 recámaras y cada disparo resuelve 3 balas seguidas.",
+    con = "Recargar cuesta 3 turnos, no gira y tienes 2 de salud menos.",
 }
 
 M.default = "revolver"

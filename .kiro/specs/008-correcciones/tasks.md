@@ -60,11 +60,7 @@ Si una tarea en Auto falla dos veces en lo mismo, repetirla en Opus.
   - Fuera: N3 y N4 (Specs 009 y 010), M-i (decisión del usuario sobre abandonar en PvE), resto de mejoras de la auditoría.
   - _R2.3, R7_
 
-- [~] 9. Textos del disparo sobre los pistoleros
+- [x] 9. Textos del disparo sobre los pistoleros
   - El nombre de la bala sale encima del pistolero que dispara y los números (daño, escudo, curación) encima del que los recibe, en una caja centrada que nunca se corta por los bordes ni pisa el titular, los botones ni el registro. Varios textos seguidos se apilan hacia arriba sin montarse.
   - Capturas en pleno disparo con el revólver, la Recortada (dos caños) y la Trilladora (3 balas), recibiendo daño con escudo y con curación, revisadas.
-  - _Prueba del usuario del 2026-12-10_. Implementación y pruebas de geometría hechas; faltan las capturas visuales específicas de curación y daño absorbido por escudo.
-
-- [ ] 10. Prueba del usuario
-  - Recuperada el 2026-12-10 (se había quitado). 3 partidas: una racha en El Polvorín, un desafío del día y una racha en La Horca, con un arma distinta del revólver. Notas literales en `ESTADO.md`. La racha PvE ya se jugó el 2026-12-10 (notas en la Spec 009 y D-093): faltan el desafío del día y La Horca.
-  - _Criterio de éxito_
+  - _Prueba del usuario del 2026-12-10_. Implementación y pruebas de geometría hechas; capturas de curación y daño absorbido por escudo revisadas el 2026-12-11 (`BITACORA.md`).

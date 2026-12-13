@@ -56,6 +56,7 @@ M.STEP = {
 M.BIG_HIT = 4
 M.ADVANCE = { delay = 0.15, dur = 0.25 } -- el tambor pasa a la recámara siguiente tras disparar
 M.FLOAT_LIFE = 1.1
+M.LANDED_LIFE = 1.4 -- segundos que se resalta la recámara donde se para un giro (Spec 009 R4.3)
 M.NAME_LIFE = 0.9
 M.TRAUMA_DECAY = 1.6 -- por segundo
 M.MAX_DT = 1 / 20
@@ -89,9 +90,10 @@ local function snapshot(f)
     }
 end
 
--- self.size: recámaras del tambor del duelo (capacidad del arma), fijada en reset().
-local function wrap(self, i)
-    return (i - 1) % self.size + 1
+-- self.sizes[side]: recámaras del tambor de cada lado (capacidad de su arma), fijadas en reset().
+-- Cada lado puede llevar un arma distinta (Spec 009 R1).
+local function wrap(self, i, side)
+    return (i - 1) % self.sizes[side] + 1
 end
 
 -- Curva de frenado de la ruleta: 0 -> 0, 1 -> 1, creciente y con velocidad decreciente.
@@ -115,7 +117,8 @@ end
 -- y los eventos de giro iniciales los llevan a su sitio.
 function M:reset(duel)
     self.queue, self.step, self.floaters, self.trauma = {}, nil, {}, 0
-    self.size = duel.player.cylinder:size()
+    self.sizes = { player = duel.player.cylinder:size(), rival = duel.rival.cylinder:size() }
+    self.landed = {} -- [side] = { slot, t }: dónde acaba de pararse un giro (Spec 009 R4.3)
     self.shown = { player = snapshot(duel.player), rival = snapshot(duel.rival) }
     self.rot, self.tween, self.spinning, self.flash, self.muzzle = {}, {}, {}, {}, {}
     self.bar, self.ghost, self.ghost_hold, self.fuse_cursor = {}, {}, {}, {}
@@ -206,7 +209,8 @@ function M:rotate(side, slot, dur, laps, delay, roulette)
     local old = self.tween[side]
     if old then self.rot[side] = old.to end -- termina el giro anterior
     local from = self.rot[side]
-    local delta = (slot - wrap(self, from)) % self.size + self.size * (laps or 0)
+    local size = self.sizes[side]
+    local delta = (slot - wrap(self, from, side)) % size + size * (laps or 0)
     self.tween[side] = {
         from = from, to = from + delta, t = 0, dur = dur, delay = delay or 0,
         spin = (laps or 0) > 0, roulette = roulette, passed = math.floor(from),
@@ -233,14 +237,14 @@ local function emit_ticks(self, side, tw, upto)
     local last = math.min(upto, tw.to - 1)
     while tw.passed < last do
         tw.passed = tw.passed + 1
-        spin_signal(self, "tick", side, wrap(self, tw.passed))
+        spin_signal(self, "tick", side, wrap(self, tw.passed, side))
     end
 end
 
 -- Balas cargadas y sin gastar en el modelo mostrado de `side` (contador "Balas: N de M").
 function M:live_count(side)
     local f, n = self.shown[side], 0
-    for i = 1, self.size do
+    for i = 1, self.sizes[side] do
         if f.slots[i] and not f.spent[i] then n = n + 1 end
     end
     return n
@@ -249,7 +253,7 @@ end
 -- Puntero que decide qué recámaras se ven: el anterior mientras el tambor se mueve.
 function M:view_pointer(side)
     local tw = self.tween[side]
-    if tw then return wrap(self, tw.from) end
+    if tw then return wrap(self, tw.from, side) end
     return self.shown[side].pointer
 end
 
@@ -283,14 +287,14 @@ function M:apply(ev)
         sh[ev.who].spent[ev.slot] = true
     elseif t == "reload" then
         local f = sh[ev.who]
-        for i = 1, self.size do
+        for i = 1, self.sizes[ev.who] do
             f.slots[i] = ev.bullets[i] or false
             f.spent[i] = false
         end
         self:float(ev.who, "status", "recarga")
         self:set_pose(ev.who, "reload")
     elseif t == "fire" then
-        sh[ev.who].pointer = wrap(self, ev.slot + 1)
+        sh[ev.who].pointer = wrap(self, ev.slot + 1, ev.who)
         self:float(ev.who, "name", Text.bullet_name(ev.bullet), ev.bullet)
         if ev.lassoed then sh[ev.who].lassoed = false end
         if ev.bullet and not ev.lassoed then -- vacía o enlazada: sin fogonazo ni sacudida, solo el clic
@@ -298,7 +302,7 @@ function M:apply(ev)
             self:add_trauma(0.12)
             self:set_pose(ev.who, "fire")
         end
-        self:rotate(ev.who, wrap(self, ev.slot + 1), M.ADVANCE.dur, 0, M.ADVANCE.delay)
+        self:rotate(ev.who, wrap(self, ev.slot + 1, ev.who), M.ADVANCE.dur, 0, M.ADVANCE.delay)
     elseif t == "trait" then
         local label = "x2: otra vez"
         if ev.trait == "chain_bonus" then
@@ -359,8 +363,12 @@ function M:apply(ev)
         self:float(ev.target, "status", "quemado")
     elseif t == "fuse" then
         local src = ev.source or other(ev.target)
-        table.insert(sh[src].fuses, { turns = ev.turns, damage = ev.amount })
-        self:float(src, "status", "mecha encendida")
+        if ev.capped then
+            self:float(src, "status", "no prende")
+        else
+            table.insert(sh[src].fuses, { turns = ev.turns, damage = ev.amount })
+            self:float(src, "status", "mecha encendida")
+        end
     elseif t == "fuse_tick" then
         local list = sh[ev.source].fuses
         local i = self.fuse_cursor[ev.source]
@@ -401,12 +409,13 @@ function M:update(dt)
             else
                 tw.t = tw.t + dt
                 if tw.t >= tw.dur then
-                    self.rot[side] = wrap(self, tw.to)
+                    self.rot[side] = wrap(self, tw.to, side)
                     self.tween[side] = false
                     self.spinning[side] = false
                     if tw.roulette then
                         emit_ticks(self, side, tw, tw.to)
-                        spin_signal(self, "stop", side, wrap(self, tw.to))
+                        spin_signal(self, "stop", side, wrap(self, tw.to, side))
+                        self.landed[side] = { slot = wrap(self, tw.to, side), t = 0 }
                     end
                 else
                     self.rot[side] = tw.from + (tw.to - tw.from) * M.ease_out(tw.t / tw.dur)
@@ -425,6 +434,11 @@ function M:update(dt)
         self.kick[side] = math.max(0, self.kick[side] - dt * SpinData.kick_decay)
         self.flash[side] = math.max(0, self.flash[side] - dt * 4)
         self.muzzle[side] = math.max(0, self.muzzle[side] - dt * 5)
+        local l = self.landed[side]
+        if l then
+            l.t = l.t + dt
+            if l.t >= M.LANDED_LIFE then self.landed[side] = nil end
+        end
         local target = self.shown[side].hp
         self.bar[side] = self.bar[side] + (target - self.bar[side]) * math.min(1, dt * 12)
         if math.abs(self.bar[side] - target) < 0.01 then self.bar[side] = target end
@@ -464,7 +478,7 @@ function M:finish()
     while self.step or #self.queue > 0 do start_next(self) end
     self.silent = false
     for side, tw in pairs(self.tween) do
-        if tw then self.rot[side] = wrap(self, tw.to) end
+        if tw then self.rot[side] = wrap(self, tw.to, side) end
         self.tween[side] = false
         self.spinning[side] = false
     end

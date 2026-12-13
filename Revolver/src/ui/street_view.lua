@@ -15,7 +15,7 @@ local Looks = require("src.ui.looks")
 local Weapons = require("src.data.weapons")
 local Characters = require("src.data.characters")
 local Settings = require("src.settings")
-local Photos = require("src.photos")
+local Photos = require("src.photos_online") -- misma interfaz que src/photos.lua (R4.7)
 local Balance = require("src.data.run")
 local Horca = require("src.ui.horca_view")
 

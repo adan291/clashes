@@ -55,8 +55,8 @@ function S.test_datos_de_las_cuatro_armas()
     end
     t.eq(Weapons.shotgun.capacity, 2); t.eq(Weapons.shotgun.can_fire_all, true); t.eq(Weapons.shotgun.independent_barrels, true); t.eq(Weapons.shotgun.voluntary_spins, 0)
     t.eq(Weapons.carbine.capacity, 8); t.eq(Weapons.carbine.circular, false); t.eq(Weapons.carbine.layout, "row")
-    t.eq(Weapons.gatling.capacity, 12); t.eq(Weapons.gatling.shots_per_fire, 3)
-    t.eq(Weapons.gatling.reload_turns, 2); t.eq(Weapons.gatling.max_hp_mod, -2)
+    t.eq(Weapons.gatling.capacity, 9); t.eq(Weapons.gatling.shots_per_fire, 3)
+    t.eq(Weapons.gatling.reload_turns, 3); t.eq(Weapons.gatling.max_hp_mod, -2)
     t.eq(Weapons.revolver.unlock_streak, 0)
     for _, id in ipairs({ "shotgun", "carbine", "gatling" }) do t.eq(Weapons[id].voluntary_spins, 0) end
 end
@@ -178,7 +178,7 @@ function S.test_recortada_numero_de_caños_no_valido()
 end
 
 function S.test_trilladora_tres_por_disparo()
-    local d, ev = Duel.new(def(10, rep("plomo", 12)), dummy(), 4, Weapons.gatling)
+    local d, ev = Duel.new(def(10, rep("plomo", 9)), dummy(), 4, Weapons.gatling)
     t.eq(count(ev, "spin"), 0)
     local fev = d:player_fire()
     local slots = {}
@@ -191,31 +191,30 @@ function S.test_trilladora_tres_por_disparo()
     raises(function() d:player_fire(1) end, "n distinto de shots_per_fire")
     t.eq(count(d:player_fire(3), "fire"), 3)
     d:rival_turn()
-    d:player_fire(); d:rival_turn()
     d:player_fire()
-    t.eq(d.player.cylinder.pointer, 1, "da la vuelta tras 12")
+    t.eq(d.player.cylinder.pointer, 1, "da la vuelta tras 9")
 end
 
 function S.test_trilladora_se_corta_si_el_rival_cae()
-    local d = Duel.new(def(10, rep("plomo", 12)), dummy(1), 4, Weapons.gatling)
+    local d = Duel.new(def(10, rep("plomo", 9)), dummy(1), 4, Weapons.gatling)
     local ev = d:player_fire()
     t.eq(count(ev, "fire"), 1, "la primera lo deja a 0")
     t.truthy(d:is_over()); t.eq(d.winner, "player")
     t.eq(ev[#ev].type, "win")
 end
 
-function S.test_trilladora_recarga_de_dos_turnos()
+function S.test_trilladora_recarga_de_tres_turnos()
     local function after_reload(weapon, bullets)
-        local d = Duel.new(def(50, bullets), def(50, rep("plomo", 12)), 6, weapon)
+        local d = Duel.new(def(50, bullets), def(50, rep("plomo", 9)), 6, weapon)
         if d.phase ~= "player" then error("fase " .. d.phase) end
         local rev = d:player_reload_close(d:player_reload_start())
         t.eq(count(rev, "reload"), 1)
         local ev = d:rival_turn()
         return d, ev
     end
-    local d, ev = after_reload(Weapons.gatling, rep("plomo", 12))
-    t.eq(count(ev, "turn", "rival"), 2, "el rival juega dos turnos")
-    t.eq(count(ev, "reload_wait", "player"), 1)
+    local d, ev = after_reload(Weapons.gatling, rep("plomo", 9))
+    t.eq(count(ev, "turn", "rival"), 3, "el rival juega tres turnos")
+    t.eq(count(ev, "reload_wait", "player"), 2)
     t.eq(d.phase, "player"); t.eq(d.player.reload_wait, 0)
     t.eq(ev[#ev].type, "turn"); t.eq(ev[#ev].who, "player")
     local d1, ev1 = after_reload(Weapons.revolver, rep("plomo", 6))
@@ -226,9 +225,9 @@ end
 
 function S.test_recarga_larga_del_rival_cede_turnos_al_jugador()
     -- Rival sin balas vivas (todas gastadas) recarga y pierde el turno siguiente.
-    local d = Duel.new(def(100, rep("plomo", 12)), def(100, { "plomo", "plomo", "plomo" }), 5, Weapons.gatling)
+    local d = Duel.new(def(100, rep("plomo", 9)), def(100, { "plomo", "plomo", "plomo" }), 5, Weapons.gatling)
     local waits, reloads, player_turns = 0, 0, 0
-    for _ = 1, 4 do
+    for _ = 1, 3 do -- 3 ráfagas: las 9 recámaras de la trilladora
         d:player_fire()
         local ev = d:rival_turn()
         waits = waits + count(ev, "reload_wait", "rival")
@@ -236,21 +235,21 @@ function S.test_recarga_larga_del_rival_cede_turnos_al_jugador()
         player_turns = player_turns + count(ev, "turn", "player")
     end
     t.eq(reloads, 1); t.eq(waits, 1)
-    t.eq(player_turns, 4, "el jugador sigue teniendo su turno cada vez")
+    t.eq(player_turns, 3, "el jugador sigue teniendo su turno cada vez")
 end
 
 function S.test_rasgos_por_recamara_resuelta()
     -- El Chico: el doble de la recámara 1 dentro de un disparo de tres.
-    local d = Duel.new(def(10, rep("plomo", 12), "double_first_slot"), dummy(), 1, Weapons.gatling)
+    local d = Duel.new(def(10, rep("plomo", 9), "double_first_slot"), dummy(), 1, Weapons.gatling)
     local ev = d:player_fire()
     t.eq(count(ev, "damage", "player"), 4, "1 doble + 2 sencillas")
     t.eq(count(ev, "trait"), 1)
     -- El Predicador: la cadena suma desde la segunda recámara de la misma bala.
-    local p = Duel.new({ name = "p", hp = 10, bullets = rep("plomo", 12), trait = "chain_bonus", chain_bonus = 1 },
+    local p = Duel.new({ name = "p", hp = 10, bullets = rep("plomo", 9), trait = "chain_bonus", chain_bonus = 1 },
         dummy(), 1, Weapons.gatling)
     local pev = p:player_fire()
     t.eq(count(pev, "trait"), 2, "recámaras 2 y 3")
-    local q = Duel.new(def(10, rep("plomo", 12)), dummy(), 1, Weapons.gatling)
+    local q = Duel.new(def(10, rep("plomo", 9)), dummy(), 1, Weapons.gatling)
     q:player_fire()
     t.truthy(100 - p.rival.hp > 100 - q.rival.hp, "con cadena da más")
 end
@@ -258,11 +257,11 @@ end
 function S.test_salud_maxima_y_arma_en_la_partida()
     local g = Run.new("chico", "gatling", 7)
     t.eq(Health.max(g), 8); t.eq(g.hp, 8); t.eq(g.weapon, Weapons.gatling); t.eq(g.weapon_id, "gatling")
-    t.eq(g:loadout():size(), 12)
+    t.eq(g:loadout():size(), 9)
     g:close_and_spin()
     t.eq(g.duel.player.max_hp, 8); t.eq(g.duel.player.hp, 8)
     t.eq(g.duel.weapon, Weapons.gatling)
-    t.eq(g:to_data().weapon, "gatling"); t.eq(#g:to_data().load, 12)
+    t.eq(g:to_data().weapon, "gatling"); t.eq(#g:to_data().load, 9)
     local r = Run.new("chico", "revolver", 7)
     t.eq(Health.max(r), 10); t.eq(r:to_data().weapon, "revolver")
     t.eq(Run.new("chico", "carbine", 1):loadout():size(), 8)
@@ -312,4 +311,6 @@ function S.test_determinismo_con_cada_arma()
         end
     end
 end
+-- Mecánica con las cargas de antes del bloque D (tests/fixtures.lua, D-123).
+S.FIXTURE = "legacy_characters"
 return S
