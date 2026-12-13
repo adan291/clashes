@@ -2,12 +2,9 @@
 
 Instrucciones para cualquier agente de IA que trabaje en este repositorio.
 
-## Proyectos
+## Proyecto
 
-| Carpeta | Proyecto | Estado |
-| --- | --- | --- |
-| `Revolver/` | Roguelike de duelos para un jugador. El tambor del revólver es el mazo. LÖVE 11.5 y Lua | **Activo** |
-| `FG/` | FrontierGame (Godot 4.6, deducción social) | Congelado. Sus reglas están en `FG/AGENTS.md` y `FG/.kiro-archivo/`. No tocar sin petición expresa |
+`Revolver/`: roguelike de duelos para un jugador. El tambor del revólver es el mazo. LÖVE 11.5 y Lua. Viene del repositorio FrontierGame (historial conservado desde su reorganización).
 
 ## Revolver: lo esencial
 
