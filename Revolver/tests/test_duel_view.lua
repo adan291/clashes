@@ -104,6 +104,29 @@ function S.test_recarga_obligatoria_solo_recargar()
     t.eq(DuelView.FORCED_TEXT, "SIN BALAS: RECARGA")
 end
 
+-- Spec 012 R1.7: La Viuda con 1 bala viva muestra "ÚLTIMA BALA: RECARGA" (no "SIN BALAS: RECARGA").
+-- La UI lee must_reload() y player_live_left(); no recalcula: el texto sale de Text.forced_headline.
+function S.test_viuda_ultima_bala_cartel()
+    local Text = require("src.ui.text")
+    local Duel = require("src.rules.duel")
+    local Characters = require("src.data.characters")
+    -- Con 1 bala viva la recarga es obligatoria y el cartel debe ser el de "última bala".
+    local v, run = open("viuda", 3)
+    local cyl = run.duel.player.cylinder
+    -- Dejar exactamente 1 bala viva.
+    local left = cyl:live_count()
+    for i = 1, cyl:size() do
+        if left <= 1 then break end
+        if cyl:spend(i) then left = left - 1 end
+    end
+    t.eq(cyl:live_count(), 1, "queda 1 bala viva")
+    t.truthy(run.duel:must_reload())
+    t.eq(run.duel:player_live_left(), 1)
+    -- El cartel que elige la UI es ÚLTIMA BALA: RECARGA.
+    t.eq(Text.forced_headline(run.duel:player_live_left()), Text.LAST_BULLET_HEADLINE)
+    t.eq(Text.LAST_BULLET_HEADLINE, "ÚLTIMA BALA: RECARGA")
+end
+
 -- R10.7: fuera los textos de D-028.
 function S.test_sin_textos_de_balas_que_no_se_gastan()
     for _, file in ipairs({ "src/ui/duel_view.lua", "src/ui/load_view.lua" }) do

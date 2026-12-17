@@ -20,6 +20,18 @@
 --
 -- Inicio de turno del que va a actuar: quemaduras, mechas y después pierde su escudo.
 -- El escudo absorbe también quemaduras y mechas (D-010).
+--
+-- Sucesos (Spec 012 R2, src/data/incidents.lua). Duel.new(..., incident): con incident = true la
+-- partida permite un suceso en este duelo; sin él no se saca ningún número. Orden fijo del azar
+-- del duelo en Duel.new (R7.2): Emboscada (Conditions.on_start), giro inicial del jugador (o las
+-- dos opciones del Tahúr), giro inicial del rival y, si el suceso está permitido, 1 tirada de
+-- probabilidad (chance) y, si sale, 1 para cuál (uniforme en list) y 1 para el turno del aviso
+-- (de warn_turn_from a warn_turn_to). Después empieza el turno 1 del jugador.
+-- d.incident = { id, warn_turn } o nil. fighter.turns cuenta los turnos reales de cada lado (los de
+-- reload_wait no cuentan). Al empezar el turno propio warn_turn del jugador, tras quemaduras,
+-- mechas y escudo y si el duelo sigue, sale { type = "incident_warn", id, due = { player, rival } }:
+-- due es el turno propio (fighter.turns) en que paga cada lado, el siguiente de cada uno.
+-- El pago es la tarea 5 de la Spec 012.
 -- El fin se comprueba al terminar cada resolución (un disparo o un inicio de turno completo):
 -- si el rival está a 0 gana el jugador, aunque él también esté a 0.
 --
@@ -41,6 +53,7 @@ local BulletData = require("src.data.bullets")
 local Weapons = require("src.data.weapons")
 local CharData = require("src.data.characters")
 local Conditions = require("src.rules.conditions")
+local Incidents = require("src.data.incidents")
 
 local M = {}
 M.__index = M
@@ -66,10 +79,13 @@ local function make_fighter(side, def, weapon)
         next_bonus = 0,
         cylinder = Cylinder.new(def.bullets, weapon.capacity, weapon.circular),
         reload_wait = 0, -- turnos propios que aún pierde tras recargar (reload_turns - 1)
+        turns = 0, -- turnos reales empezados (start_turn); los de reload_wait no cuentan (sucesos)
         trait = def.trait,
         behavior = def.behavior or "fixed", -- IA del rival: fixed, steady o tactical (Spec 009 R3)
         spins_left = weapon.voluntary_spins or 0,
         chain_bonus = def.chain_bonus,
+        forced_reload_at = def.forced_reload_at, -- La Viuda (Spec 012 R1): umbral de recarga obligatoria
+        threshold_reloaded = false, -- ya recargó por el umbral en este turno (solo una vez por turno)
         cross_shield = def.cross_shield, -- Juana Desastre (cross_rounds): escudo extra de su Plomo
         cross_damage = def.cross_damage, -- y daño extra de su Fogueo
         last_fired = nil, -- id de la bala del disparo anterior (nil tras clic o recarga); chain_bonus
@@ -119,7 +135,9 @@ local function start_turn(self, events, side)
     local actor = self:fighter(side)
     local foe = self:fighter(other(side))
     self.turn = self.turn + 1
+    actor.turns = actor.turns + 1
     self.phase = side
+    actor.threshold_reloaded = false
     push(self, events, { type = "turn", who = side, turn = self.turn })
 
     if actor.burn_turns > 0 then
@@ -151,7 +169,25 @@ local function start_turn(self, events, side)
         actor.shield = 0
     end
 
-    return check_end(self, events)
+    if check_end(self, events) then return true end
+    -- Aviso del suceso (Spec 012 R2.3): en el turno propio warn_turn del jugador, tras lo anterior.
+    local inc = self.incident
+    if inc and side == "player" and actor.turns == inc.warn_turn then
+        push(self, events, { type = "incident_warn", id = inc.id,
+            due = { player = actor.turns + 1, rival = foe.turns + 1 } })
+    end
+    return false
+end
+
+-- Sorteo del suceso (R2.2), con el generador del duelo: probabilidad, cuál y turno del aviso.
+local function roll_incident(self)
+    local chance = Incidents.chance
+    if self.rng:random(chance[2]) > chance[1] then return nil end
+    local list = Incidents.list
+    local id = list[self.rng:random(#list)]
+    local from, to = Incidents.warn_turn_from, Incidents.warn_turn_to
+    local warn_turn = from + self.rng:random(to - from + 1) - 1
+    return { id = id, warn_turn = warn_turn }
 end
 
 -- Resolución de una bala: añade a `out` sus eventos con source y bullet puestos.
@@ -324,7 +360,9 @@ end
 -- argumento sigue siendo condition por compatibilidad; rival_weapon va al final.
 -- condition: id de la condición del duelo (Spec 004 R3; src/rules/conditions.lua) o nil.
 -- Con Emboscada, antes del giro inicial (y de sus tiradas) se emiten los "spent" con ambush = true.
-function M.new(player_def, rival_def, seed, player_weapon, condition, rival_weapon)
+-- incident: true si la partida permite un suceso en este duelo (Spec 012 R2.1); se sortea tras los
+-- giros iniciales (ver "Sucesos" arriba).
+function M.new(player_def, rival_def, seed, player_weapon, condition, rival_weapon, incident)
     local self = setmetatable({}, M)
     self.player_weapon = player_weapon or Weapons[Weapons.default]
     self.rival_weapon = rival_weapon or self.player_weapon
@@ -354,6 +392,7 @@ function M.new(player_def, rival_def, seed, player_weapon, condition, rival_weap
     if self.rival_weapon.spin_on_start then
         push(self, events, { type = "spin", who = "rival", slot = self.rival.cylinder:spin(self.rng) })
     end
+    self.incident = incident and roll_incident(self) or nil
     -- El Tahúr elige su giro inicial ya en su turno (tras el evento "turn").
     if not start_turn(self, events, "player") and choosing then
         self.phase = "choose"
@@ -364,10 +403,30 @@ end
 -- Recarga obligatoria (R2.2): es el turno del jugador y no le queda ninguna bala sin gastar.
 -- Durante el turno el número de balas vivas solo cambia al disparar, que lo termina, así que
 -- equivale a comprobarlo al empezar el turno (tras quemaduras, mechas y escudo).
-function M:must_reload()
+-- Spec 012 R1: con forced_reload_at (La Viuda) también es obligatoria con esa cantidad de balas
+-- vivas o menos, con el tope capacidad - 2 del arma. El umbral vale una vez por turno: tras una
+-- recarga gratis que deja pocas balas (carga corta) puede disparar.
+local function player_live(self)
     local cyl = self.player.cylinder
-    local live = self.player_weapon.independent_barrels and cyl:live_count() or cyl:live_ahead()
-    return self.phase == "player" and live == 0
+    return self.player_weapon.independent_barrels and cyl:live_count() or cyl:live_ahead()
+end
+
+function M:forced_reload_threshold()
+    local p = self.player
+    local cap = math.max(p.cylinder:size() - 2, 0)
+    return math.min(p.forced_reload_at or 0, cap)
+end
+
+-- Balas vivas del jugador que cuentan para la recarga obligatoria (las mismas de must_reload).
+function M:player_live_left()
+    return player_live(self)
+end
+
+function M:must_reload()
+    if self.phase ~= "player" then return false end
+    local live = player_live(self)
+    if live == 0 then return true end
+    return not self.player.threshold_reloaded and live <= self:forced_reload_threshold()
 end
 
 -- Giro voluntario. Mediodía (Conditions.spins_allowed) los prohíbe; no cambia spins_left.
@@ -439,6 +498,9 @@ function M:player_reload_close(load)
     local list, why = check_reload(self, load)
     if not list then return nil, why end
     local p = self.player
+    -- Spec 012 R1.3 y R1.6: las balas vivas que quedaban vuelven a la cartuchera (la carga sale
+    -- siempre de la cartuchera entera) y el evento dice cuántas eran.
+    local live_left = self.reload_forced and player_live(self) or 0
     p.cylinder:reload(list)
     local copy, logged = {}, {}
     for i, id in ipairs(list) do copy[i] = id; logged[i] = id end
@@ -451,8 +513,10 @@ function M:player_reload_close(load)
     -- Recarga de varios turnos (D-067): el rival actúa los siguientes sin que el jugador pueda hacerlo.
     -- La Viuda recargando de forma obligatoria sigue su turno y no pierde ninguno.
     p.reload_wait = keep and 0 or math.max((self.player_weapon.reload_turns or 1) - 1, 0)
+    if keep then p.threshold_reloaded = true end
     local events = {}
-    push(self, events, { type = "reload", who = "player", bullets = copy, forced = self.reload_forced })
+    push(self, events, { type = "reload", who = "player", bullets = copy, forced = self.reload_forced,
+        live_left = live_left > 0 and live_left or nil })
     self.reload_forced = nil
     self.phase = next_phase
     if self.player_weapon.spin_on_reload then

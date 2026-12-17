@@ -47,7 +47,8 @@
 --                                                  saloon y enterrador 0)
 --     7. ofertas de la recompensa                 (Fisher-Yates parcial: 3 tiradas, 4 tras jefe)
 --   Las elecciones del evento no sacan números: las ofertas de la recompensa ya están sacadas.
---   La recarga dentro del duelo usa el generador del duelo, no run.rng.
+--   La recarga dentro del duelo usa el generador del duelo, no run.rng. El suceso (Spec 012 R2)
+--   también: la partida solo decide si se permite (incident_allowed) y lo pasa a Duel.new.
 --
 -- run.bandolier es la cartuchera; run.bullets, la última carga cerrada (o la inicial antes
 -- del primer duelo), también las de recarga dentro del duelo (Spec 003 R2.5). La carga de cada
@@ -68,6 +69,7 @@ local Weapons = require("src.data.weapons")
 local Health = require("src.rules.health")
 local Daily = require("src.rules.daily")
 local Versions = require("src.data.versions")
+local Incidents = require("src.data.incidents")
 
 local M = {}
 M.__index = M
@@ -234,6 +236,13 @@ function M:loadout()
     return self.load
 end
 
+-- ¿El duelo que se carga permite suceso? (Spec 012 R2.1): desde el duelo Incidents.from_duel, sin
+-- jefe, sin condición y fuera de práctica. No saca números de run.rng: el sorteo es del duelo.
+function M:incident_allowed()
+    return self.mode ~= "practice" and self:duel_number() >= Incidents.from_duel
+        and not self.opponent.boss and not self.opponent.condition
+end
+
 -- Cierra la carga y empieza el duelo (Duel.new hace el giro inicial). Devuelve sus eventos.
 -- Si la carga no es válida devuelve nil y el motivo, sin cambiar nada (R2.4).
 function M:close_and_spin()
@@ -252,13 +261,14 @@ function M:close_and_spin()
         bullets = self.bullets,
         bandolier = self.bandolier:list(),
         trait = c.trait,
+        forced_reload_at = c.forced_reload_at, -- La Viuda (Spec 012 R1)
         bonus = self.bonus_next_duel, -- Saloon: { bullet_id, amount } solo en este duelo
     }
     self.bonus_next_duel = nil
     -- Paso 3 del orden del azar.
     local rival_weapon = Weapons[self.opponent.weapon or Weapons.default]
     local d, events = Duel.new(def, Opponents.definition(self.opponent), self.rng:random(1000000000),
-        self.weapon, self.opponent.condition, rival_weapon)
+        self.weapon, self.opponent.condition, rival_weapon, self:incident_allowed())
     d.actions = self.actions -- las acciones del duelo van al registro de la partida
     self.duel = d
     self.phase = "duel"

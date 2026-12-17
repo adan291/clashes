@@ -38,19 +38,19 @@ Si una tarea en Auto falla dos veces en lo mismo, repetirla en Opus.
   - Comprobación: `check.ps1` en verde (no cambia nada del juego).
   - _Todos_
 
-- [ ] 2. La Viuda: reglas y bot
+- [x] 2. La Viuda: reglas y bot
   - `forced_reload_at` en `src/data/characters.lua`; `must_reload()` lo lee con el tope `capacidad - 2`. `live_left` en el evento `reload`. Texto del rasgo en datos. El bot no cambia: ya recarga cuando es obligatorio.
   - Pruebas: con 1 bala viva la recarga es obligatoria y no cuesta el turno; con 2 no se puede recargar; con la Recortada el umbral es 0; con la Carabina cuentan solo las balas por delante; la bala viva vuelve a la cartuchera; mismo duelo con la misma semilla, mismos eventos.
   - Comprobación: `check.ps1` y `--sim 2000` anotado en `BITACORA.md` frente a R1.8. Si no se cumple, una sola prueba más con `forced_reload_at` y, si sigue fuera, la reserva (`hp` 22) para decidir en la tarea 15. No pasar de dos intentos.
   - _R1.1 a R1.6, R1.8_
 
-- [ ] 3. La Viuda: pantalla
+- [x] 3. La Viuda: pantalla
   - Cartel "ÚLTIMA BALA: RECARGA", línea de registro y texto del rasgo en la selección.
   - Prueba: los textos salen de `src/ui/text.lua` y la regla de UI no recalcula nada (lee `must_reload()` y `live_left`).
   - Comprobación: `check.ps1` y captura con `--char viuda --seed N --keys ...` en el turno en que le queda 1 bala; mirar que el cartel no pisa el titular ni los botones.
   - _R1.7_
 
-- [ ] 4. Sucesos: sorteo y aviso
+- [x] 4. Sucesos: sorteo y aviso
   - `src/data/incidents.lua` con los 4 sucesos y sus números. La partida decide si el duelo permite suceso (desde el duelo 3, sin jefe, sin condición, fuera de práctica) y lo pasa a `Duel.new`. `Duel.new` sortea con el generador del duelo, tras los giros iniciales: si hay, cuál y en qué turno. Evento `incident_warn` al empezar ese turno del jugador, con el turno de pago de cada lado. Todavía sin pago.
   - Pruebas: nunca en el duelo 1, con jefe, con condición ni en práctica; con la misma semilla sale el mismo suceso en el mismo turno; la frecuencia en 2000 duelos permitidos está cerca de 1 de 2; un duelo sin suceso permitido no saca números de más del generador (sus eventos no cambian frente a antes); el aviso sale después de quemaduras y pérdida de escudo.
   - Comprobación: `check.ps1`.

@@ -34,7 +34,7 @@ M.music_key = function(self)
     return (o and o.boss) and "boss" or "duel"
 end
 
-M.FORCED_TEXT = "SIN BALAS: RECARGA"
+M.FORCED_TEXT = Text.FORCED_HEADLINE
 
 local LOG_LINES = 3
 local LINE = 12          -- separación entre líneas de Monogram
@@ -1286,6 +1286,7 @@ function M:draw()
     ty = ty + wrap(Text.trait_text(run.character, d.player_weapon) .. ".", C.x, ty, C.w, "center") * LINE
 
     local headline, sub
+    local forced_flag = false
     if winner then
         headline = winner == "player" and "HAS GANADO" or "HAS PERDIDO"
         local Balance = require("src.data.run")
@@ -1307,10 +1308,10 @@ function M:draw()
         headline = (a.step and a.step.ev.type == "reload") and "RECARGAS" or "DISPARAS"
     elseif d:must_reload() then
         -- Recarga obligatoria (R10.4): cartel antes de recargar.
-        headline = M.FORCED_TEXT
-        sub = d.player.trait == "free_forced_reload"
-            and "No te queda ninguna bala sin gastar. Pulsa R: recargas y sigue tu turno."
-            or "No te queda ninguna bala sin gastar. Pulsa R para recargar."
+        local live = d:player_live_left()
+        headline = Text.forced_headline(live)
+        forced_flag = true
+        sub = Text.forced_sub(live, d.player.trait == "free_forced_reload")
     else
         headline = "TU TURNO"
         local keys = { d.weapon.independent_barrels and "Espacio o D dispara un caño, F ambos"
@@ -1321,7 +1322,7 @@ function M:draw()
     end
     local head_y = math.max(ty + 8, 128)
     local sub_y
-    local forced = headline == M.FORCED_TEXT
+    local forced = forced_flag
     if winner or forced then
         -- Sello de victoria o derrota; si no cabe en una línea, en dos.
         local font = fitting(headline, C.w - 12, { "banner", "title", "name" })

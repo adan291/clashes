@@ -273,9 +273,37 @@ end
 
 -- Regla propia del personaje dicha para el arma que lleva (sin punto final). Con la Recortada la
 -- recámara 1 es el caño izquierdo; El Tahúr no tiene efecto con un arma que no gira.
+-- Cartel de recarga obligatoria (Spec 012 R1.7): con 1 bala viva (La Viuda) avisa de la última.
+M.FORCED_HEADLINE = "SIN BALAS: RECARGA"
+M.LAST_BULLET_HEADLINE = "ÚLTIMA BALA: RECARGA"
+M.VIUDA_RELOAD_LOG = "La Viuda recarga con su última bala sin perder el turno."
+
+function M.forced_headline(live_left)
+    return (live_left or 0) > 0 and M.LAST_BULLET_HEADLINE or M.FORCED_HEADLINE
+end
+
+-- Subtítulo del cartel de recarga obligatoria; free = la recarga no gasta el turno.
+function M.forced_sub(live_left, free)
+    local n = live_left or 0
+    local left
+    if n <= 0 then
+        left = "No te queda ninguna bala sin gastar."
+    elseif n == 1 then
+        left = "Te queda 1 bala sin gastar."
+    else
+        left = "Te quedan " .. n .. " balas sin gastar."
+    end
+    return left .. (free and " Pulsa R: recargas y sigue tu turno." or " Pulsa R para recargar.")
+end
+
 function M.trait_text(character, weapon)
     local text = character.trait_text
     if not weapon then return text end
+    -- Mismo tope que Duel:forced_reload_threshold (capacidad - 2): con la Recortada el umbral es 0.
+    if character.trait == "free_forced_reload" and weapon.capacity
+        and math.min(character.forced_reload_at or 0, math.max(weapon.capacity - 2, 0)) < 1 then
+        return "Recarga gratis cuando se queda sin balas; nunca por voluntad"
+    end
     if character.trait == "double_first_slot" and weapon.independent_barrels then
         return "El caño izquierdo dispara dos veces seguidas"
     end
@@ -503,7 +531,11 @@ function M.describe(events, names)
                         if e.type == "turn" then break end
                         if e.type == "trait" and e.trait == "free_forced_reload" then keeps = true end
                     end
-                    add(keeps and "Recargas el tambor." or "Recargas el tambor y pierdes el turno.", i)
+                    if keeps and ev.live_left then
+                        add(M.VIUDA_RELOAD_LOG, i)
+                    else
+                        add(keeps and "Recargas el tambor." or "Recargas el tambor y pierdes el turno.", i)
+                    end
                 else
                     -- Si su arma gira al recargar, en la misma línea dónde se para (Spec 009 R4.3).
                     local stop = ""

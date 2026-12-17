@@ -2188,34 +2188,34 @@ Falta (usuario): servidor con Tailscale y amigos reales, una semana de juego, re
 
 ## Notas de juego del usuario, bloques A y B: errores y pantalla del duelo
 Petición del usuario (2026-12-12): revisar errores vistos jugando y la pantalla de armas. Sin cambios de reglas ni de números.
-- **Rival "con 2 balas":** sus recámaras ocultas se dibujaban como huecos vacíos con "?", y solo se veían la intención y la siguiente. Parecía que el rival tenía 2 balas y que "aparecía" otra al disparar. Ahora la recámara oculta es un culote de acero con "?" (sprite nuevo schamber_hidden y 	chamber_hidden), y lo que ya disparó se ve gastado.
+- **Rival "con 2 balas":** sus recámaras ocultas se dibujaban como huecos vacíos con "?", y solo se veían la intención y la siguiente. Parecía que el rival tenía 2 balas y que "aparecía" otra al disparar. Ahora la recámara oculta es un culote de acero con "?" (sprite nuevo schamber_hidden y `tchamber_hidden), y lo que ya disparó se ve gastado.
 - **Números tapados en el revólver:** los números se dibujan después de recámaras y anillos, sobre un disco oscuro (radio 0,36 del de la recámara).
 - **Texto tapado con la Carabina:** las filas "Ahora/Luego" ya no pierden 40 px de ancho por la columna (la columna acaba antes); el registro baja 2 px. "Recámara 1 dos veces" pasa a "dos veces" (la marca x2 dice cuál), que además era falso con la Recortada.
 - **Armas que no parecían armas:** placa bajo cada tambor con silueta lateral y nombre (revólver, carabina, recortada, trilladora). La Recortada se dibuja como dos cañones redondos unidos; la Carabina, con caja de madera y boca de cañón; la Trilladora, con aro de latón.
 - **Textos según el arma:** Text.trait_text(personaje, arma): con la Recortada El Chico dice "El caño izquierdo dispara dos veces seguidas"; El Tahúr con un arma que no gira dice "(sin efecto: X no gira)". En duelo, carga y selección.
 - **Penalizaciones sin explicar:** la pérdida de escudo al empezar el turno no tenía línea en el registro; ahora la tiene. En el primer duelo, el registro dice el coste de salud del arma ("Recortada: -2 de salud máxima en toda la partida (8)").
 - **Giro "que repite valores":** medido con 600 partidas seguidas (semillas consecutivas, como "Otra partida"): recámara inicial 99/109/99/91/88/114 y repite la anterior 104 de 599 veces (esperado 100). Desde otra base: 106/90/109/102/105/88 y 97. Es uniforme: no hay fallo. La sensación viene de las rachas normales del azar y de que la recámara se elige al azar sin memoria; cambiarlo sería una regla nueva (por ejemplo, no repetir la recámara del giro anterior) y queda para decisión.
-- Archivos: src/ui/duel_view.lua, src/ui/sprites.lua, src/ui/text.lua, src/ui/select.lua, src/ui/load_view.lua, 	ests/test_text.lua, 	ests/test_duel_view.lua.
+- Archivos: src/ui/duel_view.lua, src/ui/sprites.lua, src/ui/text.lua, src/ui/select.lua, src/ui/load_view.lua, `tests/test_text.lua, `tests/test_duel_view.lua.
 | Comando | Resultado |
 | --- | --- |
 | lovec Revolver --test | 794 correctas, 0 fallidas |
-| 	ools/check.ps1 | TODO CORRECTO; mismos avisos FUERA DE RANGO de siempre |
+| `tools/check.ps1 | TODO CORRECTO; mismos avisos FUERA DE RANGO de siempre |
 | --char chico --weapon revolver/shotgun/carbine/gatling --seed 7 --frames 220 --shot | capturas revisadas: números legibles, rival con recámaras ocultas, placas de arma, texto sin pisar el registro |
 Falta: que el usuario lo vea jugando. Siguen los bloques C (modos y piano), D (balance base) y E (combos). Commit no hecho.
 
 ## Notas de juego del usuario, bloque C: El Camino, La Racha y el piano
 Petición del usuario (2026-12-12): dejar claro cuál es la partida normal con jefes y cuál la racha, y cambiar la pizarra por un piano. El usuario delegó el diseño ("haz lo mejor").
-- **Modo nuevo camino (D-122):** partida con final de 10 duelos (Balance.camino.duels): jefe en el 5 (El Capitán) y jefe final en el 10 (El Juez), con el mismo azar, rivales, eventos y recompensas que la racha. Al ganar el duelo 10 termina con esult = "won", sin curación ni recompensa. Cuenta para mejor racha, números, desbloqueos y fotos como la racha. El servidor admite su registro (erify.lua).
+- **Modo nuevo camino (D-122):** partida con final de 10 duelos (Balance.camino.duels): jefe en el 5 (El Capitán) y jefe final en el 10 (El Juez), con el mismo azar, rivales, eventos y recompensas que la racha. Al ganar el duelo 10 termina con `result = "won", sin curación ni recompensa. Cuenta para mejor racha, números, desbloqueos y fotos como la racha. El servidor admite su registro (`verify.lua).
 - **Polvorín con 6 zonas:** 1 Barra = EL CAMINO (partida normal), 2 Ruleta = LA RACHA (sin fin, modo pve de siempre), 3 Piano = tus números, 4 Tablón, 5 Mesa, 6 Pared. Rótulos que explican cada modo.
 - **Textos:** "Camino N de 10" en lugar de "Racha N" en carga, duelo y recompensa (Text.progress); cartel "JEFE FINAL"; final "CAMINO COMPLETADO"; selección con título EL CAMINO o LA RACHA y su línea de reglas. En práctica y al ganar El Camino ya no se promete curación.
 - **Números:** la pantalla pasa de pizarra con tiza a partitura en papel con pentagrama; mismos datos.
-- Archivos: src/rules/run.lua, src/data/run.lua, src/session.lua, src/net/verify.lua, src/ui/polvorin_view.lua, src/ui/stats_view.lua, src/ui/trophies_view.lua, src/ui/select.lua, src/ui/load_view.lua, src/ui/reward.lua, src/ui/duel_view.lua, src/ui/final.lua, src/ui/text.lua, 	ests/test_run.lua, 	ests/test_polvorin_view.lua, 	ests/test_numeros.lua.
+- Archivos: src/rules/run.lua, src/data/run.lua, src/session.lua, src/net/verify.lua, src/ui/polvorin_view.lua, src/ui/stats_view.lua, src/ui/trophies_view.lua, src/ui/select.lua, src/ui/load_view.lua, src/ui/reward.lua, src/ui/duel_view.lua, src/ui/final.lua, src/ui/text.lua, `tests/test_run.lua, `tests/test_polvorin_view.lua, `tests/test_numeros.lua.
 | Comando | Resultado |
 | --- | --- |
 | lovec Revolver --test | 796 correctas, 0 fallidas |
-| 	ools/check.ps1 | TODO CORRECTO; mismos avisos FUERA DE RANGO de siempre |
+| `tools/check.ps1 | TODO CORRECTO; mismos avisos FUERA DE RANGO de siempre |
 | --frames 260/300 --keys return,... | capturas del Polvorín, selección de El Camino y partitura revisadas |
-- ules_version no se ha subido: El Camino es un modo nuevo y no cambia partidas de los modos existentes.
+- `rules_version no se ha subido: El Camino es un modo nuevo y no cambia partidas de los modos existentes.
 Falta: jugar El Camino completo a mano (la pantalla final de victoria solo está probada por texto). Siguen los bloques D (balance base) y E (combos). Commit no hecho.
 
 ## Notas de juego del usuario, bloque D: balance base (D-123)
@@ -2255,3 +2255,56 @@ Sin código. Lo aprobado por delegación (D-124) pasa a los documentos, marcado 
 | `lovec Revolver --test` | 802 correctas, 0 fallidas, 62 archivos |
 | `tools/check.ps1` | TODO CORRECTO; avisos FUERA DE RANGO de la curva y relación de armas 6,00 (sin cambios, como tras D-123) |
 Falta: tarea 2 (La Viuda: reglas y bot). `rules_version` no cambia (no hay cambio de reglas).
+## Spec 012, tarea 2: La Viuda, reglas y bot
+Regla nueva de La Viuda (D-125, D-131). El bot no cambia: ya recargaba cuando `must_reload()` lo pide.
+- `src/data/characters.lua`: `viuda.forced_reload_at = 1` y texto del rasgo "Recarga gratis con 1 bala o ninguna; nunca por voluntad".
+- `src/rules/duel.lua`: `forced_reload_threshold()` = `min(forced_reload_at, capacidad - 2)` (Recortada 0). `must_reload()` es verdad con 0 balas vivas (todos) o con el umbral o menos (balas por delante del puntero en armas no circulares). La regla lee el campo del luchador, no el id. El umbral vale una vez por turno (`threshold_reloaded`, se borra al empezar el turno): una carga corta que deja 1 bala no obliga a recargar en bucle. El `reload` lleva `live_left = N` cuando la recarga obligatoria llega con balas vivas; la carga sale de la cartuchera entera, así que la bala viva vuelve a ella.
+- `src/rules/run.lua` y `src/net/live.lua`: pasan `forced_reload_at` al duelo.
+- `src/data/versions.lua`: `rules` 2 -> 3.
+- Prueba nueva `tests/test_viuda_umbral.lua`: datos; con 1 bala es obligatoria, sigue su turno y lleva `live_left = 1`; con 0 sin `live_left`; con 2 no puede recargar; otros personajes con 1 bala disparan; Recortada umbral 0; Carabina cuenta solo las de delante; la bala viva vuelve a la cartuchera; una recarga gratis por turno; 30 duelos con el bot iguales con la misma semilla, solo recargas obligatorias y alguna con 1 bala viva.
+
+Medida frente a R1.8 (`--sim 2000`, revólver; antes, D-123: mediana 3). Los demás personajes no cambian (mejor mediana de los otros: El Chico 8; la mitad, 4).
+
+| Prueba | Gana duelo 1 | Mediana | Curva R5.2 de La Viuda | R1.8 |
+| --- | --- | --- | --- | --- |
+| `forced_reload_at = 1` (queda en datos) | 90,8 % | 7 | duelo 2 80,0; duelo 3 78,4; jefe 1 56,4; duelo 10 19,8; El Juez 7,8. Fuera solo el duelo 1 | falla por 0,8 puntos el duelo 1 (máx. 90); mediana cumple |
+| `forced_reload_at = 2` | 94,6 % | 7 | duelo 3 89,1; jefe 1 62,5 (fuera); duelo 10 22,4; El Juez 10,7 | falla duelo 1 y jefe 1 |
+| Reserva: salud 22, umbral 0 | 89,8 % | 7 | duelo 2 74,8 y duelo 3 73,3 (fuera); jefe 1 61,3 (fuera); duelo 10 40,6 (fuera) | duelo 1 y mediana cumplen; rompe la curva y sube la relación de armas a 5,50 |
+
+Con la regla principal, La Viuda con revólver pasa de mediana 3 a 7 y la relación de armas de 6,00 a 4,50 (peor ahora: El Tahúr con revólver, 4). El valor 1 es el más cercano; se deja en datos y la decisión final va a la tarea 15.
+
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` | 812 correctas, 0 fallidas, 63 archivos |
+| `tools/check.ps1` | TODO CORRECTO; avisos FUERA DE RANGO (curva, relación de armas 4,50, Trilladora 7,0 %, tope PvP) |
+| `lovec Revolver --sim 2000` con umbral 2 y con la reserva | cifras de la tabla; datos devueltos a umbral 1 y salud 19, pruebas repetidas en verde |
+
+Sin comprobar: nada en pantalla (el cartel "ÚLTIMA BALA: RECARGA" y el registro son la tarea 3). Con la Recortada el texto del rasgo dice "con 1 bala" aunque su umbral es 0; `Text.trait_text` lo ajusta en la tarea 3. Las fotos de La Viuda como rival siguen recargando solo con 0 balas (la IA rival no lee el umbral; R1 habla de la jugadora). Falta: tarea 3. Commit no hecho.
+
+## Spec 012, tarea 3: La Viuda, pantalla
+Solo presentación; sin cambios de reglas ni de balance.
+- `src/ui/text.lua`: `FORCED_HEADLINE`, `LAST_BULLET_HEADLINE` ("ÚLTIMA BALA: RECARGA"), `VIUDA_RELOAD_LOG`, `forced_headline(live_left)` y la línea de registro del evento `reload` con `live_left` (si el mismo turno lleva el `trait` `free_forced_reload`). `trait_text` dice "Recarga gratis cuando se queda sin balas; nunca por voluntad" con un arma cuyo umbral es 0 (Recortada), con el mismo tope `capacidad - 2` de la regla.
+- `src/ui/duel_view.lua`: el cartel sale de `d:must_reload()`, `d:player_live_left()` y `Text.forced_headline`; no recalcula reglas. El texto del rasgo en la selección ya salía de `Text.trait_text` (`select.lua`).
+- Pruebas: `tests/test_text.lua` (cartel según `live_left`, registro, rasgo con revólver y Recortada) y `tests/test_duel_view.lua` (La Viuda con 1 bala viva: `must_reload()` y cartel de última bala).
+
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` | 816 correctas, 0 fallidas, 63 archivos (tras corregir los hallazgos) |
+| `tools/check.ps1` | TODO CORRECTO (mismos avisos FUERA DE RANGO de la tarea 2) |
+| `lovec Revolver --frames 30 --shot s5.png --char viuda --seed 1 --keys space,wait,...` | captura leída: cartel "ÚLTIMA BALA: RECARGA" con "Balas: 1 de 6", sin pisar el titular ni el botón "[R] Recargar (sigue tu turno)" |
+
+Revisión (`revolver-reviewer`): APPROVED con hallazgos menores. Corregidos después: escapes rotos de esta entrada y de las del 2026-12-12 (bloques B y C), y el texto "Te queda 1 bala sin gastar." pasa a `Text.forced_sub(live_left, free)` con el número real y su prueba.
+Sin comprobar: la línea de registro tras recargar en captura (solo por prueba) y la selección de personaje en captura. Falta: tarea 4. Commit no hecho.
+## Spec 012, tarea 4: Sucesos, sorteo y aviso
+Cambia reglas (azar del duelo): `rules_version` 3 -> 4. Sin pago todavía (tarea 5) ni pantalla (tarea 6).
+- `src/data/incidents.lua` (nuevo): `from_duel = 3`, `chance = {1, 2}`, `warn_turn_from = 2`, `warn_turn_to = 4`, `list` y los 4 sucesos con `pay` (`bullet`, `not_bullet`, `any`) y `penalty` (`hp` o `burn_turns`) según R2.7 y R2.11.
+- `src/rules/run.lua`: `run:incident_allowed()` (desde el duelo 3, sin jefe, sin condición, fuera de práctica; no saca números de `run.rng`) y se pasa a `Duel.new` como séptimo argumento.
+- `src/rules/duel.lua`: `Duel.new(..., incident)`. Con permiso, tras los giros iniciales, 1 tirada de probabilidad y, si sale, 1 para cuál y 1 para el turno del aviso; queda en `d.incident = { id, warn_turn }`. Sin permiso no se saca ningún número. `fighter.turns` cuenta los turnos reales de cada lado (los de `reload_wait` no). Al empezar el turno propio `warn_turn` del jugador, tras quemaduras, mechas y escudo y si el duelo sigue, sale `incident_warn { id, due = { player, rival } }`, con `due` en turnos propios de cada lado (el siguiente de cada uno). Orden del azar documentado en la cabecera (R7.2). D-132.
+- Servidor y repetición: `src/rules/replay.lua` y `src/net/verify.lua` rehacen la partida con `Run`, que decide el permiso igual, así que las partidas repetidas coinciden (las pruebas de replay y fotos online siguen en verde). El directo (`src/net/live.lua`) no pasa permiso: sin sucesos hasta que tenga la fase de pago (D-132).
+- Pruebas: `tests/test_sucesos.lua` (10): datos; permiso por duelo, jefe, condición, práctica, pvp y camino; nunca en el duelo 1 ni en práctica (40 semillas); la partida pasa el permiso (con jefe y condición, 0 sucesos); frecuencia en 2000 duelos permitidos dentro de 0,5 +-0,05, con los 4 sucesos y los turnos 2 a 4; sin permiso el generador queda igual que tras los dos giros iniciales y el duelo entero no cambia; misma semilla, mismo suceso y mismos eventos; un solo aviso, en su turno, con `due` del jugador `warn_turn + 1` y del rival `warn_turn`; orden turno, quemadura, pérdida de escudo y aviso; sin aviso si el duelo acaba al empezar el turno.
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` | 826 correctas, 0 fallidas, 64 archivos |
+| `tools/check.ps1` | TODO CORRECTO; avisos FUERA DE RANGO de siempre (curva, relación de armas 3,60, Trilladora 7,1 %, tope PvP) |
+La simulación cambia algo aunque el suceso aún no tiene efecto: desde el duelo 3 el generador del duelo saca 1 a 3 números más, así que los duelos siguientes salen distintos (ruido). La relación de armas pasa de 4,50 a 3,60 (peor: El Tahúr con revólver, mediana 5) y La Viuda con revólver sigue ganando el duelo 1 al 90,8 %. No es un cambio de equilibrio; la medida de los sucesos va en las tareas 5 y 14.
+Sin comprobar: nada en pantalla (el aviso aún no tiene línea de registro ni cartel; la cola de animación le da la pausa por defecto de 0,3 s). Falta: tarea 5 (pago, rival y bot). Commit no hecho.

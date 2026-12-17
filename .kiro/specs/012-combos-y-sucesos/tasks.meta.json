@@ -1,0 +1,24 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "2. La Viuda: reglas y bot": [
+      {
+        "executionId": "1d299c91-98b7-4500-806f-11314f5e551a",
+        "chatSessionId": "sess_5f1abbe4-063b-4d0a-b326-111ddb36b009",
+        "timestamp": 1797177813877
+      },
+      {
+        "executionId": "1d299c91-98b7-4500-806f-11314f5e551a",
+        "chatSessionId": "sess_5f1abbe4-063b-4d0a-b326-111ddb36b009",
+        "timestamp": 1797178500298
+      }
+    ],
+    "3. La Viuda: pantalla": [
+      {
+        "executionId": "8ff01d59-d339-4e04-928e-52f05a8f8ef3",
+        "chatSessionId": "sess_5772cb0c-19ad-4c42-9c04-32335946b81b",
+        "timestamp": 1797178517774
+      }
+    ]
+  }
+}

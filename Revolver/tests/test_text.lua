@@ -288,5 +288,40 @@ function S.test_rasgo_segun_arma()
     t.eq(Text.trait_text(Characters.tahur, Weapons.revolver), Characters.tahur.trait_text)
     t.truthy(Text.trait_text(Characters.tahur, Weapons.carbine):find("sin efecto", 1, true))
     t.eq(Text.trait_text(Characters.viuda, nil), Characters.viuda.trait_text)
+    t.eq(Text.trait_text(Characters.viuda, Weapons.revolver), Characters.viuda.trait_text)
+    t.truthy(Text.trait_text(Characters.viuda, Weapons.shotgun):find('sin balas', 1, true), 'Recortada: umbral 0')
+end
+
+-- Spec 012 R1.7: cartel de recarga obligatoria diferenciado según balas que quedan.
+function S.test_forced_headline_segun_live_left()
+    t.eq(Text.forced_headline(0), Text.FORCED_HEADLINE,  "0 balas: cartel genérico")
+    t.eq(Text.forced_headline(nil), Text.FORCED_HEADLINE, "nil: cartel genérico")
+    t.eq(Text.forced_headline(1), Text.LAST_BULLET_HEADLINE, "1 bala: cartel de última")
+    t.eq(Text.LAST_BULLET_HEADLINE, "ÚLTIMA BALA: RECARGA")
+    t.eq(Text.FORCED_HEADLINE, "SIN BALAS: RECARGA")
+end
+
+-- Spec 012 R1.7: la línea del registro de recarga de La Viuda con live_left usa VIUDA_RELOAD_LOG.
+function S.test_registro_viuda_recarga_con_bala_viva()
+    local ev = {
+        { type = "reload", who = "player", forced = true, live_left = 1, bullets = {} },
+        { type = "trait", trait = "free_forced_reload", who = "player" },
+    }
+    local lines = Text.describe(ev, names)
+    t.eq(lines[1], Text.VIUDA_RELOAD_LOG, "usa la constante de text.lua")
+    -- Sin live_left: no es la línea de La Viuda aunque siga el turno.
+    local ev2 = {
+        { type = "reload", who = "player", forced = true, bullets = {} },
+        { type = "trait", trait = "free_forced_reload", who = "player" },
+    }
+    local lines2 = Text.describe(ev2, names)
+    t.truthy(lines2[1] ~= Text.VIUDA_RELOAD_LOG, "sin live_left no es el texto de La Viuda")
+end
+
+-- Subtítulo del cartel: el número de balas sale de live_left, no está fijo en la UI.
+function S.test_forced_sub_cuenta_balas()
+    t.eq(Text.forced_sub(0, false), "No te queda ninguna bala sin gastar. Pulsa R para recargar.")
+    t.eq(Text.forced_sub(1, true), "Te queda 1 bala sin gastar. Pulsa R: recargas y sigue tu turno.")
+    t.eq(Text.forced_sub(2, true), "Te quedan 2 balas sin gastar. Pulsa R: recargas y sigue tu turno.")
 end
 return S
