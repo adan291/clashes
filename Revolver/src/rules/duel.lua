@@ -47,6 +47,9 @@
 -- ni escudo ni Esquiva, y nunca baja de 1; amount es lo perdido de verdad); con burn_turns, burn
 -- { target, turns, amount, incident = true }, una quemadura normal. amount de incident_pay: balas
 -- gastadas, salud perdida o turnos de quemadura. El pago no saca números del generador.
+-- Combos (Spec 012 R3, src/data/combos.lua y src/rules/combos.lua): al resolver cada recámara (las
+-- dos resoluciones de El Chico y cada recámara de una ráfaga), justo tras su "fire"; ver apply_combo
+-- y fire. Valen igual para los dos lados y no sacan números del generador.
 -- El fin se comprueba al terminar cada resolución (un disparo o un inicio de turno completo):
 -- si el rival está a 0 gana el jugador, aunque él también esté a 0.
 --
@@ -69,6 +72,8 @@ local Weapons = require("src.data.weapons")
 local CharData = require("src.data.characters")
 local Conditions = require("src.rules.conditions")
 local Incidents = require("src.data.incidents")
+local Combos = require("src.rules.combos")
+local ComboData = require("src.data.combos")
 
 local M = {}
 M.__index = M
@@ -93,6 +98,7 @@ local function make_fighter(side, def, weapon)
         fuses = {},
         next_bonus = 0,
         cylinder = Cylinder.new(def.bullets, weapon.capacity, weapon.circular),
+        barrels = weapon.independent_barrels or nil, -- caños sin puntero: el Salto de plata no hace nada
         reload_wait = 0, -- turnos propios que aún pierde tras recargar (reload_turns - 1)
         turns = 0, -- turnos reales empezados (start_turn); los de reload_wait no cuentan (sucesos)
         trait = def.trait,
@@ -300,9 +306,9 @@ end
 -- Resolución de una bala: añade a `out` sus eventos con source y bullet puestos.
 -- dead_slots: recámaras vacías y gastadas del tirador en el momento del disparo, sin contar
 -- la que dispara (aún no está gastada). La usa Plata (R1.3).
--- extra: suma al número de la bala (cadena de El Predicador).
-local function resolve_bullet(out, bullet, shooter, target, dead_slots, extra)
-    local ctx = { shooter = shooter, target = target, dead_slots = dead_slots, extra = extra }
+-- extra: suma al número de la bala (cadena de El Predicador). fuse_turns: mecha de un combo o nil.
+local function resolve_bullet(out, bullet, shooter, target, dead_slots, extra, fuse_turns)
+    local ctx = { shooter = shooter, target = target, dead_slots = dead_slots, extra = extra, fuse_turns = fuse_turns }
     for _, ev in ipairs(Bullets.resolve(bullet, ctx)) do
         ev.source = shooter.side
         ev.bullet = bullet
@@ -343,9 +349,32 @@ end
 -- slot: recámara que dispara (el doble de El Chico solo en la 1). dead_slots: como en resolve_bullet;
 -- lo pasa quien llama porque depende del tambor antes de disparar.
 -- No trata el Lazo ni el gasto de la recámara: eso queda en fire.
+-- Combos (Spec 012 R3): cada resolución (también la segunda de El Chico) mira con Combos.find si la
+-- bala activa un combo y, si lo hace, emite { type = "combo", who, combo, slot, neighbor_slot } y su
+-- efecto: Mecha corta pasa fuse_turns a la Dinamita (su "fuse" lleva turns = 1); Nudo emite
+-- { type = "shield_break", who, target, amount } y deja el escudo del blanco a 0 antes del impacto
+-- (sin escudo no hay combo ni evento); Salto de plata no hace nada aquí: el puntero salta al terminar
+-- el disparo entero (ver fire) y con caños independientes no hay combo. who es el tirador.
+-- Sin tambor (Preview.plan) no hay combos. Devuelve el fuse_turns del combo o nil.
+local function apply_combo(events, shooter, target, bullet, slot)
+    local id, neighbor = Combos.find(shooter.cylinder, bullet, slot)
+    if not id then return nil end
+    local c = ComboData[id]
+    if c.effect == "shield_break" and target.shield <= 0 then return nil end
+    if c.effect == "pointer_skip" and shooter.barrels then return nil end
+    local side = shooter.side
+    events[#events + 1] = { type = "combo", who = side, combo = id, slot = slot, neighbor_slot = neighbor }
+    if c.effect == "shield_break" then
+        events[#events + 1] = { type = "shield_break", who = side, target = target.side, amount = target.shield }
+        target.shield = 0
+    end
+    return c.effect == "fuse_turns" and c.fuse_turns or nil
+end
+
 function M.resolve_shot(shooter, target, bullet, slot, dead_slots)
     local events = {}
     local side = shooter.side
+    local fuse_turns = apply_combo(events, shooter, target, bullet, slot)
     -- Rasgo chain_bonus (El Predicador, R7.2): misma bala que en su disparo anterior = +N, sin
     -- acumular. Un clic (vacía o gastada) rompe la cadena; la recarga también (ver reloads).
     local extra
@@ -358,11 +387,12 @@ function M.resolve_shot(shooter, target, bullet, slot, dead_slots)
     -- cadena (ctx.extra), también en la segunda de El Chico.
     local saloon = bullet and shooter.bonus and shooter.bonus.bullet_id == bullet and shooter.bonus.amount or nil
     if saloon then extra = (extra or 0) + saloon end
-    resolve_bullet(events, bullet, shooter, target, dead_slots, extra)
+    resolve_bullet(events, bullet, shooter, target, dead_slots, extra, fuse_turns)
     cross_rounds(events, bullet, shooter, target, slot)
     if bullet and shooter.trait == "double_first_slot" and slot == 1 and target.hp > 0 then
         events[#events + 1] = { type = "trait", who = side, trait = "double_first_slot", slot = slot, bullet = bullet }
-        resolve_bullet(events, bullet, shooter, target, dead_slots, saloon)
+        fuse_turns = apply_combo(events, shooter, target, bullet, slot)
+        resolve_bullet(events, bullet, shooter, target, dead_slots, saloon, fuse_turns)
         cross_rounds(events, bullet, shooter, target, slot)
     end
     return events
@@ -438,9 +468,27 @@ local function fire(self, events, side, n, slots)
     local target = self:fighter(other(side))
     local weapon = weapon_for(self, side)
     local count = slots and #slots or volley_size(shooter.cylinder, n or weapon.shots_per_fire or 1)
+    local first = #events + 1
     for k = 1, count do
         fire_one(self, events, side, k, count, slots and slots[k] or nil)
         if shooter.hp <= 0 or target.hp <= 0 then break end
+    end
+    -- Salto de plata (Spec 012 R3.4): si en este disparo se activó, al terminarlo entero el puntero
+    -- salta desde donde quede hasta la siguiente bala viva (Combos.skip_target). Evento
+    -- { type = "pointer_skip", who, from, to } solo si se mueve.
+    if shooter.hp > 0 and target.hp > 0 then
+        for i = first, #events do
+            local ev = events[i]
+            if ev.type == "combo" and ComboData[ev.combo].effect == "pointer_skip" then
+                local cyl = shooter.cylinder
+                local from, to = cyl.pointer, Combos.skip_target(cyl)
+                if to ~= from then
+                    cyl.pointer = to
+                    push(self, events, { type = "pointer_skip", who = side, from = from, to = to })
+                end
+                break
+            end
+        end
     end
     return check_end(self, events)
 end

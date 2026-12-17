@@ -2345,3 +2345,22 @@ Solo presentación; sin cambios de reglas, números ni `rules_version`.
 
 Capturas en `%APPDATA%\LOVE\revolver\`.
 Sin comprobar: la línea del pago del rival solo se ve en prueba (en la captura de la elección ya ha salido de las 3 líneas del registro); el castigo con `hp_loss` y el Granero, en pantalla; los textos largos del Granero y del Cazarrecompensas, solo por prueba de ancho del registro. Falta: tarea 7. Commit no hecho.
+
+## Spec 012, tarea 7: Combos, reglas
+
+Cambia reglas (combos por posición): `rules_version` 5 -> 6. D-134.
+
+- `src/data/combos.lua` (nuevo): `order` y Mecha corta (`dinamita` con `fuego` justo antes, `fuse_turns = 1`), Nudo (`punta_hueca` con `lazo` justo antes, `shield_break`) y Salto de plata (`plata` con un hueco justo después, `pointer_skip`).
+- `src/rules/combos.lua` (nuevo, puro): `neighbor(cyl, slot, side)` en el orden de disparo (circular con vuelta; fila y dos caños sin vuelta), `find(cyl, bullet, slot)` (la vecina cuenta gastada; para el Salto tiene que ser hueco en ese momento) y `skip_target(cyl)` (siguiente bala viva; circular sin balas no se mueve; sin tambor circular pasa del final).
+- `src/rules/duel.lua`: `apply_combo` en cada resolución de `resolve_shot` (también la segunda de El Chico) emite `combo` { who, combo, slot, neighbor_slot } y, en el Nudo, `shield_break` { who, target, amount } con el escudo del blanco a 0 antes del impacto; la Mecha corta pasa `fuse_turns` a la Dinamita. `fire` hace el salto del puntero al terminar el disparo entero (también la ráfaga de la Trilladora) con `pointer_skip` { who, from, to }. El combatiente lleva `barrels` (caños independientes): ahí el Salto no hace nada. Valen para los dos lados y no sacan números del generador.
+- `src/rules/bullets.lua`: la Dinamita lee `ctx.fuse_turns` si lo hay (su `fuse` lleva `turns = 1`); el tope de 2 mechas no cambia.
+- `src/data/versions.lua`: `rules = 6`. El registro y la repetición (`src/rules/replay.lua`, `src/net/verify.lua`, `src/net/live.lua`) no cambian: los combos no añaden acciones ni azar, y el directo pasa los eventos nuevos con `who` y `target` cambiados como los demás.
+- Pruebas: `tests/test_combos.lua` (22 nuevas): datos; vecindad en revólver, Trilladora, Carabina y Recortada; Mecha corta, Nudo y Salto con los 6 giros iniciales; la mecha corta estalla en el siguiente turno propio; sin Fuego antes dura lo normal; vecina gastada en Mecha corta y Nudo; el Salto pide hueco en el momento y salta los huecos seguidos; circular sin balas no se mueve; la 1 del revólver tiene a la 6 detrás y la de la Carabina a nadie; Mecha corta en los dos caños; Nudo sin escudo no hace nada; la Esquiva anula la Punta hueca del Nudo; Salto en la Carabina sin balas por delante lleva a recarga obligatoria; Salto en la Recortada no hace nada; tope de 2 mechas con El Chico (dos combos, la segunda mecha `capped`) y dos mechas cortas de El Chico; ráfaga de la Trilladora con dos combos y el salto tras la ráfaga; Mecha corta y Nudo del rival; determinismo con combos en los dos lados.
+
+| Comando | Resultado |
+| --- | --- |
+| `& "C:\Program Files\LOVE\lovec.exe" Revolver --test` | 869 correctas, 0 fallidas, 65 archivos (antes 847) |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File Revolver\tools\check.ps1` | TODO CORRECTO; avisos FUERA DE RANGO de siempre (curva, relación de armas 4,50, Trilladora 6,5 %, tope PvP) |
+
+La simulación del check apenas cambia frente a la tarea 5 (duelo 3 con revólver: El Chico 85,0 -> 85,0; El Tahúr 71,5 -> 71,8; La Viuda 77,8 -> 77,8; Juana 94,7 -> 94,8; El Predicador 78,0 -> 78,1; relación de armas 4,50 sin cambio). Según la Spec, El Dinamitero y El Juez ya llevan Fuego antes de Dinamita y ahora tienen la mecha corta; el bot del jugador aún no junta parejas (tarea 8). La medida de R3.9 va en las tareas 8 y 14.
+Sin comprobar: nada en pantalla (los eventos `combo`, `shield_break` y `pointer_skip` aún no tienen texto ni animación: tarea 9). La intención del rival no anuncia el combo ni el salto (tarea 8). Falta: tarea 8. Commit no hecho.

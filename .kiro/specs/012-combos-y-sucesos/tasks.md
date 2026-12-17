@@ -68,7 +68,7 @@ Si una tarea en Auto falla dos veces en lo mismo, repetirla en Opus.
   - Comprobación: `check.ps1` y tres capturas: el aviso, la elección y el registro tras pagar. Mirar que caben en la columna central de 144 px.
   - _R2.10_
 
-- [ ] 7. Combos: reglas
+- [x] 7. Combos: reglas
   - `src/data/combos.lua` con Mecha corta, Nudo y Salto de plata. Función pura de vecindad en el orden de disparo (circular, fila, dos caños). Comprobación al resolver cada recámara, también en las dos de El Chico y en las ráfagas. Eventos `combo`, `fuse` con `turns = 1`, `shield_break`, `pointer_skip`.
   - Pruebas: cada combo con cualquiera de los 6 giros iniciales; la vecina gastada cuenta (Mecha corta, Nudo); la vecina tiene que ser hueco en el momento (Salto); la recámara 1 del revólver tiene a la 6 detrás y la 1 de la Carabina no tiene a nadie; el Nudo sin escudo no hace nada; la Esquiva sigue anulando; el salto en la Carabina sin balas por delante lleva a recarga obligatoria; el tope de 2 mechas se mantiene; los combos valen también para el rival; determinismo.
   - Comprobación: `check.ps1`.
