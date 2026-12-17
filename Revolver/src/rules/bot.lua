@@ -11,12 +11,15 @@
 --   * Eventos (Spec 004 R4, M.choose_event): vendedor cambia si mejora; diligencia asalta con
 --     salud > 6; saloon cura con salud < 6 (si no, +1 a su mejor bala); enterrador quita la peor
 --     con más de 7. Con Mediodía y Emboscada carga igual.
+--   * Sucesos (Spec 012 R2.8, M.incident_method): paga con bala salvo con mucha salud y una bala
+--     que no sea Plomo ni Fogueo.
 --   * M.random: bot aleatorio para comparar (play_run(id, seed, true)).
 local Run = require("src.rules.run")
 local Bandolier = require("src.rules.bandolier")
 local Weapons = require("src.data.weapons")
 local BulletData = require("src.data.bullets")
 local EventData = require("src.data.run").events
+local Incidents = require("src.data.incidents")
 local Rng = require("src.rules.rng")
 local Matchmaking = require("src.rules.matchmaking")
 
@@ -122,11 +125,31 @@ function M.reload(duel)
     return assert(duel:player_reload_close(lo))
 end
 
+-- Pago del suceso (Spec 012 R2.8): castigo solo si la salud es mayor que PENALTY_TIMES veces el
+-- castigo (la salud, o la quemadura entera) y ninguna bala que perdería es Plomo ni Fogueo; si no,
+-- con bala. Sin balas válidas, castigo. No toca el duelo.
+M.PENALTY_TIMES = 3
+function M.incident_method(duel)
+    local slots = duel:incident_slots("player")
+    if not slots then return "penalty" end
+    local p = Incidents[duel.incident.id].penalty
+    local cost = p.hp or (p.burn_turns * BulletData.fuego.burn_damage)
+    if duel.player.hp <= M.PENALTY_TIMES * cost then return "bullet" end
+    for _, slot in ipairs(slots) do
+        local b = duel.player.cylinder:get(slot)
+        if b == "plomo" or b == "fogueo" then return "bullet" end
+    end
+    return "penalty"
+end
+
 -- Juega una acción del jugador en el duelo. Devuelve la lista de eventos.
 function M.player_step(duel)
     local events = {}
     local function add(list)
         for _, e in ipairs(list) do events[#events + 1] = e end
+    end
+    if duel:can_pay_incident() then
+        return duel:player_pay_incident(M.incident_method(duel)) -- play_duel vuelve a llamar
     end
     if duel:can_choose_spin() then -- giro inicial de El Tahúr
         add(M.choose_spin(duel))
@@ -163,7 +186,7 @@ function M.play_duel(duel, rng)
         guard = guard + 1
         if guard > 1000 then error("el duelo del bot no termina") end
         local ev
-        if duel.phase == "player" or duel.phase == "choose" then
+        if duel.phase == "player" or duel.phase == "choose" or duel.phase == "incident" then
             ev = rng and M.random.player_step(duel, rng) or M.player_step(duel)
         elseif duel.phase == "rival" then
             ev = duel:rival_turn()
@@ -340,6 +363,9 @@ function R.player_step(duel, rng)
     local function add(list) for _, e in ipairs(list) do events[#events + 1] = e end end
     local function choose()
         if duel:can_choose_spin() then add(duel:player_choose_spin(rng:random(2))) end
+    end
+    if duel:can_pay_incident() then -- suceso (Spec 012 R2.8): al azar
+        return duel:player_pay_incident(rng:random(2) == 1 and "bullet" or "penalty")
     end
     choose()
     if duel.phase ~= "player" then return events end

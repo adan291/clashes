@@ -9,6 +9,6 @@
 return {
     photo = 3,
     log = 1,
-    rules = 4, -- 2: bloque D de las notas de juego (D-123). 3: La Viuda recarga con 1 bala (Spec 012 R1).
-               -- 4: sorteo del suceso en el duelo (Spec 012 R2)
+    rules = 5, -- 2: bloque D de las notas de juego (D-123). 3: La Viuda recarga con 1 bala (Spec 012 R1).
+               -- 4: sorteo del suceso en el duelo (Spec 012 R2). 5: pago del suceso (Spec 012 R2.4 a R2.9)
 }

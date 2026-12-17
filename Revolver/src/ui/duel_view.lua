@@ -286,6 +286,13 @@ function M:choose(i)
     if d.phase == "rival" then self:absorb(d:rival_turn()) end
 end
 
+-- Pago del suceso (Spec 012 R2.5): "bullet" o "penalty"; después sigue el turno del jugador.
+function M:pay_incident(method)
+    local d = self.run.duel
+    if not d:can_pay_incident() then return end
+    self:absorb(d:player_pay_incident(method))
+end
+
 -- Foto al ganar un duelo (Spec 007 R4.1): la decide src/session.lua.
 M.DEFAULT_NAME = Session.DEFAULT_NAME
 M.save_photo = Session.duel_won
@@ -365,6 +372,11 @@ function M:buttons()
             if multi then label = "[R] Recargar" end -- con los botones de disparo largos no cabe el resto
             add(label, "r", function() self:reload() end)
         end
+    elseif d:can_pay_incident() then
+        -- Provisional (Spec 012 tarea 5): solo para que el duelo no se atasque. El cartel, los
+        -- textos con la bala y la recámara y el resaltado son la tarea 6.
+        add("[1] Pagar con bala", "1", function() self:pay_incident("bullet") end)
+        add("[2] Pagar el castigo", "2", function() self:pay_incident("penalty") end)
     elseif d:is_over() then
         local more = d.winner == "player" -- la racha sigue tras cada victoria
         add(more and "[Intro] Recompensa" or "[Intro] Ver resultado", "return", function() self:continue() end)

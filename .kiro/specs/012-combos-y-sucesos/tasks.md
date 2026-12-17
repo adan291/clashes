@@ -56,7 +56,7 @@ Si una tarea en Auto falla dos veces en lo mismo, repetirla en Opus.
   - Comprobación: `check.ps1`.
   - _R2.1 a R2.3, R2.11, R7.2_
 
-- [ ] 5. Sucesos: pago, rival y bot
+- [x] 5. Sucesos: pago, rival y bot
   - Pago al empezar el turno siguiente de cada lado: fase `"incident"` y `player_pay_incident("bullet" | "penalty")` cuando el jugador puede elegir; castigo directo si no tiene balas válidas. Recámaras pagadas = las que dispararían más tarde. Pérdida de salud sin bajar de 1 (no es daño); quemadura normal en el Granero. Espera de recarga respetada. Rival y bots según R2.8. Eventos `incident_choice`, `incident_pay`, `spent` con `incident = true`, `hp_loss`.
   - Pruebas: un caso por suceso con bala y con castigo; se gasta la recámara más lejana y el puntero no se mueve; si se gasta la actual, el siguiente disparo es clic; el castigo no mata ni lo para el escudo; la quemadura del Granero sí la para el escudo; el Cazarrecompensas con 1 sola bala viva cobra castigo; quien espera una recarga paga en su turno real; acción no válida en fase `"incident"` lanza error sin tocar nada; el duelo que acaba antes no cobra; determinismo.
   - Comprobación: `check.ps1` y `--sim 2000` anotado frente a R2.12.

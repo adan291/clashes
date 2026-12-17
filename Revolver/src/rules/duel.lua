@@ -14,7 +14,8 @@
 --
 -- Registro de acciones (Spec 011 R1.1): d.actions es la lista de acciones aplicadas, en orden, solo
 -- las válidas: { t = "spin" }, { t = "choose", i }, { t = "fire", n } (n puede faltar),
--- { t = "barrels", slots } (dos caños), { t = "reload", bullets } y { t = "rival" } (rival_turn).
+-- { t = "barrels", slots } (dos caños), { t = "reload", bullets }, { t = "incident", method }
+-- (pago del suceso) y { t = "rival" } (rival_turn).
 -- Con la semilla, las definiciones y este registro el duelo se repite igual (src/rules/replay.lua).
 -- Run sustituye d.actions por su propio registro para que el de la partida lo tenga todo.
 --
@@ -30,8 +31,22 @@
 -- d.incident = { id, warn_turn } o nil. fighter.turns cuenta los turnos reales de cada lado (los de
 -- reload_wait no cuentan). Al empezar el turno propio warn_turn del jugador, tras quemaduras,
 -- mechas y escudo y si el duelo sigue, sale { type = "incident_warn", id, due = { player, rival } }:
--- due es el turno propio (fighter.turns) en que paga cada lado, el siguiente de cada uno.
--- El pago es la tarea 5 de la Spec 012.
+-- due es el turno propio (fighter.turns) en que paga cada lado, el siguiente de cada uno; queda
+-- también en d.incident.due, y d.incident.paid[side] guarda cómo pagó cada lado.
+-- Pago (R2.4 a R2.9): al empezar el turno propio due[side] de cada lado, tras quemaduras, mechas y
+-- escudo y si el duelo sigue. Como turns no cuenta los turnos de reload_wait, quien espera una
+-- recarga paga en su siguiente turno real. Recámaras con que se paga (d:incident_slots(side)):
+-- balas vivas válidas (pay.bullet, pay.not_bullet o pay.any = N), las que dispararían más tarde en
+-- el orden de disparo desde el puntero (con caños independientes, el de número mayor primero). Si
+-- no hay bastantes, castigo directo. Si las hay: el rival paga con bala (R2.8) y el jugador pasa a
+-- la fase "incident" (evento incident_choice { who, id, slots, penalty }), donde solo vale
+-- d:player_pay_incident("bullet" | "penalty"), que se apunta { t = "incident", method } y vuelve a
+-- la fase "player". El pago emite incident_pay { who, id, method, slots, amount } y después: con
+-- bala, un spent { who, slot, bullet, incident = true } por recámara (el puntero no se mueve; si es
+-- la actual, el siguiente disparo es clic); con castigo hp, hp_loss { who, amount } (no es daño:
+-- ni escudo ni Esquiva, y nunca baja de 1; amount es lo perdido de verdad); con burn_turns, burn
+-- { target, turns, amount, incident = true }, una quemadura normal. amount de incident_pay: balas
+-- gastadas, salud perdida o turnos de quemadura. El pago no saca números del generador.
 -- El fin se comprueba al terminar cada resolución (un disparo o un inicio de turno completo):
 -- si el rival está a 0 gana el jugador, aunque él también esté a 0.
 --
@@ -130,6 +145,96 @@ local function check_end(self, events)
     return true
 end
 
+-- Recámaras de `side` en orden de disparo desde el puntero (R2.4). Con caños independientes, de la
+-- 1 a la última; sin tambor circular, solo las del puntero en adelante.
+local function fire_order(self, side)
+    local cyl = self:fighter(side).cylinder
+    local w = side == "player" and self.player_weapon or self.rival_weapon
+    local out = {}
+    if w.independent_barrels then
+        for i = 1, cyl:size() do out[i] = i end
+        return out
+    end
+    for n = 0, cyl:size() - 1 do
+        local slot = cyl:index_ahead(n)
+        if not slot then break end
+        out[#out + 1] = slot
+    end
+    return out
+end
+
+-- Recámaras con que `side` pagaría ahora el suceso del duelo con bala: las válidas que dispararían
+-- más tarde, de la más lejana a la más cercana. nil si no hay suceso o no le llegan las balas.
+function M:incident_slots(side)
+    local inc = self.incident
+    if not inc then return nil end
+    local pay = Incidents[inc.id].pay
+    local need = pay.any or 1
+    local cyl = self:fighter(side).cylinder
+    local order = fire_order(self, side)
+    local slots = {}
+    for k = #order, 1, -1 do
+        local b = cyl:live(order[k])
+        if b and (pay.any or b == pay.bullet or (pay.not_bullet and b ~= pay.not_bullet)) then
+            slots[#slots + 1] = order[k]
+            if #slots == need then return slots end
+        end
+    end
+    return nil
+end
+
+local function copy_list(list)
+    local out = {}
+    for k, v in pairs(list) do out[k] = v end
+    return out
+end
+
+-- Cobra el suceso a `side` con method ("bullet" o "penalty"). Ver "Sucesos" arriba.
+local function pay_incident(self, events, side, method)
+    local inc = self.incident
+    local f = self:fighter(side)
+    inc.paid[side] = method
+    if method == "bullet" then
+        local slots = self:incident_slots(side)
+        push(self, events, { type = "incident_pay", who = side, id = inc.id, method = method,
+            slots = copy_list(slots), amount = #slots })
+        for _, slot in ipairs(slots) do
+            local bullet = f.cylinder:get(slot)
+            f.cylinder:spend(slot)
+            push(self, events, { type = "spent", who = side, slot = slot, bullet = bullet, incident = true })
+        end
+        return
+    end
+    local penalty = Incidents[inc.id].penalty
+    if penalty.hp then
+        local loss = math.min(penalty.hp, math.max(f.hp - 1, 0))
+        f.hp = f.hp - loss
+        push(self, events, { type = "incident_pay", who = side, id = inc.id, method = method, amount = loss })
+        push(self, events, { type = "hp_loss", who = side, amount = loss })
+    else
+        f.burn_turns = penalty.burn_turns -- como la bala de Fuego: se renueva, no se acumula
+        push(self, events, { type = "incident_pay", who = side, id = inc.id, method = method, amount = penalty.burn_turns })
+        push(self, events, { type = "burn", target = side, turns = penalty.burn_turns,
+            amount = BulletData.fuego.burn_damage, incident = true })
+    end
+end
+
+-- Cobro del suceso al empezar el turno propio due[side] (R2.3 a R2.8).
+local function collect_incident(self, events, side)
+    local inc = self.incident
+    if not (inc and inc.due) or inc.paid[side] or self:fighter(side).turns ~= inc.due[side] then return end
+    local slots = self:incident_slots(side)
+    if not slots then
+        pay_incident(self, events, side, "penalty")
+    elseif side == "rival" then
+        pay_incident(self, events, side, "bullet")
+    else
+        self.phase = "incident"
+        push(self, events, { type = "incident_choice", who = side, id = inc.id, slots = copy_list(slots),
+            penalty = copy_list(Incidents[inc.id].penalty) })
+    end
+end
+
 -- Inicio de turno de `side`: quemaduras, mechas y pérdida de escudo. Devuelve true si el duelo termina.
 local function start_turn(self, events, side)
     local actor = self:fighter(side)
@@ -173,9 +278,11 @@ local function start_turn(self, events, side)
     -- Aviso del suceso (Spec 012 R2.3): en el turno propio warn_turn del jugador, tras lo anterior.
     local inc = self.incident
     if inc and side == "player" and actor.turns == inc.warn_turn then
-        push(self, events, { type = "incident_warn", id = inc.id,
-            due = { player = actor.turns + 1, rival = foe.turns + 1 } })
+        inc.due = { player = actor.turns + 1, rival = foe.turns + 1 }
+        inc.paid = {}
+        push(self, events, { type = "incident_warn", id = inc.id, due = copy_list(inc.due) })
     end
+    collect_incident(self, events, side)
     return false
 end
 
@@ -580,6 +687,24 @@ function M:player_choose_spin(i)
         start = kind == "start" or nil,
         reload = kind == "reload" or nil,
     })
+    return events
+end
+
+-- Fase "incident" (R2.5): el jugador elige cómo paga el suceso al empezar su turno.
+function M:can_pay_incident()
+    return self.phase == "incident"
+end
+
+-- Paga el suceso con "bullet" (las recámaras de incident_slots) o "penalty" (el castigo) y sigue el
+-- turno del jugador (fase "player"). Fuera de la fase "incident" o con otro método, error sin
+-- cambiar nada.
+function M:player_pay_incident(method)
+    if not self:can_pay_incident() then error("no hay suceso que pagar (fase " .. self.phase .. ")", 2) end
+    if method ~= "bullet" and method ~= "penalty" then error("pago no válido: " .. tostring(method), 2) end
+    record(self, { t = "incident", method = method })
+    local events = {}
+    self.phase = "player"
+    pay_incident(self, events, "player", method)
     return events
 end
 

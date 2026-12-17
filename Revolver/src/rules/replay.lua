@@ -85,6 +85,7 @@ function apply.choose(run, a) duel_of(run):player_choose_spin(a.i) end
 function apply.fire(run, a) duel_of(run):player_fire(a.n) end
 function apply.barrels(run, a) duel_of(run):player_fire_slots(a.slots) end
 function apply.rival(run) duel_of(run):rival_turn() end
+function apply.incident(run, a) duel_of(run):player_pay_incident(a.method) end
 
 function apply.reload(run, a)
     local d = duel_of(run)
