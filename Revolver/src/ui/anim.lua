@@ -52,6 +52,10 @@ M.STEP = {
     win = 0.50,
     spent = 0,          -- recámara gastada: se ve el casquillo al llegar el evento, sin pausa
     reload = 0.40,      -- recarga: pausa antes del giro (la animación propia es la tarea 10)
+    incident_warn = 0.90, -- suceso (Spec 012 R2.10): pausa para ver el cartel
+    incident_choice = 0.20,
+    incident_pay = 0.35,
+    hp_loss = 0.40,     -- pérdida de salud del suceso (no es daño)
 }
 M.BIG_HIT = 4
 M.ADVANCE = { delay = 0.15, dur = 0.25 } -- el tambor pasa a la recámara siguiente tras disparar
@@ -137,6 +141,9 @@ function M:reset(duel)
     end
     self.actor = "player"
     self.winner = nil
+    -- Suceso mostrado (Spec 012 R2.10): { id, fresh, paid = { [side] = true } } desde su aviso;
+    -- fresh mientras dura el turno del aviso. Solo cambia con los eventos.
+    self.incident = nil
 end
 
 -- Encola eventos. lines/starts (opcionales) vienen de Text.describe(events): la línea k se
@@ -283,8 +290,26 @@ function M:apply(ev)
     elseif t == "turn" then
         self.actor = ev.who
         self.fuse_cursor[ev.who] = 1
+        if self.incident then self.incident.fresh = false end
     elseif t == "spent" then
         sh[ev.who].spent[ev.slot] = true
+        if ev.incident then self:float(ev.who, "status", "gastada") end
+    elseif t == "incident_warn" then
+        self.incident = { id = ev.id, fresh = true, paid = {} }
+        self:float("player", "status", "suceso")
+        self:float("rival", "status", "suceso")
+    elseif t == "incident_pay" then
+        if self.incident then self.incident.paid[ev.who] = true end
+    elseif t == "hp_loss" then
+        -- No es daño: sin pose de impacto; la barra baja con su rastro y un destello.
+        local f = sh[ev.who]
+        f.hp = math.max(0, f.hp - ev.amount)
+        self:float(ev.who, "loss", "-" .. ev.amount .. " salud")
+        if ev.amount > 0 then
+            self.flash[ev.who] = 1
+            self.ghost_hold[ev.who] = 0.35
+            self:add_trauma(0.15)
+        end
     elseif t == "reload" then
         local f = sh[ev.who]
         for i = 1, self.sizes[ev.who] do

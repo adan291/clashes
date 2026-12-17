@@ -62,7 +62,7 @@ Si una tarea en Auto falla dos veces en lo mismo, repetirla en Opus.
   - Comprobación: `check.ps1` y `--sim 2000` anotado frente a R2.12.
   - _R2.4 a R2.9_
 
-- [ ] 6. Sucesos: pantalla
+- [x] 6. Sucesos: pantalla
   - Cartel "SUCESO" con la frase del aviso, recordatorio bajo el titular, botones [1] y [2] con las recámaras resaltadas, líneas de registro de los dos lados. `--incident ID` para capturas. Textos en `src/ui/text.lua`.
   - Prueba: con la cola de animación llena se ignoran 1 y 2 (D-013); cada evento de suceso tiene línea de registro.
   - Comprobación: `check.ps1` y tres capturas: el aviso, la elección y el registro tras pagar. Mirar que caben en la columna central de 144 px.

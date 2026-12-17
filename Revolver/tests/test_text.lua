@@ -324,4 +324,127 @@ function S.test_forced_sub_cuenta_balas()
     t.eq(Text.forced_sub(1, true), "Te queda 1 bala sin gastar. Pulsa R: recargas y sigue tu turno.")
     t.eq(Text.forced_sub(2, true), "Te quedan 2 balas sin gastar. Pulsa R: recargas y sigue tu turno.")
 end
+
+-- Spec 012 R2.7 y R2.10: frases del aviso, recordatorio y botones; los números salen de
+-- src/data/incidents.lua.
+function S.test_textos_de_los_sucesos()
+    t.eq(Text.incident_warn("bandidos"), "Bandidos en la cresta: gasta un Plomo o pierde 2 de salud.")
+    t.eq(Text.incident_warn("estampida"), "Estampida: gasta un Fogueo para cubrirte o pierde 3 de salud.")
+    t.eq(Text.incident_warn("granero"), "Fuego en el granero: gasta una bala que no sea Plomo o te quemas 2 turnos.")
+    t.eq(Text.incident_warn("cazarrecompensas"), "Cazarrecompensas: gasta dos balas o pierde 4 de salud.")
+    t.eq(Text.incident_short("bandidos"), "Bandidos: 1 Plomo o 2 de salud")
+    t.eq(Text.incident_short("granero"), "Granero: 1 bala (no Plomo) o quemado 2 turnos")
+    t.eq(Text.incident_short("cazarrecompensas"), "Cazarrecompensas: 2 balas o 4 de salud")
+    t.eq(Text.incident_bullet_button({ "plomo" }, { 5 }), "[1] Gastar Plomo (recámara 5)")
+    t.eq(Text.incident_bullet_button({ "fuego", "plomo" }, { 5, 4 }), "[1] Gastar 2 balas (recámaras 5 y 4)")
+    t.eq(Text.incident_penalty_button("bandidos"), "[2] Perder 2 de salud")
+    t.eq(Text.incident_penalty_button("granero"), "[2] Quemarte 2 turnos")
+    for _, id in ipairs(require("src.data.incidents").list) do
+        t.truthy(Text.incident_name(id), "nombre de " .. id)
+        t.truthy(require("src.ui.sprites").INCIDENT_ICON[id], "icono de " .. id)
+    end
+end
+
+-- R2.10: líneas del pago de los dos lados.
+function S.test_registro_del_pago_del_suceso()
+    local cob = { player = "El Chico", rival = "El Cobrador" }
+    local mine = Text.describe({
+        { type = "incident_pay", who = "player", id = "bandidos", method = "bullet", slots = { 5 }, amount = 1 },
+        { type = "spent", who = "player", slot = 5, bullet = "plomo", incident = true },
+    }, cob)
+    t.eq(#mine, 1, "el gasto va en la línea del pago")
+    t.eq(mine[1], "Gastas el Plomo de la recámara 5 contra los bandidos.")
+    local two = Text.describe({
+        { type = "incident_pay", who = "player", id = "cazarrecompensas", method = "bullet", slots = { 5, 4 }, amount = 2 },
+        { type = "spent", who = "player", slot = 5, bullet = "dinamita", incident = true },
+        { type = "spent", who = "player", slot = 4, bullet = "plomo", incident = true },
+    }, cob)
+    t.eq(two[1], "Gastas la Dinamita de la recámara 5 y el Plomo de la 4 contra el cazarrecompensas.")
+    local rival = Text.describe({
+        { type = "turn", who = "rival", turn = 4 },
+        { type = "incident_pay", who = "rival", id = "bandidos", method = "bullet", slots = { 6 }, amount = 1 },
+        { type = "spent", who = "rival", slot = 6, bullet = "plomo", incident = true },
+    }, cob)
+    t.eq(rival[1], "El Cobrador gasta un Plomo contra los bandidos.")
+    -- Sin balas válidas: castigo al empezar el turno (el evento turn va antes).
+    local lack = Text.describe({
+        { type = "turn", who = "player", turn = 5 },
+        { type = "incident_pay", who = "player", id = "bandidos", method = "penalty", amount = 2 },
+        { type = "hp_loss", who = "player", amount = 2 },
+    }, cob)
+    t.eq(#lack, 1, "la pérdida de salud va en la línea del pago")
+    t.eq(lack[1], "No tienes Plomo: pierdes 2 de salud.")
+    local low = Text.describe({
+        { type = "turn", who = "rival", turn = 4 },
+        { type = "incident_pay", who = "rival", id = "estampida", method = "penalty", amount = 1 },
+        { type = "hp_loss", who = "rival", amount = 1 },
+    }, cob)
+    t.eq(low[1], "El Cobrador no tiene Fogueo: pierde 1 de salud (la salud no baja de 1).")
+    -- Elegido con [2]: el pago llega solo.
+    local chosen = Text.describe({
+        { type = "incident_pay", who = "player", id = "bandidos", method = "penalty", amount = 2 },
+        { type = "hp_loss", who = "player", amount = 2 },
+    }, cob)
+    t.eq(chosen[1], "Pierdes 2 de salud por los bandidos.")
+    local burn = Text.describe({
+        { type = "incident_pay", who = "player", id = "granero", method = "penalty", amount = 2 },
+        { type = "burn", target = "player", turns = 2, amount = 2, incident = true },
+    }, cob)
+    t.eq(#burn, 1, "la quemadura va en la línea del pago")
+    t.eq(burn[1], "Te quemas 2 turnos por el fuego del granero.")
+end
+
+-- R2.10: en duelos reales, cada aviso, elección y pago de los 4 sucesos (con bala, con castigo
+-- elegido y sin balas válidas) tiene su línea, que empieza en ese evento y cabe en el registro.
+function S.test_cada_evento_de_suceso_tiene_linea()
+    local Weapons = require("src.data.weapons")
+    local pay_with = { bandidos = "plomo", estampida = "fogueo", granero = "fuego", cazarrecompensas = "plomo" }
+    local INCIDENT = { incident_warn = true, incident_choice = true, incident_pay = true }
+    local max_chars = math.floor((608 - 12) / 6) -- ancho del registro en caracteres de Monogram
+    for id, bullet in pairs(pay_with) do
+        for _, case in ipairs({ "bullet", "penalty", "none" }) do
+            -- Sin balas válidas: Fogueo contra los bandidos, Plomo contra la estampida y el granero, y
+            -- una sola bala contra el cazarrecompensas.
+            local none = { bandidos = "fogueo", estampida = "plomo", granero = "plomo", cazarrecompensas = false }
+            local b = bullet
+            if case == "none" then b = none[id] end
+            local load = { b, b, b, b, b, b }
+            if load[1] == false then load[1] = "plomo" end
+            local d = Duel.new({ name = "P", hp = 50, bullets = load }, { name = "R", hp = 50, bullets = load },
+                1, nil, nil, Weapons.revolver)
+            d.incident = { id = id, warn_turn = 2 }
+            -- Con una sola bala (Cazarrecompensas sin balas válidas), que no se dispare antes del pago.
+            d.player.cylinder.pointer, d.rival.cylinder.pointer = 2, 2
+            local seen = {}
+            local function check(events)
+                local lines, starts = Text.describe(events, names)
+                local at = {}
+                for k, i in ipairs(starts) do
+                    at[i] = true
+                    local n = select(2, lines[k]:gsub("[^\128-\191]", ""))
+                    t.truthy(n <= max_chars, "cabe en el registro: " .. lines[k])
+                end
+                for i, ev in ipairs(events) do
+                    if INCIDENT[ev.type] then
+                        t.truthy(at[i], id .. " " .. case .. ": " .. ev.type .. " tiene línea")
+                        seen[ev.type] = (seen[ev.type] or 0) + 1
+                    end
+                end
+            end
+            for _ = 1, 4 do
+                if d:is_over() then break end
+                if d:can_pay_incident() then check(d:player_pay_incident(case == "penalty" and "penalty" or "bullet")) end
+                if d:must_reload() then
+                    check(d:player_reload_close(d:player_reload_start()))
+                else
+                    check(d:player_fire())
+                end
+                if d.phase == "rival" then check(d:rival_turn()) end
+            end
+            t.eq(seen.incident_warn, 1, id .. " " .. case .. ": aviso")
+            t.eq(seen.incident_pay, 2, id .. " " .. case .. ": pagan los dos")
+            t.eq(seen.incident_choice or 0, case == "none" and 0 or 1, id .. " " .. case .. ": elección")
+        end
+    end
+end
 return S

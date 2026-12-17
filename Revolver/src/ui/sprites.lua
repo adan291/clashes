@@ -27,6 +27,8 @@ M.ICON_OF = {
 
 -- Icono de cada condición del duelo (Spec 004 R3.3).
 M.CONDITION_ICON = { emboscada = "ambush", mediodia = "noon", tormenta = "storm" }
+-- Icono de cada suceso (Spec 012 R2.10): el de lo que pide pagar (Plomo, Fogueo, Fuego, dos balas).
+M.INCIDENT_ICON = { bandidos = "damage", estampida = "shield", granero = "burn", cazarrecompensas = "hits" }
 
 -- Cartuchos (9x20): punta distinta por bala (7 filas) sobre la misma vaina de latón.
 local TIPS = {

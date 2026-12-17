@@ -286,6 +286,107 @@ function S.test_ahora_del_revolver_sigue_igual()
     t.truthy(texts.later ~= nil)
 end
 
+-- Spec 012 R2.10: duelo con los Bandidos avisados en tu turno 2 (como tests/test_sucesos.lua);
+-- tu tambor con Plomo en la 5 y el puntero en la 1.
+local function incident_view()
+    local Duel = require("src.rules.duel")
+    local Weapons = require("src.data.weapons")
+    local run = Run.new("chico", "revolver", 3)
+    run:close_and_spin()
+    local p = { "plomo", "plomo", "plomo", "fogueo", "plomo", "fogueo" }
+    local r = { "plomo", "plomo", "plomo", "plomo", "plomo", "plomo" }
+    local d = Duel.new({ name = "P", hp = 50, bullets = p }, { name = "R", hp = 50, bullets = r }, 1, nil, nil, Weapons.revolver)
+    d.player.cylinder.pointer = 1
+    d.rival.cylinder.pointer = 1
+    d.incident = { id = "bandidos", warn_turn = 2 }
+    run.duel = d
+    local v = setmetatable({}, { __index = DuelView })
+    v:enter(run, {}, 3)
+    v:skip()
+    return v, d
+end
+
+local function has_line(v, text)
+    for _, l in ipairs(v.log) do
+        if l == text then return true end
+    end
+    return false
+end
+
+-- Aviso, elección con [1] y [2] y pago. Con la cola de animación llena, 1 y 2 no hacen nada (D-013).
+function S.test_suceso_aviso_eleccion_y_pago()
+    local Text = require("src.ui.text")
+    local v, d = incident_view()
+    t.eq(DuelView.incident_view(v), nil, "sin aviso todavía")
+    v:fire()
+    v:skip()
+    local iv = DuelView.incident_view(v)
+    t.eq(iv and iv.stage, "warned", "turno del aviso")
+    t.eq(DuelView.center_info(v.run, iv).condition, nil, "en el turno del aviso lo dice el cartel")
+    t.truthy(has_line(v, Text.incident_warn_log("bandidos")), "línea del aviso")
+    v:fire() -- el rival paga en su turno 2 y empieza tu turno 3: eliges
+    t.eq(d.phase, "incident")
+    t.truthy(v:busy(), "la animación sigue")
+    local actions = #d.actions
+    v:keypressed("1")
+    v:keypressed("2")
+    t.eq(d.phase, "incident", "1 y 2 se ignoran con la cola llena")
+    t.eq(#d.actions, actions, "sin acción nueva")
+    v:skip()
+    t.truthy(has_line(v, "R gasta un Plomo contra los bandidos."), "línea del pago del rival")
+    iv = DuelView.incident_view(v)
+    t.eq(iv.stage, "choice")
+    t.eq(table.concat(iv.slots, ","), "5")
+    t.eq(DuelView.center_info(v.run, iv).condition, "Bandidos: 1 Plomo o 2 de salud.", "recordatorio bajo el titular")
+    local list = v:buttons()
+    t.eq(keys(list), "1,2")
+    t.eq(list[1].label, "[1] Gastar Plomo (recámara 5)")
+    t.eq(list[2].label, "[2] Perder 2 de salud")
+    for _, b in ipairs(list) do
+        t.truthy(b.x >= 12 and b.x + b.w <= 628, "dentro del cartel: " .. b.label)
+    end
+    v:keypressed("1")
+    v:skip()
+    t.eq(d.phase, "player")
+    t.truthy(d.player.cylinder:is_spent(5), "se gasta la 5")
+    t.truthy(has_line(v, "Gastas el Plomo de la recámara 5 contra los bandidos."), "línea de tu pago")
+    t.eq(DuelView.incident_view(v), nil, "pagado por los dos: sin recordatorio")
+end
+
+-- La UI no recalcula: los botones y el resaltado salen de Duel:incident_slots.
+function S.test_suceso_botones_de_las_reglas()
+    local v, d = incident_view()
+    v:fire()
+    v:fire()
+    v:skip()
+    d.incident_slots = function() return { 2 } end
+    t.eq(v:buttons()[1].label, "[1] Gastar Plomo (recámara 2)")
+    t.eq(table.concat(DuelView.incident_view(v).slots, ","), "2")
+end
+
+-- El castigo anima la pérdida de salud (hp_loss): baja la salud mostrada, con su texto.
+function S.test_suceso_castigo_anima_la_perdida_de_salud()
+    local v, d = incident_view()
+    v:fire()
+    v:fire()
+    v:skip()
+    local hp = v.anim.shown.player.hp
+    v:keypressed("2")
+    t.eq(v.anim.shown.player.hp, hp, "todavía no se ve")
+    local seen = false
+    for _ = 1, 120 do
+        v:update(1 / 60)
+        for _, f in ipairs(v.anim.floaters) do
+            if f.kind == "loss" and f.side == "player" and f.text == "-2 salud" and v:busy() then
+                seen = v.anim.shown.player.hp == hp - 2
+            end
+        end
+    end
+    t.truthy(seen, "baja con hp_loss durante la animación, con su texto")
+    t.eq(d.player.hp, hp - 2)
+    t.truthy(has_line(v, "Pierdes 2 de salud por los bandidos."), "línea del castigo elegido")
+end
+
 -- Mecánica con las cargas de antes del bloque D (tests/fixtures.lua, D-123).
 S.FIXTURE = "legacy_characters"
 return S

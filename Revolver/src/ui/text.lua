@@ -296,6 +296,97 @@ function M.forced_sub(live_left, free)
     return left .. (free and " Pulsa R: recargas y sigue tu turno." or " Pulsa R para recargar.")
 end
 
+-- Sucesos (Spec 012 R2.7, R2.10). Qué se paga y el castigo salen de src/data/incidents.lua; aquí
+-- solo los nombres y las frases. by: a quién se paga ("contra ...", "por ...").
+-- cover: coletilla de la frase del aviso.
+local function plural_turns(n)
+    return n .. (n == 1 and " turno" or " turnos")
+end
+
+local INCIDENT_TEXT = {
+    bandidos = { name = "Bandidos en la cresta", short = "Bandidos", by = "los bandidos" },
+    estampida = { name = "Estampida", short = "Estampida", by = "la estampida", cover = " para cubrirte" },
+    granero = { name = "Fuego en el granero", short = "Granero", by = "el fuego del granero" },
+    cazarrecompensas = { name = "Cazarrecompensas", short = "Cazarrecompensas", by = "el cazarrecompensas" },
+}
+M.INCIDENT_HEADLINE = "SUCESO"
+M.INCIDENT_BOTH = "Al rival le pasa lo mismo."
+M.INCIDENT_CHOICE_SUB = "Pulsa 1 o 2. Las recámaras marcadas se gastan sin disparar."
+
+local NUMBER_WORD = { "una", "dos", "tres", "cuatro" }
+-- Balas con nombre femenino (artículo "la" / "una").
+local FEMININE = { dinamita = true, punta_hueca = true, plata = true, esquiva = true }
+
+local function article(id, definite)
+    if FEMININE[id] then return definite and "la " or "una " end
+    return definite and "el " or "un "
+end
+
+local function incident_data(id)
+    return require("src.data.incidents")[id]
+end
+
+function M.incident_name(id)
+    return INCIDENT_TEXT[id] and INCIDENT_TEXT[id].name
+end
+
+-- Lo que pide el suceso: "un Plomo", "una bala que no sea Plomo", "dos balas".
+local function pay_text(pay)
+    if pay.bullet then return article(pay.bullet) .. M.bullet_name(pay.bullet) end
+    if pay.not_bullet then return "una bala que no sea " .. M.bullet_name(pay.not_bullet) end
+    return (pay.any == 1 and "una bala") or ((NUMBER_WORD[pay.any] or tostring(pay.any)) .. " balas")
+end
+
+-- Castigo en imperativo (aviso), en tú (registro) o en él (rival).
+local function penalty_text(penalty, person, amount)
+    if penalty.hp then
+        local n = amount or penalty.hp
+        local verb = ({ imp = "pierde", you = "pierdes", he = "pierde" })[person]
+        local text = n > 0 and (verb .. " " .. n .. " de salud") or ("no " .. verb .. " salud")
+        if n < penalty.hp then text = text .. " (la salud no baja de 1)" end
+        return text
+    end
+    local verb = ({ imp = "te quemas", you = "te quemas", he = "se quema" })[person]
+    return verb .. " " .. plural_turns(penalty.burn_turns)
+end
+
+-- Frase del aviso (R2.7): "Bandidos en la cresta: gasta un Plomo o pierde 2 de salud."
+function M.incident_warn(id)
+    local tx, inc = INCIDENT_TEXT[id], incident_data(id)
+    return tx.name .. ": gasta " .. pay_text(inc.pay) .. (tx.cover or "") .. " o " .. penalty_text(inc.penalty, "imp") .. "."
+end
+
+-- Recordatorio bajo el titular mientras está pendiente: "Bandidos: 1 Plomo o 2 de salud".
+function M.incident_short(id)
+    local tx, inc = INCIDENT_TEXT[id], incident_data(id)
+    local pay = inc.pay
+    local what
+    if pay.bullet then what = "1 " .. M.bullet_name(pay.bullet)
+    elseif pay.not_bullet then what = "1 bala (no " .. M.bullet_name(pay.not_bullet) .. ")"
+    else what = pay.any .. (pay.any == 1 and " bala" or " balas") end
+    local p = inc.penalty
+    local cost = p.hp and (p.hp .. " de salud") or ("quemado " .. plural_turns(p.burn_turns))
+    return tx.short .. ": " .. what .. " o " .. cost
+end
+
+-- Botón [1]: "[1] Gastar Plomo (recámara 5)"; con dos, "[1] Gastar 2 balas (recámaras 5 y 4)".
+-- bullets y slots: las recámaras que se gastarían (Duel:incident_slots) y lo que llevan.
+function M.incident_bullet_button(bullets, slots)
+    if #slots == 1 then
+        return "[1] Gastar " .. M.bullet_name(bullets[1]) .. " (recámara " .. slots[1] .. ")"
+    end
+    local rest = {}
+    for i = 1, #slots - 1 do rest[i] = tostring(slots[i]) end
+    return "[1] Gastar " .. #slots .. " balas (recámaras " .. table.concat(rest, ", ") .. " y " .. slots[#slots] .. ")"
+end
+
+-- Botón [2]: "[2] Perder 2 de salud" o "[2] Quemarte 2 turnos".
+function M.incident_penalty_button(id)
+    local p = incident_data(id).penalty
+    if p.hp then return "[2] Perder " .. p.hp .. " de salud" end
+    return "[2] Quemarte " .. plural_turns(p.burn_turns)
+end
+
 function M.trait_text(character, weapon)
     local text = character.trait_text
     if not weapon then return text end
@@ -453,6 +544,61 @@ local function absorbed_note(ev)
     return ""
 end
 
+-- "A", "A y B", "A, B y C".
+local function join(parts)
+    if #parts <= 1 then return parts[1] or "" end
+    return table.concat(parts, ", ", 1, #parts - 1) .. " y " .. parts[#parts]
+end
+
+-- Lo que le falta a quien paga el castigo sin elegir: "Plomo", "balas que no sean Plomo", "dos balas".
+local function lack_text(pay)
+    if pay.bullet then return M.bullet_name(pay.bullet) end
+    if pay.not_bullet then return "balas que no sean " .. M.bullet_name(pay.not_bullet) end
+    return (NUMBER_WORD[pay.any] or tostring(pay.any)) .. (pay.any == 1 and " bala" or " balas")
+end
+
+-- Línea del registro del aviso (R2.10).
+function M.incident_warn_log(id)
+    return "Suceso: " .. INCIDENT_TEXT[id].name .. ". Tú y el rival pagáis al empezar vuestro siguiente turno."
+end
+
+function M.incident_choice_log(id)
+    return INCIDENT_TEXT[id].name .. ": te toca pagar; elige 1 o 2."
+end
+
+-- Línea del pago (R2.10), en el evento incident_pay: explica también las recámaras gastadas (spent
+-- con incident) y el castigo (hp_loss o burn con incident) que le siguen, que no llevan línea propia.
+-- El castigo sin elegir (sin balas válidas) se cobra al empezar el turno: el evento turn de ese lado
+-- va antes en la misma lista; el elegido con [2] llega solo (Duel:player_pay_incident).
+local function incident_pay_line(events, i, names)
+    local ev = events[i]
+    local tx, inc = INCIDENT_TEXT[ev.id], incident_data(ev.id)
+    local mine = ev.who == "player"
+    if ev.method == "bullet" then
+        local parts = {}
+        for j = i + 1, #events do
+            local e = events[j]
+            if e.type ~= "spent" or not e.incident or e.who ~= ev.who then break end
+            if mine then
+                parts[#parts + 1] = article(e.bullet, true) .. M.bullet_name(e.bullet)
+                    .. (#parts == 0 and " de la recámara " or " de la ") .. e.slot
+            else
+                parts[#parts + 1] = article(e.bullet) .. M.bullet_name(e.bullet)
+            end
+        end
+        return (mine and "Gastas " or (names.rival .. " gasta ")) .. join(parts) .. " contra " .. tx.by .. "."
+    end
+    local forced = false
+    for j = 1, i - 1 do
+        if events[j].type == "turn" and events[j].who == ev.who then forced = true end
+    end
+    local cost = penalty_text(inc.penalty, mine and "you" or "he", inc.penalty.hp and ev.amount or nil)
+    if forced then
+        return (mine and "No tienes " or (names.rival .. " no tiene ")) .. lack_text(inc.pay) .. ": " .. cost .. "."
+    end
+    return capital(cost) .. " por " .. tx.by .. "."
+end
+
 local BULLET_EFFECTS = { damage = true, shield = true, burn = true, fuse = true, click = true, trait = true,
     dodge = true, heal = true, lasso = true }
 
@@ -545,6 +691,12 @@ function M.describe(events, names)
                     end
                     add(names.rival .. " recarga el tambor." .. stop, i)
                 end
+            elseif ev.type == "incident_warn" then
+                add(M.incident_warn_log(ev.id), i)
+            elseif ev.type == "incident_choice" then
+                add(M.incident_choice_log(ev.id), i)
+            elseif ev.type == "incident_pay" then
+                add(incident_pay_line(events, i, names), i)
             elseif ev.type == "trait" and ev.trait == "free_forced_reload" then
                 add((names.player or "Rasgo") .. ": recarga sin perder el turno; puedes disparar o girar.", i)
             elseif ev.type == "win" then

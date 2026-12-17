@@ -18,6 +18,10 @@
 --   --duel N [--cond ID]      con --char, el bot juega hasta la carga del duelo N (con esa
 --                             condición si se pide); busca desde --seed (solo capturas)
 --   --reward                  con --duel N, abre la recompensa tras ganar el duelo N-1
+--   --incident ID             con --char, el bot juega hasta el duelo --duel N (por defecto el
+--                             primero con sucesos), carga y abre el duelo si sale ese suceso
+--                             (bandidos, estampida, granero, cazarrecompensas); busca desde --seed
+--                             y dice en qué turno tuyo llega el aviso (solo capturas; Spec 012)
 --   --final                   con --char, el bot juega la racha entera y abre la pantalla final
 --   --board week|day          pantalla de la tabla con datos de ejemplo (solo capturas; Spec 011)
 --   --live ESTADO             La Horca con el panel del duelo en directo (searching, offer, matched,
@@ -55,6 +59,7 @@ local function parse(args)
         if a == "--event" then mode.event = args[i + 1] end
         if a == "--duel" then mode.duel = tonumber(args[i + 1]) end
         if a == "--cond" then mode.cond = args[i + 1] end
+        if a == "--incident" then mode.incident = args[i + 1] end
         if a == "--reward" then mode.reward = true end
         if a == "--final" then mode.final = true end
         if a == "--pvp" then mode.pvp = true end
@@ -260,6 +265,37 @@ function love.load(args)
         end
         print("racha " .. r.streak .. " con la semilla " .. seed)
         Screens.push(require("src.ui.final"), r, seed)
+    elseif mode.char and mode.incident then
+        -- Solo capturas (Spec 012 R2.10): el bot gana hasta el duelo pedido, carga y empieza; vale
+        -- la primera semilla desde --seed en la que ese duelo trae el suceso pedido.
+        local Run, Bot = require("src.rules.run"), require("src.rules.bot")
+        local Incidents = require("src.data.incidents")
+        if not Incidents[mode.incident] then error("suceso desconocido: " .. tostring(mode.incident)) end
+        local n = mode.duel or Incidents.from_duel
+        local found, events
+        for s = seed, seed + 5000 do
+            local r = Run.new(mode.char, mode.weapon, s)
+            local ok = true
+            while r:duel_number() < n do
+                Bot.load_and_spin(r)
+                Bot.play_duel(r.duel)
+                if r.duel.winner ~= "player" then ok = false break end
+                r:finish_duel()
+                Bot.pass_event(r)
+                Bot.choose_reward(r)
+            end
+            if ok then
+                local ev = Bot.load_and_spin(r)
+                if r.duel.incident and r.duel.incident.id == mode.incident then
+                    found, events, seed = r, ev, s
+                    break
+                end
+            end
+        end
+        if not found then error("no sale el suceso " .. mode.incident .. " en el duelo " .. n .. " en 5000 semillas") end
+        print("suceso " .. mode.incident .. " en el duelo " .. n .. " con la semilla " .. seed
+            .. "; aviso al empezar tu turno " .. found.duel.incident.warn_turn)
+        Screens.push(require("src.ui.duel_view"), found, events, seed)
     elseif mode.char and mode.duel then
         -- Solo capturas: el bot juega hasta la carga del duelo pedido (con esa condición si se
         -- pide) o, con --reward, hasta la recompensa del duelo anterior (pasa el evento).

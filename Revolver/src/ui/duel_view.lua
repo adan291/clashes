@@ -111,7 +111,7 @@ end
 -- Color de cada tipo de texto flotante (nombres de la paleta).
 local FLOAT_COLOR = {
     damage = "sello", absorbed = "acero_osc", shield = "acero_osc",
-    status = "tinta", click = "tinta_suave", trait = "sello", heal = "cura",
+    status = "tinta", click = "tinta_suave", trait = "sello", heal = "cura", loss = "sello",
 }
 
 -- Ciclo de vida ------------------------------------------------------------------------------
@@ -153,14 +153,37 @@ function M.shown_rival(duel, list)
 end
 
 -- Columna central sobre el titular (R1.3, R3.3): head = "Duelo N. Racha M."; condition (frase
--- corta con nombre) e icon, o nil sin condición.
-function M.center_info(run)
+-- corta con nombre) e icon, o nil sin condición. iv (opcional): M.incident_view; mientras el
+-- suceso está pendiente, su frase corta e icono (Spec 012 R2.10) van en condition e icon (un duelo
+-- con suceso no tiene condición). En el turno del aviso no: lo dice el cartel.
+function M.center_info(run, iv)
     local c = run.duel and run.duel.condition
-    return {
+    local info = {
         head = "Duelo " .. run:duel_number() .. ". " .. Text.progress(run) .. ".",
         condition = c and (Text.condition_name(c) .. ": " .. Text.condition_short(c) .. ".") or nil,
         icon = c and Sprites.CONDITION_ICON[c] or nil,
     }
+    if not c and iv and iv.stage ~= "warned" then
+        info.condition = Text.incident_short(iv.id) .. "."
+        info.icon = Sprites.INCIDENT_ICON[iv.id]
+    end
+    return info
+end
+
+-- Suceso en pantalla (Spec 012 R2.10). Sale de lo que ya mostró la animación (el aviso y los pagos,
+-- Anim.incident) y de las reglas (fase "incident" y Duel:incident_slots); no recalcula nada.
+-- nil si no hay suceso avisado o ya han pagado los dos. stage: "choice" (eliges cómo pagas, con
+-- slots: las recámaras que gastaría [1]), "warned" (turno del aviso) o "pending".
+function M.incident_view(view)
+    local a, d = view.anim, view.run.duel
+    local inc = a.incident
+    if not inc or (inc.paid.player and inc.paid.rival) then return nil end
+    local busy = a:busy()
+    if not busy and d:can_pay_incident() then
+        return { id = inc.id, stage = "choice", slots = d:incident_slots("player") or {} }
+    end
+    if inc.fresh and not busy and d.phase == "player" then return { id = inc.id, stage = "warned" } end
+    return { id = inc.id, stage = "pending" }
 end
 
 -- Pistolero de cada lado (id de src/data/figures.lua): el del personaje y el del rival del duelo.
@@ -373,10 +396,13 @@ function M:buttons()
             add(label, "r", function() self:reload() end)
         end
     elseif d:can_pay_incident() then
-        -- Provisional (Spec 012 tarea 5): solo para que el duelo no se atasque. El cartel, los
-        -- textos con la bala y la recámara y el resaltado son la tarea 6.
-        add("[1] Pagar con bala", "1", function() self:pay_incident("bullet") end)
-        add("[2] Pagar el castigo", "2", function() self:pay_incident("penalty") end)
+        -- Suceso (Spec 012 R2.10): [1] con las recámaras que se gastarían (Duel:incident_slots) y
+        -- [2] con el castigo de src/data/incidents.lua.
+        local slots = d:incident_slots("player") or {}
+        local bullets = {}
+        for i, slot in ipairs(slots) do bullets[i] = d.player.cylinder:get(slot) end
+        add(Text.incident_bullet_button(bullets, slots), "1", function() self:pay_incident("bullet") end)
+        add(Text.incident_penalty_button(d.incident.id), "2", function() self:pay_incident("penalty") end)
     elseif d:is_over() then
         local more = d.winner == "player" -- la racha sigue tras cada victoria
         add(more and "[Intro] Recompensa" or "[Intro] Ver resultado", "return", function() self:continue() end)
@@ -1168,6 +1194,11 @@ function M:draw()
             pmarks[v.slot] = { ring = n == 1 and "fogonazo" or "papel_claro", width = n == 1 and 3 or 1 }
         end
     end
+    -- Suceso (R2.10): las recámaras que gastaría [1], resaltadas.
+    local iv = M.incident_view(self)
+    if iv and iv.stage == "choice" then
+        for _, slot in ipairs(iv.slots) do pmarks[slot] = { ring = "sello", width = 3 } end
+    end
     local rseen, rmarks, rvis = {}, {}, entries.rvis
     -- Lo que el rival ya disparó se ve gastado; el resto de su tambor queda oculto.
     for slot = 1, #rs.slots do
@@ -1273,7 +1304,7 @@ function M:draw()
 
     -- Columna central
     local C = L.center
-    local info = M.center_info(run)
+    local info = M.center_info(run, not winner and iv or nil)
     love.graphics.setFont(F.body)
     color("tinta_suave")
     love.graphics.printf(info.head, C.x, C.y, C.w, "center")
@@ -1318,12 +1349,22 @@ function M:draw()
         sub = d.rival.name .. (reloading and " recarga el tambor." or " dispara.")
     elseif busy then
         headline = (a.step and a.step.ev.type == "reload") and "RECARGAS" or "DISPARAS"
+    elseif iv and iv.stage == "choice" then
+        -- Suceso (Spec 012 R2.10): eliges cómo pagas.
+        headline = Text.INCIDENT_HEADLINE
+        forced_flag = true
+        sub = Text.INCIDENT_CHOICE_SUB
     elseif d:must_reload() then
         -- Recarga obligatoria (R10.4): cartel antes de recargar.
         local live = d:player_live_left()
         headline = Text.forced_headline(live)
         forced_flag = true
         sub = Text.forced_sub(live, d.player.trait == "free_forced_reload")
+    elseif iv and iv.stage == "warned" then
+        -- Turno del aviso: el cartel con la frase; se paga al empezar el turno siguiente.
+        headline = Text.INCIDENT_HEADLINE
+        forced_flag = true
+        sub = Text.incident_warn(iv.id) .. " " .. Text.INCIDENT_BOTH
     else
         headline = "TU TURNO"
         local keys = { d.weapon.independent_barrels and "Espacio o D dispara un caño, F ambos"
@@ -1365,7 +1406,9 @@ function M:draw()
         sub_y = head_y + font:getHeight() + 6
     end
     -- Con Mediodía no se repite: la columna central ya dice que no se puede girar.
-    if not busy and not winner and not choosing and d:can_fire() and not d:can_spin() and d.condition ~= "mediodia" then
+    -- Con el cartel del suceso tampoco: no cabría.
+    if not busy and not winner and not choosing and not forced_flag and d:can_fire() and not d:can_spin()
+        and d.condition ~= "mediodia" then
         sub = (sub and (sub .. " ") or "") .. "No quedan giros en este duelo."
     end
     if sub then
