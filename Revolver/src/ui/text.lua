@@ -223,7 +223,7 @@ function M.plan_desc(entry, plan)
         local base = 0
         for _, h in ipairs(s.hits) do base = base + ((h.parts and h.parts.base) or h.raw) end
         text = base .. " de daño"
-    elseif not (entry.rebote_from or entry.chain or entry.saloon or entry.twice or id == "plata") then
+    elseif not (entry.rebote_from or entry.chain or entry.saloon or entry.twice or entry.fuse_turns or id == "plata") then
         if id ~= "rebote" then return M.bullet_desc(id) .. note end
         text = s.total .. " de daño"
     elseif id == "punta_hueca" then

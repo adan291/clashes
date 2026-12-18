@@ -514,6 +514,8 @@ function M:plan()
         local ch = self.run.character
         opts = { trait = ch.trait, chain_bonus = ch.chain_bonus, bonus = self.run.bonus_next_duel }
     end
+    -- con el tambor, la mecha de la descripción sale ya con la Mecha corta (Spec 012 R3.8)
+    opts.cylinder = Cylinder.new(self.load:bullets(), self.slots, self.weapon.circular)
     return Preview.plan(self.load:bullets(), opts)
 end
 

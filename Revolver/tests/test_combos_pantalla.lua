@@ -89,6 +89,60 @@ function S.test_la_descripcion_de_la_bala_en_la_carga_lleva_la_linea_del_combo()
     t.eq(salto.combo, Text.combo_line("salto_plata"))
 end
 
+-- Cierre de la Spec 012 (trabajo A): con la Mecha corta montada, la descripción dice los mismos
+-- turnos que la línea del combo; sin combo, los de la bala.
+function S.test_la_descripcion_de_la_dinamita_con_mecha_corta_dice_1_turno()
+    local d = require("src.data.bullets").dinamita
+    local turns = ComboData.mecha_corta.fuse_turns
+    local one = "mecha: " .. d.fuse_damage .. " de daño en " .. turns .. " turno"
+    local info = load_view({ "fuego", "dinamita", "plomo", "plomo", "plomo", "plomo" }, 2):info_texts()
+    t.eq(info.desc, one)
+    t.eq(info.combo, Text.combo_line("mecha_corta"))
+    -- recámara 1 de El Chico: dos veces y las dos con la mecha corta
+    info = load_view({ "dinamita", "plomo", "plomo", "plomo", "plomo", "fuego" }, 1):info_texts()
+    t.eq(info.desc, "mecha: " .. 2 * d.fuse_damage .. " de daño en " .. turns .. " turno (dos veces)")
+    -- sin combo: la mecha de la bala
+    info = load_view({ "plomo", "dinamita", "fuego", "plomo", "plomo", "plomo" }, 2):info_texts()
+    t.eq(info.desc, Text.bullet_desc("dinamita"))
+    t.eq(load_view({ "dinamita", "fuego", "plomo", "plomo", "plomo", "plomo" }, 1):info_texts().desc,
+        "mecha: " .. 2 * d.fuse_damage .. " de daño en " .. d.fuse_turns .. " turnos (dos veces)")
+end
+
+-- Revisión del cierre A, menor 1: en la recarga del duelo (rama self.reload de M:plan) la
+-- descripción también sale con la Mecha corta.
+function S.test_la_descripcion_en_la_recarga_tambien_dice_1_turno()
+    local d = require("src.data.bullets").dinamita
+    local v = load_view({ "fuego", "dinamita", "plomo", "plomo", "plomo", "plomo" }, 2)
+    local ch = v.run.character
+    v.reload = true
+    v.run.duel = { player = { trait = ch.trait, chain_bonus = ch.chain_bonus, bonus = nil, next_bonus = 0 } }
+    local info = v:info_texts()
+    t.eq(info.desc, "mecha: " .. d.fuse_damage .. " de daño en " .. ComboData.mecha_corta.fuse_turns .. " turno")
+    t.eq(info.combo, Text.combo_line("mecha_corta"))
+end
+
+-- Revisión del cierre A, menor 2: con el tambor, el Nudo y el Salto de plata no cambian la
+-- descripción de la carga (solo la Mecha corta cambia sus turnos).
+function S.test_nudo_y_salto_no_cambian_la_descripcion_de_la_carga()
+    local Preview = require("src.rules.preview")
+    local cases = {
+        { bullets = { "plomo", "plomo", "lazo", "punta_hueca", "plomo", "plomo" }, slots = { 3, 4 } },
+        { bullets = { "plomo", "plomo", "plomo", "plomo", "plata", false }, slots = { 5 } },
+    }
+    for _, c in ipairs(cases) do
+        local v = load_view(c.bullets, c.slots[1])
+        t.truthy(#v:links() > 0, "hay combo montado")
+        local ch = v.run.character
+        local plain = Preview.plan(c.bullets, { trait = ch.trait, chain_bonus = ch.chain_bonus,
+            bonus = v.run.bonus_next_duel })
+        local with = v:plan()
+        for _, slot in ipairs(c.slots) do
+            t.eq(with[slot].fuse_turns, nil, "recámara " .. slot)
+            t.eq(with[slot].nominal.total, plain[slot].nominal.total, "recámara " .. slot)
+            t.eq(Text.plan_desc(with[slot], with), Text.plan_desc(plain[slot], plain), "recámara " .. slot)
+        end
+    end
+end
 function S.test_registro_del_combo_al_activarse()
     local mecha = {
         { type = "fire", who = "player", slot = 2, bullet = "dinamita" },

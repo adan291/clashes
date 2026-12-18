@@ -2620,3 +2620,34 @@ Sin comprobar:
 - El texto `con` de la Trilladora en la selección, porque está bloqueada en este guardado.
 - La Trilladora con 10 a 12 de salud no se ha jugado.
 Falta: tarea 16 (prueba del usuario) y después decidir la tarea 11 (Vistazo). Commit no hecho.
+
+## Spec 012, cierre A: texto de la mecha en la carga
+
+Hallazgo importante de la revisión de la tarea 9 (`.agents/tasks/spec012-t9/review.md`). Con Fuego antes de Dinamita, el panel decía "mecha: 10 de daño en 2 turnos (dos veces)" y debajo "Mecha corta: la Dinamita estalla en 1 turno.". La descripción salía de `Preview.plan`, que no veía combos (D-134).
+
+- `src/rules/preview.lua`: `Preview.plan` acepta `opts.cylinder`. El tirador hipotético lleva ese tambor, así que `Duel.resolve_shot` aplica el combo como en el duelo, y la entrada lleva `fuse_turns` cuando un combo cambia la mecha. Sin `opts.cylinder` todo sigue igual ("Luego" del duelo no cambia).
+- `src/ui/load_view.lua`: `M:plan()` pasa el tambor de la carga (`Cylinder.new`, como `M:links()`). La UI no calcula nada.
+- `src/ui/text.lua`: `plan_desc` trata `fuse_turns` como modificador. Con la Mecha corta, el panel dice "mecha: 5 de daño en 1 turno", o "mecha: 10 de daño en 1 turno (dos veces)" en la recámara 1 de El Chico.
+- `tests/test_combos_pantalla.lua`: prueba nueva `test_la_descripcion_de_la_dinamita_con_mecha_corta_dice_1_turno`, con combo y sin él, en la recámara 1 y fuera de ella.
+- `docs/ESTADO.md`, Riesgos: el hallazgo importante de la revisión de la tarea 12 (el rival humano del directo dispara sin decidir tras la recarga gratis del Cierre). Solo queda documentado, para la Spec 011.
+- `rules_version` no cambia: solo cambia el texto de la carga.
+
+| Comando | Resultado |
+| --- | --- |
+| `& "C:\Program Files\LOVE\lovec.exe" Revolver --char chico --seed 1 --add fuego,dinamita --keys 6,6,7,1 --frames 60 --shot cierre_a_antes.png` (antes del cambio) | RUN OK. El panel dice "en 2 turnos (dos veces)" y la línea del combo "en 1 turno" |
+| `& "C:\Program Files\LOVE\lovec.exe" Revolver --char chico --seed 1 --add fuego,dinamita --keys 6,6,7,1 --frames 60 --shot cierre_a_despues.png` | RUN OK. El panel dice "mecha: 10 de daño en 1 turno (dos veces)" y debajo "Mecha corta: la Dinamita estalla en 1 turno." |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File Revolver\tools\check.ps1` (primera vez) | 933 correctas, 1 fallida: la prueba nueva esperaba 5 de daño con "dos veces", pero el texto suma las dos resoluciones (10). Se corrigió la prueba |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File Revolver\tools\check.ps1` | 934 correctas, 0 fallidas, 71 archivos; TODO CORRECTO; mismos avisos FUERA DE RANGO que antes |
+
+Las capturas están en `%APPDATA%\LOVE\revolver\`, con los nombres `cierre_a_antes.png` y `cierre_a_despues.png`.
+Sin comprobar: la Mecha corta en "Luego" del duelo usa la etiqueta de la tarea 9, no este texto. Commit no hecho.
+### Cierre A: hallazgos menores de la revisión
+La revisión (`.agents/tasks/spec012-cierre-a/review.md`) lo aprueba con tres hallazgos menores. Solo cambian pruebas.
+- Menor 1: prueba nueva `test_la_descripcion_en_la_recarga_tambien_dice_1_turno` en `tests/test_combos_pantalla.lua`. Cubre la rama `self.reload` de `M:plan()`.
+- Menor 2: prueba nueva `test_nudo_y_salto_no_cambian_la_descripcion_de_la_carga`. Con el tambor, el Nudo (Lazo y Punta hueca) y el Salto de plata no cambian `fuse_turns`, el total ni el texto de la descripción.
+- Menor 3: "Luego" del duelo no pasa el tambor. Ya estaba apuntado arriba y no se cambia.
+| Comando | Resultado |
+| --- | --- |
+| `& "C:\Program Files\LOVE\lovec.exe" Revolver --test` (primera vez) | 935 correctas, 1 fallida: el duelo falso de la prueba ponía `bonus = 0` y el Saloon espera una tabla o nil. Se corrigió la prueba |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File Revolver\tools\check.ps1` | 936 correctas, 0 fallidas, 71 archivos; TODO CORRECTO |
+No se rehicieron las capturas porque el código de pantalla no cambia. Commit no hecho.
