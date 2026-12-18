@@ -74,7 +74,7 @@ Si una tarea en Auto falla dos veces en lo mismo, repetirla en Opus.
   - Comprobación: `check.ps1`.
   - _R3.1 a R3.4, R3.6, R3.7_
 
-- [ ] 8. Combos: intención y bot
+- [x] 8. Combos: intención y bot
   - `Duel:visible(side)` marca `combo = id` y simula el salto del puntero en la intención. El bot de carga (`Bot.load`) junta parejas de combo cuando tiene sus balas.
   - Pruebas: la intención del rival anuncia el combo y su siguiente bala tras un salto coincide con lo que dispara de verdad; con Tormenta no se ve nada; el bot coloca Fuego justo antes de Dinamita si tiene las dos.
   - Comprobación: `check.ps1` y `--sim 2000` anotado frente a R3.9.

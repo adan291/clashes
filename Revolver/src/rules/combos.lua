@@ -23,13 +23,16 @@ end
 -- Combo que activa la bala `bullet` al resolverse desde la recámara `slot` del tambor `cyl`.
 -- Devuelve id y recámara vecina, o nil. La vecina cuenta aunque esté gastada (cyl:get); con
 -- hollow, tiene que estar vacía o gastada ahora (cyl:live nil).
-function M.find(cyl, bullet, slot)
+-- gone (opcional): { [recámara] = true } de las que se darían por gastadas en una simulación sin
+-- tocar el tambor (la intención de Duel:visible).
+function M.find(cyl, bullet, slot, gone)
     if not (cyl and bullet and slot) then return nil end
     for _, id in ipairs(Data.order) do
         local c = Data[id]
         if c.bullet == bullet then
             local j = M.neighbor(cyl, slot, c.side)
-            if j and ((c.hollow and not cyl:live(j)) or (not c.hollow and cyl:get(j) == c.neighbor)) then
+            local hollow = j and (not cyl:live(j) or (gone and gone[j]))
+            if j and ((c.hollow and hollow) or (not c.hollow and cyl:get(j) == c.neighbor)) then
                 return id, j
             end
         end
@@ -40,14 +43,21 @@ end
 -- Recámara a la que salta el puntero con el Salto de plata: desde el puntero, la primera con bala
 -- viva. En un tambor circular sin balas vivas no se mueve; sin tambor circular, si no queda bala viva
 -- por delante, pasa del final (capacidad + 1: recarga obligatoria).
-function M.skip_target(cyl)
-    local n, p = cyl:size(), cyl.pointer
+-- from y gone (opcionales, para simular sin tocar el tambor): recámara desde la que se busca en
+-- lugar del puntero y { [recámara] = true } de las que se dan por gastadas.
+function M.skip_target(cyl, from, gone)
+    local n, p = cyl:size(), from or cyl.pointer
+    local function alive(i) return cyl:live(i) and not (gone and gone[i]) end
     if cyl.circular then
-        if cyl:live_count() == 0 then return p end
-        while not cyl:live(p) do p = p % n + 1 end
+        local any = false
+        for i = 1, n do
+            if alive(i) then any = true end
+        end
+        if not any then return p end
+        while not alive(p) do p = p % n + 1 end
         return p
     end
-    while p <= n and not cyl:live(p) do p = p + 1 end
+    while p <= n and not alive(p) do p = p + 1 end
     return p
 end
 

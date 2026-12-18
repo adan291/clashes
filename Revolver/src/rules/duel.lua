@@ -828,15 +828,35 @@ function M:visible(side)
     return list
 end
 
+-- Combos en la intención (Spec 012 R3.5): una entrada "fire" con bala que activará un combo lleva
+-- combo = id (Combos.find, con las recámaras ya disparadas en la simulación como huecos). Nudo solo
+-- si el blanco tiene escudo ahora; Salto de plata no con caños independientes; la entrada enlazada
+-- (será un clic) no lleva combo. En la intención del rival, tras un Salto de plata la entrada que
+-- sigue al final de ese disparo (con ráfagas, tras la última recámara) es la recámara a la que salta
+-- el puntero (Combos.skip_target).
+local function entry_combo(self, side, slot, bullet, gone, lassoed)
+    if not bullet or lassoed then return nil end
+    local f = self:fighter(side)
+    local id = Combos.find(f.cylinder, bullet, slot, gone)
+    if not id then return nil end
+    local effect = ComboData[id].effect
+    if effect == "shield_break" and self:fighter(other(side)).shield <= 0 then return nil end
+    if effect == "pointer_skip" and f.barrels then return nil end
+    return id
+end
+
 function M:_visible(side)
     local cyl = self:fighter(side).cylinder
+    local lasso = self:fighter(side).lassoed
     local list = {}
     -- La Recortada no sigue el puntero: sus caños son elecciones independientes. Mostrar solo
     -- los que siguen vivos evita que "Ahora" anuncie un caño ya gastado cuando el otro aún se puede usar.
     if side == "player" and self.player_weapon.independent_barrels then
         for slot = 1, cyl:size() do
             if cyl:live(slot) then
-                list[#list + 1] = { slot = slot, bullet = cyl:get(slot), intent = "fire" }
+                local b = cyl:get(slot)
+                list[#list + 1] = { slot = slot, bullet = b, intent = "fire",
+                    combo = entry_combo(self, side, slot, b, nil, lasso and #list == 0) }
             end
         end
         return list
@@ -847,6 +867,9 @@ function M:_visible(side)
         local live = rw.independent_barrels and cyl:live_count() or cyl:live_ahead()
         local loaded, reloaded, fired = has_load(self.rival), false, {}
         local action = M.rival_action(self)
+        local nxt = cyl:index_ahead(0) -- recámara que dispararía en la siguiente entrada "fire"
+        local first_fire = true
+        local volley_left, skip_pending = 0, false -- recámaras que quedan del disparo en curso
         for n = 0, M.VISIBLE[side] - 1 do
             if reloaded then
                 list[#list + 1] = { intent = "unknown" }
@@ -858,20 +881,42 @@ function M:_visible(side)
                 list[#list + 1] = { intent = "reload" }
                 reloaded = true
             else
-                local slot = cyl:index_ahead(n)
+                local slot = nxt
                 if slot then -- sin tambor circular no hay recámara más allá de la última
                     local b = not fired[slot] and cyl:live(slot) or nil
-                    list[#list + 1] = { slot = slot, bullet = b, intent = "fire" }
+                    local combo = entry_combo(self, side, slot, b, fired, lasso and first_fire)
+                    first_fire = false
+                    list[#list + 1] = { slot = slot, bullet = b, intent = "fire", combo = combo }
                     fired[slot] = true
                     if b then live = live - 1 end
+                    if volley_left == 0 then -- empieza un disparo: tantas recámaras como volley_count
+                        local most = cyl.circular and cyl:size() or math.max(cyl:size() - slot + 1, 1)
+                        volley_left = math.max(1, math.min(rw.shots_per_fire or 1, most))
+                    end
+                    volley_left = volley_left - 1
+                    if combo and ComboData[combo].effect == "pointer_skip" then skip_pending = true end
+                    local after = slot + 1
+                    if cyl.circular then after = (after - 1) % cyl:size() + 1 end
+                    -- El salto va al terminar el disparo entero (R3.4), no a mitad de ráfaga.
+                    if skip_pending and volley_left == 0 then
+                        after = Combos.skip_target(cyl, after, fired)
+                        skip_pending = false
+                    end
+                    nxt = after <= cyl:size() and after or nil
                 end
             end
         end
         return list
     end
+    local gone = {}
     for n = 0, M.VISIBLE[side] - 1 do
         local slot = cyl:index_ahead(n)
-        if slot then list[#list + 1] = { slot = slot, bullet = cyl:peek(n), intent = "fire" } end
+        if slot then
+            local b = cyl:peek(n)
+            list[#list + 1] = { slot = slot, bullet = b, intent = "fire",
+                combo = entry_combo(self, side, slot, b, gone, lasso and n == 0) }
+            gone[slot] = true
+        end
     end
     return list
 end

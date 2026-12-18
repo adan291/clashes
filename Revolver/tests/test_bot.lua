@@ -474,14 +474,15 @@ S_extend("test_bot_no_recarga_por_voluntad_si_cuesta_mas_de_un_turno_o_dispara_v
 end)
 
 S_extend("test_bot_carga_repartida_por_rafagas", function()
-    local b = Bandolier.new({ "dinamita", "fuego", "rebote", "plomo", "plomo", "fogueo", "fogueo" })
+    -- Sin parejas de combo (Spec 012 tarea 8: Fuego y Dinamita juntas cambiarían el reparto).
+    local b = Bandolier.new({ "dinamita", "punta_hueca", "rebote", "plomo", "plomo", "fogueo", "fogueo" })
     local load = Bot.load(b, nil, 12, 3)
     t.eq(#load, 12)
     -- 7 balas en 3 ráfagas: la mejor de cada ráfaga primero y las vacías al final.
-    t.eq(table.concat({ tostring(load[1]), tostring(load[4]), tostring(load[7]) }, ","), "dinamita,fuego,rebote")
+    t.eq(table.concat({ tostring(load[1]), tostring(load[4]), tostring(load[7]) }, ","), "dinamita,punta_hueca,rebote")
     -- Empezando en la recámara 11 (recarga sin giro): la misma secuencia, desde la 11.
     local rot = Bot.load(b, nil, 12, 3, 11)
-    t.eq(rot[11], "dinamita"); t.eq(rot[2], "fuego"); t.eq(rot[5], "rebote"); t.eq(rot[6], false)
+    t.eq(rot[11], "dinamita"); t.eq(rot[2], "punta_hueca"); t.eq(rot[5], "rebote"); t.eq(rot[6], false)
     local fog = 0
     for v = 0, 2 do
         for j = 1, 3 do if load[v * 3 + j] == "fogueo" then fog = fog + 1 end end
@@ -489,6 +490,15 @@ S_extend("test_bot_carga_repartida_por_rafagas", function()
     t.eq(fog, 2)
     for slot = 8, 12 do t.eq(load[slot], false, "vacía " .. slot) end
     t.truthy(Loadout.from_data(b, load):is_valid(), "válida")
+    -- Con Fuego y Dinamita (Spec 012 tarea 8, D-135): primero el reparto por ráfagas y luego manda
+    -- la pareja; el Fuego pasa a la última recámara, justo antes de la Dinamita en la 1, y la segunda
+    -- ráfaga ya no empieza por su mejor bala.
+    local pb = Bandolier.new({ "dinamita", "fuego", "rebote", "plomo", "plomo", "fogueo", "fogueo" })
+    local pair = Bot.load(pb, nil, 12, 3)
+    local got = {}
+    for i = 1, 12 do got[i] = tostring(pair[i]) end
+    t.eq(table.concat(got, ","), "dinamita,plomo,fogueo,plomo,fogueo,rebote,false,false,false,false,false,fuego")
+    t.truthy(Loadout.from_data(pb, pair):is_valid(), "válida con pareja")
     -- Con una recámara por disparo, la carga de siempre.
     local one = Bot.load(b, nil, 6, 1)
     local base = Bot.load(b, nil, 6)

@@ -5,7 +5,8 @@
 --   * Con el rasgo choose_spin elige la opción cuya bala viva vale más (también al empezar y tras recargar).
 --   * Recarga si es obligatorio o si el escudo del rival absorbería la bala actual (M.want_reload),
 --     con la misma regla que la carga (M.load). La Viuda solo recarga cuando es obligatorio.
---   * Carga: tantas mejores balas como recámaras tenga el arma de la cartuchera, de más a menos valor (M.load).
+--   * Carga: tantas mejores balas como recámaras tenga el arma de la cartuchera, de más a menos valor,
+--     con las parejas de combo juntas (M.load).
 --   * Recompensa: coge la mejor bala ofrecida; con la cartuchera llena descarta la peor si la
 --     nueva vale más, si no pasa (M.pick_reward).
 --   * Eventos (Spec 004 R4, M.choose_event): vendedor cambia si mejora; diligencia asalta con
@@ -20,6 +21,7 @@ local Weapons = require("src.data.weapons")
 local BulletData = require("src.data.bullets")
 local EventData = require("src.data.run").events
 local Incidents = require("src.data.incidents")
+local ComboData = require("src.data.combos")
 local Rng = require("src.rules.rng")
 local Matchmaking = require("src.rules.matchmaking")
 
@@ -117,7 +119,7 @@ function M.reload(duel)
     local n = lo:size()
     local cyl, w = duel.player.cylinder, duel.weapon
     local start = (cyl.circular and not w.spin_on_reload) and cyl.pointer or 1
-    local want = M.load(duel.player.bandolier, nil, n, w.shots_per_fire, start)
+    local want = M.load(duel.player.bandolier, nil, n, w.shots_per_fire, start, cyl.circular)
     for slot = 1, n do lo:clear(slot) end
     for slot = 1, n do
         if want[slot] then assert(lo:place(slot, want[slot]), "recarga del bot no válida") end
@@ -443,7 +445,57 @@ end
 -- capacity: recámaras del arma (por defecto, las del arma por defecto).
 -- Devuelve una lista de `capacity` (false = vacía). No modifica la cartuchera.
 -- per: recámaras por disparo del arma (shots_per_fire, por defecto 1); start: ver más abajo.
-function M.load(bandolier, character, capacity, per, start)
+-- circular (por defecto true, como Cylinder.new): si el tambor da la vuelta (para las parejas).
+-- Parejas de combo (Spec 012 R3, src/data/combos.lua), en el orden de disparo de la carga:
+-- - Con las dos balas de un combo de vecina (Fuego y Dinamita, Lazo y Punta hueca), la vecina se
+--   mueve justo antes de su bala; cada vecina sirve a una sola bala.
+-- - Salto de plata: si sobran recámaras, una Plata pasa a ser la última bala, delante de un hueco.
+-- - En un tambor circular, si la pareja queda la primera y la segunda en disparar, la vecina pasa a
+--   la última (que va justo antes de la primera): la mejor sigue disparando primero.
+local function pair_up(seq, capacity)
+    for _, id in ipairs(ComboData.order) do
+        local c = ComboData[id]
+        if c.neighbor and c.side == "before" then
+            local i = 1
+            while i <= #seq do
+                if seq[i] == c.bullet and seq[i - 1] ~= c.neighbor then
+                    local j
+                    for k = 1, #seq do
+                        if seq[k] == c.neighbor and seq[k + 1] ~= c.bullet then j = k break end
+                    end
+                    if not j then break end
+                    table.remove(seq, j)
+                    if j < i then i = i - 1 end
+                    table.insert(seq, i, c.neighbor)
+                    i = i + 1
+                end
+                i = i + 1
+            end
+        elseif c.hollow and c.side == "after" and #seq < capacity and seq[#seq] ~= c.bullet then
+            for k = #seq, 1, -1 do
+                if seq[k] == c.bullet then
+                    table.insert(seq, table.remove(seq, k))
+                    break
+                end
+            end
+        end
+    end
+end
+
+-- seq: lista de `capacity` en orden de disparo (false = vacía) de un tambor circular. Si empieza por
+-- una pareja de vecina, la vecina pasa al final (justo antes de la primera).
+local function wrap_pair(seq)
+    if #seq <= 2 then return end
+    for _, id in ipairs(ComboData.order) do
+        local c = ComboData[id]
+        if c.neighbor and seq[1] == c.neighbor and seq[2] == c.bullet then
+            table.insert(seq, table.remove(seq, 1))
+            return
+        end
+    end
+end
+
+function M.load(bandolier, character, capacity, per, start, circular)
     local _ = character -- la regla vale igual para todos; con El Chico importa la recámara 1
     capacity = capacity or Weapons[Weapons.default].capacity
     local list = bandolier:list()
@@ -460,7 +512,14 @@ function M.load(bandolier, character, capacity, per, start)
         out[slot] = i and list[i] or false
     end
     per = per or 1
-    if per <= 1 then return out end
+    if per <= 1 then
+        local seq = {}
+        for slot = 1, capacity do if out[slot] then seq[#seq + 1] = out[slot] end end
+        pair_up(seq, capacity)
+        for slot = 1, capacity do out[slot] = seq[slot] or false end
+        if circular ~= false then wrap_pair(out) end
+        return out
+    end
     -- Spec 006 R3.4: con varias recámaras por disparo, las balas cargadas se reparten entre las
     -- ráfagas que hacen falta para dispararlas (la mejor de cada ráfaga primero), en vez de juntar
     -- las mejores en la primera y las flojas (Fogueo) en la última.
@@ -477,9 +536,12 @@ function M.load(bandolier, character, capacity, per, start)
             if pos <= n then spread[pos] = live[k]; k = k + 1 end
         end
     end
+    pair_up(spread, capacity)
+    local seq = {}
+    for i = 1, capacity do seq[i] = spread[i] or false end
+    if circular ~= false then wrap_pair(seq) end
     start = start or 1
-    for slot = 1, capacity do out[slot] = false end
-    for i = 1, n do out[(start - 1 + i - 1) % capacity + 1] = spread[i] end
+    for i = 1, capacity do out[(start - 1 + i - 1) % capacity + 1] = seq[i] end
     return out
 end
 
@@ -488,7 +550,7 @@ end
 function M.load_and_spin(run, rng)
     local lo = run:loadout()
     local n = lo:size()
-    local want = rng and M.random.load(run.bandolier, n, rng) or M.load(run.bandolier, run.character, n, run.weapon.shots_per_fire)
+    local want = rng and M.random.load(run.bandolier, n, rng) or M.load(run.bandolier, run.character, n, run.weapon.shots_per_fire, nil, run.weapon.circular)
     for slot = 1, n do lo:clear(slot) end
     for slot = 1, n do
         if want[slot] then
