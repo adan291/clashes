@@ -24,6 +24,19 @@ local desc = {
     esquiva = function() return "anula el siguiente daño que recibas" end,
     whisky = function(d) return "cura " .. d.heal .. " de salud" end,
     lazo = function(d) return d.damage .. " de daño; su siguiente disparo es clic" end,
+    -- Balas de arma (Spec 012 R5.2, R5.7).
+    postas = function(d)
+        return d.damage .. " de daño; en una descarga doble, " .. d.hits_double .. " impactos de " .. d.damage
+    end,
+    -- Más corta que la de R5.2: la larga no cabía en la tarjeta de la recompensa (pisaba el botón).
+    cierre = function(d) return d.damage .. " de daño; última de la fila: recargas sin perder el turno" end,
+    metralla = function(d)
+        return d.damage .. " de daño; si toda su ráfaga hace daño, quema " .. d.burn_turns .. " turnos"
+    end,
+    trebol = function(d)
+        return d.damage .. " de daño; si sale tras tu giro, recuperas "
+            .. (d.refund_spins == 1 and "el giro" or (d.refund_spins .. " giros"))
+    end,
 }
 
 function M.bullet_desc(id)
@@ -279,6 +292,7 @@ end
 M.FORCED_HEADLINE = "SIN BALAS: RECARGA"
 M.LAST_BULLET_HEADLINE = "ÚLTIMA BALA: RECARGA"
 M.VIUDA_RELOAD_LOG = "La Viuda recarga con su última bala sin perder el turno."
+M.FREE_RELOAD_LOG = "Recargas el tambor sin perder el turno (Cierre)." -- reload con free (Spec 012 R5)
 
 -- Cerrar sin girar (Spec 012 R4.1): los dos botones de la recarga y la línea de registro.
 M.CLOSE_SPIN_BUTTON = "[Espacio] Cerrar y girar"
@@ -691,6 +705,36 @@ local function combo_line_log(events, i, names)
     return head .. whose .. " puntero salta a la recámara " .. skip.to .. "."
 end
 
+-- Línea de una bala de arma (Spec 012 R5.7), en su evento bullet_effect. La de Postas ("triple") va
+-- dentro del disparo y se escribe tras su línea; las demás llegan al terminar la recámara o el
+-- disparo entero y tienen línea propia. La quemadura que sigue a la de la Metralla no lleva otra.
+local function weapon_bullet_line(ev, names)
+    local mine = ev.who == "player"
+    local bullet = ev.bullet or (ev.effect == "triple" and "postas") or nil
+    local head = M.bullet_name(bullet) .. (mine and "" or (" (" .. names.rival .. ")")) .. ": "
+    if ev.effect == "triple" then
+        return head .. "descarga doble, " .. ev.hits .. " impactos."
+    elseif ev.effect == "free_reload" then
+        if ev.already then
+            return head .. (mine and "ya tenías" or "ya tenía") .. " una recarga gratis; no se acumula."
+        end
+        return head .. "última de la fila; " .. (mine and "tu" or "su") .. " siguiente recarga no "
+            .. (mine and "te" or "le") .. " cuesta el turno."
+    elseif ev.effect == "burn" then
+        return head .. "toda la ráfaga hace daño; " .. (mine and "lo quema " or "te quema ")
+            .. plural(ev.turns, "turno", "turnos") .. "."
+    elseif ev.effect == "refund_spin" then
+        local back = plural(ev.amount, "giro", "giros")
+        if mine then
+            return head .. "sale tras tu giro; recuperas " .. back
+                .. (ev.spins_left == 1 and " (queda " or " (quedan ") .. plural(ev.spins_left, "giro", "giros") .. ")."
+        end
+        return head .. "sale tras su giro; recupera " .. back .. "."
+    end
+    return nil
+end
+M.weapon_bullet_line = weapon_bullet_line
+
 local BULLET_EFFECTS = { damage = true, shield = true, burn = true, fuse = true, click = true, trait = true,
     dodge = true, heal = true, lasso = true, combo = true, shield_break = true }
 
@@ -711,19 +755,25 @@ function M.describe(events, names)
             add(fire_line(group, names), group.start)
             -- Combos (Spec 012 R3.8): su línea tras la del disparo, anunciada con el evento combo.
             for _, k in ipairs(group.combos) do add(combo_line_log(events, k, names), k) end
+            -- Postas en descarga doble (Spec 012 R5.7): su línea tras la del disparo.
+            for _, k in ipairs(group.effects) do add(weapon_bullet_line(events[k], names), k) end
             group = nil
         end
     end
     for i, ev in ipairs(events) do
-        if group and BULLET_EFFECTS[ev.type] and not ev.cause and ev.trait ~= "free_forced_reload"
-            and (ev.source == nil or ev.source == group.who) then
+        local triple = ev.type == "bullet_effect" and ev.effect == "triple"
+        if group and (BULLET_EFFECTS[ev.type] or (triple and ev.who == group.who)) and not ev.cause
+            and ev.trait ~= "free_forced_reload" and (ev.source == nil or ev.source == group.who) then
             table.insert(group.events, ev)
             if ev.type == "combo" then group.combos[#group.combos + 1] = i end
+            if triple then group.effects[#group.effects + 1] = i end
         else
             close()
             if ev.type == "fire" then
                 group = { who = ev.who, bullet = ev.bullet, slot = ev.slot, events = {}, start = i, lassoed = ev.lassoed,
-                    combos = {} }
+                    combos = {}, effects = {} }
+            elseif ev.type == "bullet_effect" then
+                add(weapon_bullet_line(ev, names), i)
             elseif ev.type == "spent" and ev.ambush then
                 if ev.who == "player" then
                     add("Emboscada: tu recámara " .. ev.slot .. " (" .. M.bullet_name(ev.bullet) .. ") empieza gastada.", i)
@@ -777,6 +827,8 @@ function M.describe(events, names)
                     end
                     if keeps and ev.live_left then
                         add(M.VIUDA_RELOAD_LOG, i)
+                    elseif ev.free then
+                        add(M.FREE_RELOAD_LOG, i)
                     else
                         add(keeps and "Recargas el tambor." or "Recargas el tambor y pierdes el turno.", i)
                     end
@@ -787,7 +839,8 @@ function M.describe(events, names)
                     if nxt and nxt.type == "spin" and nxt.who == "rival" and nxt.reload then
                         stop = " Se para en la recámara " .. nxt.slot .. "."
                     end
-                    add(names.rival .. " recarga el tambor." .. stop, i)
+                    add(names.rival .. " recarga el tambor" .. (ev.free and " sin perder el turno (Cierre)." or ".")
+                        .. stop, i)
                 end
             elseif ev.type == "incident_warn" then
                 add(M.incident_warn_log(ev.id), i)

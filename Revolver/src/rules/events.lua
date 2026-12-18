@@ -43,9 +43,13 @@ function M.roll(normal_wins, was_boss, previous, rng)
 end
 
 -- `count` balas distintas al azar de Balance.reward_pool (mismo método que la recompensa).
-function M.draw(count, rng)
+-- extra (opcional): ids que se suman al final del grupo (la recompensa pasa las del arma,
+-- Balance.weapon_pool; Spec 012 R5.1). Saca min(count, tamaño del grupo) tiradas: con el grupo de
+-- 9 o más balas, siempre count, con extra o sin él; solo cambia qué balas salen.
+function M.draw(count, rng, extra)
     local pool = {}
     for i, id in ipairs(Balance.reward_pool) do pool[i] = id end
+    for _, id in ipairs(extra or {}) do pool[#pool + 1] = id end
     local picks = {}
     for n = 1, math.min(count, #pool) do
         local j = n + rng:random(#pool - n + 1) - 1

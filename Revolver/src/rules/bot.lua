@@ -41,6 +41,11 @@ M.VALUE = {
     esquiva = 2,
     whisky = 2,
     lazo = 2.5,
+    -- Balas de arma (Spec 012 R5, D-139). Provisional: las mide la tarea 14.
+    postas = 3,     -- 3 impactos de 1 en la descarga doble
+    cierre = 2.5,   -- 1 de daño y, última de la fila, recarga sin perder el turno
+    metralla = 3,   -- 1 de daño y quema 2 turnos si toda la ráfaga hace daño
+    trebol = 2.5,   -- 2 de daño; el bot casi no gira antes, así que rara vez recupera el giro
 }
 M.SPIN_BELOW = 2 -- gira si la bala actual vale menos que esto
 

@@ -149,7 +149,8 @@ function S.test_la_partida_usa_tramos_jefes_y_escalado()
             t.eq(#opts, want, "ofertas tras el duelo " .. n)
             local set = {}
             for _, id in ipairs(opts) do
-                t.truthy(not set[id] and contains(Balance.reward_pool, id), "oferta distinta y del grupo")
+                t.truthy(not set[id] and (contains(Balance.reward_pool, id)
+                    or contains(Balance.weapon_pool[run.weapon_id], id)), "oferta distinta y del grupo")
                 set[id] = true
             end
             t.eq(run.next_rival_id, run.next_opponent.id)

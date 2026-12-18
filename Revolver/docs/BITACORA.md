@@ -2454,7 +2454,8 @@ Sin comprobar: nada en pantalla (las balas aún no se ofrecen; sprites e iconos 
 
 ## Spec 012, tarea 3 (revisión): La Viuda, pantalla
 
-La pantalla ya estaba hecha: cartel ÚLTIMA BALA: RECARGA (Text.forced_headline(player_live_left()) en duel_view.lua), línea de registro del eload con live_left (Text.VIUDA_RELOAD_LOG) y rasgo en la selección (Text.trait_text). Esta pasada solo añade las pruebas que faltaban.
+La pantalla ya estaba hecha: cartel ÚLTIMA BALA: RECARGA (Text.forced_headline(player_live_left()) en duel_view.lua), línea de registro del 
+eload con live_left (Text.VIUDA_RELOAD_LOG) y rasgo en la selección (Text.trait_text). Esta pasada solo añade las pruebas que faltaban.
 - Archivos: Revolver/tests/test_text.lua (orced_headline con 0, nil y 1; línea de registro con y sin live_left), Revolver/tests/test_duel_view.lua (La Viuda con 1 bala viva: must_reload(), player_live_left() y cartel de Text).
 - Captura: --char viuda --seed 1 --keys space,wait x5; .agents/tasks/spec012-tarea3/duelo_s1.png muestra el cartel en la columna central sin pisar el rasgo, el subtítulo ni el botón [R] Recargar (sigue tu turno). LÖVE solo guarda capturas en su carpeta de guardado: se copian desde allí.
 
@@ -2464,3 +2465,20 @@ La pantalla ya estaba hecha: cartel ÚLTIMA BALA: RECARGA (Text.forced_headline(
 | `check.ps1` | TODO CORRECTO; avisos FUERA DE RANGO de siempre |
 
 Falta: nada de esta tarea.
+
+## Spec 012, tarea 13: Balas de arma: oferta y pantalla
+
+La bala de cada arma sale en la recompensa de su arma (R5.1, R5.3, R5.7, D-139). `rules_version` 8 -> 9.
+- `src/data/run.lua`: `weapon_pool = { revolver = { "trebol" }, shotgun = { "postas" }, carbine = { "cierre" }, gatling = { "metralla" } }`.
+- `src/rules/events.lua`: `Events.draw(count, rng, extra)` suma `extra` al final del grupo. `src/rules/run.lua`: la recompensa (normal, de jefe y botín de Most Wanted) pasa `weapon_pool[arma de la partida]`; el vendedor y la diligencia no (`Events.open` sin cambios). Paso 7 del orden del azar documentado: la bala de arma no añade tiradas; sin ella (revólver sin Trébol) el generador saca los mismos números y solo cambian las balas ofrecidas.
+- `src/rules/bot.lua`: valores Postas 3, Cierre 2,5, Metralla 3, Trébol 2,5 (provisionales).
+- `src/ui/text.lua`: descripción de las cuatro (la del Cierre acortada a "1 de daño; última de la fila: recargas sin perder el turno": la de R5.2 pisaba el botón de la tarjeta); línea de registro por `bullet_effect` (Postas tras la línea del disparo; Cierre, Metralla y Trébol con línea propia; la quemadura de la Metralla no lleva otra) y recarga gratis "Recargas el tambor sin perder el turno (Cierre)." / "X recarga el tambor sin perder el turno (Cierre).". Sprites e iconos ya estaban de la tarea 12; vistos en captura.
+- Pruebas: `tests/test_balas_arma_oferta.lua` (8 nuevas): datos del grupo; cada bala solo con su arma en 4 semillas x 8 duelos por arma y nunca en vendedor ni diligencia; la oferta no repite (3, 4 y todo el grupo, 300 semillas por arma); sin Trébol el generador queda igual (directo y en 6 duelos de partida: rivales, condiciones, eventos y estado del generador); descripciones; registro de cada efecto y de la recarga gratis; una línea por efecto en duelos reales; valor para el bot. `tests/test_opponents.lua`: la comprobación "oferta del grupo" admite la bala del arma.
+
+| Comando | Resultado |
+| --- | --- |
+| `& "C:\Program Files\LOVE\lovec.exe" Revolver --test` | 928 correctas, 0 fallidas, 70 archivos (antes 920) |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File Revolver\tools\check.ps1` | TODO CORRECTO; avisos FUERA DE RANGO de siempre (curva, relación de armas 2,71, tope PvP de El Predicador con Recortada y La Viuda con Trilladora) |
+| `& "C:\Program Files\LOVE\lovec.exe" Revolver --char chico --weapon W --seed 2 --duel 2 --reward --frames 30 --shot t13_W_s2.png` (W = revolver, shotgun, carbine, gatling) | RUN OK; la tarjeta 1 es Trébol, Postas, Cierre y Metralla; copias en `.agents/tasks/spec012-t13/recompensa_W.png` |
+
+Capturas miradas: cartucho, nombre y descripción (3 líneas) caben en la tarjeta sin pisar el titular ni el botón [1] Elegir. Con la frase de R5.2 el Cierre ocupaba 4 líneas y pisaba el botón: por eso se acortó. Sin comprobar: la tarjeta estrecha de jefe (4 ofertas) con una bala de arma (semillas 1 y 2 del duelo 6 con Carabina no la sacan; por longitud, 59 letras, debería caber en 3 líneas como la Plata) y las líneas de registro en el duelo en pantalla (solo por pruebas). Falta: tarea 14 (medida). Commit no hecho.

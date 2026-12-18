@@ -104,7 +104,7 @@ Si una tarea en Auto falla dos veces en lo mismo, repetirla en Opus.
   - Comprobación: `check.ps1`.
   - _R5.2, R5.4 a R5.6_
 
-- [ ] 13. Balas de arma: oferta y pantalla
+- [x] 13. Balas de arma: oferta y pantalla
   - `weapon_pool` en `src/data/run.lua`; la recompensa lo suma al grupo según el arma de la partida (el vendedor y la diligencia no). Sprites e iconos en código, descripción y registro. Valor para el bot.
   - Pruebas: cada bala solo sale con su arma; el orden del generador de la partida con el revólver sin Trébol queda documentado; la oferta sigue sin repetir balas.
   - Comprobación: `check.ps1` y captura de una recompensa con la bala de arma (`--char chico` con cada arma, `--reward`).

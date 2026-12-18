@@ -3,6 +3,10 @@ return {
     -- Balas que pueden salir de recompensa (DISENO.md).
     -- El vendedor y la diligencia (Spec 004 R4) sacan sus balas de este mismo grupo.
     reward_pool = { "rebote", "doble", "fuego", "dinamita", "punta_hueca", "plata", "esquiva", "whisky", "lazo" },
+    -- Balas de arma (Spec 012 R5.1, D-130): la recompensa (también la de jefe y el botín de un Most
+    -- Wanted) suma al final de reward_pool las del arma de la partida. El vendedor y la diligencia no.
+    -- Quitar el Trébol: dejar revolver = {} (R5.3).
+    weapon_pool = { revolver = { "trebol" }, shotgun = { "postas" }, carbine = { "cierre" }, gatling = { "metralla" } },
     reward_count = 3,
     -- Balas que ofrece la recompensa tras ganar a un jefe (Spec 004 R2.2).
     boss_reward_count = 4,

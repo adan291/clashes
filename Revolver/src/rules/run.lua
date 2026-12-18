@@ -46,6 +46,9 @@
 --        y su oferta                              (Events.open: vendedor 4 tiradas, diligencia 3,
 --                                                  saloon y enterrador 0)
 --     7. ofertas de la recompensa                 (Fisher-Yates parcial: 3 tiradas, 4 tras jefe)
+--        sobre reward_pool y, al final, weapon_pool[arma de la partida] (Spec 012 R5.1). La bala
+--        de arma no añade tiradas: sin ella (revólver sin Trébol) el generador saca los mismos
+--        números en el mismo orden y solo cambian las balas ofrecidas.
 --   Las elecciones del evento no sacan números: las ofertas de la recompensa ya están sacadas.
 --   La recarga dentro del duelo usa el generador del duelo, no run.rng. El suceso (Spec 012 R2)
 --   también: la partida solo decide si se permite (incident_allowed) y lo pasa a Duel.new.
@@ -140,7 +143,7 @@ local function open_event_and_reward(self, count)
         and Events.roll(self.normal_wins, self.opponent.boss, self.last_event, self.rng) or nil
     self.event = id and Events.open(id, self.rng) or nil
     if id then self.last_event = id end
-    self.reward = Events.draw(count, self.rng)
+    self.reward = Events.draw(count, self.rng, Balance.weapon_pool[self.weapon_id])
     self.phase = self.event and "event" or "reward"
 end
 
