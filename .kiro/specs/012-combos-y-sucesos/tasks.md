@@ -80,7 +80,7 @@ Si una tarea en Auto falla dos veces en lo mismo, repetirla en Opus.
   - Comprobación: `check.ps1` y `--sim 2000` anotado frente a R3.9.
   - _R3.5, R3.9_
 
-- [ ] 9. Combos: pantalla
+- [x] 9. Combos: pantalla
   - Marca entre las recámaras que forman combo en la carga y en el duelo, línea del combo en la descripción de la bala, texto flotante y registro al activarse, etiqueta en "Ahora", "Luego" e "Intención".
   - Prueba: los textos de los 3 combos salen de `src/ui/text.lua` y caben en una línea del panel de la carga.
   - Comprobación: `check.ps1` y capturas de la carga con una pareja montada (`--add fuego,dinamita`) y del duelo cuando salta la Mecha corta.

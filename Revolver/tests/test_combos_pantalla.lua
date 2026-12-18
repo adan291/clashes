@@ -1,0 +1,183 @@
+-- Spec 012 R3.8 (tarea 9): combos en pantalla. Textos en src/ui/text.lua que caben en una línea del
+-- panel de la carga, cordón entre las recámaras que forman pareja, línea del combo en la
+-- descripción, registro y texto flotante al activarse y etiqueta en "Ahora", "Luego" e "Intención".
+local t = require("tests.t")
+local Text = require("src.ui.text")
+local Anim = require("src.ui.anim")
+local DuelView = require("src.ui.duel_view")
+local LoadView = require("src.ui.load_view")
+local Combos = require("src.rules.combos")
+local ComboData = require("src.data.combos")
+local Cylinder = require("src.rules.cylinder")
+local Duel = require("src.rules.duel")
+local Run = require("src.rules.run")
+local Weapons = require("src.data.weapons")
+
+local S = {}
+
+local NAMES = { player = "El Chico", rival = "El Forastero", sizes = { player = 6, rival = 6 } }
+
+local function ulen(s)
+    local _, n = s:gsub("[^\128-\191]", "")
+    return n
+end
+
+local function has(lines, text)
+    for _, l in ipairs(lines) do
+        if l == text then return true end
+    end
+    return false
+end
+
+function S.test_los_textos_de_los_3_combos_salen_de_text_y_caben_en_una_linea_del_panel()
+    local width = LoadView.L.info.w - 16 -- ancho de texto del panel de la bala (draw_info)
+    t.eq(#ComboData.order, 3)
+    for _, id in ipairs(ComboData.order) do
+        local name, tag, line = Text.combo_name(id), Text.combo_tag(id), Text.combo_line(id)
+        t.truthy(name and tag and line, id .. ": nombre, etiqueta y línea")
+        t.eq(line:sub(1, #name + 2), name .. ": ", id .. ": la línea empieza por el nombre")
+        t.truthy(ulen(line) * DuelView.CHAR_W <= width, id .. ": cabe en una línea (" .. ulen(line) .. " letras)")
+    end
+    t.eq(Text.combo_tag("nudo"), "(Nudo)")
+    t.eq(Text.combo_tag("mecha_corta"), "(Mecha corta)")
+    t.eq(Text.combo_tag("salto_plata"), "(Salto)")
+    t.eq(Text.combo_line("mecha_corta"), "Mecha corta: la Dinamita estalla en 1 turno.")
+end
+
+function S.test_parejas_para_el_cordon()
+    local cyl = Cylinder.new({ "fuego", "dinamita", "lazo", "punta_hueca", "plata", false }, 6, true)
+    local links = Combos.links(cyl)
+    t.eq(#links, 3)
+    t.eq(links[1].combo, "mecha_corta"); t.eq(links[1].slot, 2); t.eq(links[1].neighbor, 1)
+    t.eq(links[2].combo, "nudo"); t.eq(links[2].slot, 4); t.eq(links[2].neighbor, 3)
+    t.eq(links[3].combo, "salto_plata"); t.eq(links[3].slot, 5); t.eq(links[3].neighbor, 6)
+    -- Circular: la Dinamita de la 1 tiene detrás el Fuego de la 6; en fila, no.
+    t.eq(#Combos.links(Cylinder.new({ "dinamita", false, false, false, false, "fuego" }, 6, true)), 1)
+    t.eq(#Combos.links(Cylinder.new({ "dinamita", false, false, false, false, "fuego" }, 6, false)), 0)
+    -- La bala gastada ya no marca pareja; la vecina gastada sí cuenta.
+    local spent = Cylinder.new({ "fuego", "dinamita", "plomo", "plomo", "plomo", "plomo" }, 6, true)
+    spent:spend(1)
+    t.eq(#Combos.links(spent), 1, "Fuego gastado: la pareja sigue")
+    spent:spend(2)
+    t.eq(#Combos.links(spent), 0, "Dinamita gastada: sin marca")
+    -- Caños independientes: sin Salto de plata.
+    t.eq(#Combos.links(Cylinder.new({ "plata", false }, 2, false), true), 0)
+    -- El modelo mostrado del duelo da lo mismo.
+    local f = { slots = { "fuego", "dinamita", false, false, false, false }, spent = {} }
+    t.eq(#DuelView.drum_links(f, Weapons[Weapons.default]), 1)
+end
+
+local function load_view(bullets, sel)
+    local run = Run.new("chico", 1)
+    local v = setmetatable({}, { __index = LoadView })
+    v:enter(run, 1)
+    v.load = { bullets = function() return bullets end }
+    v.kb, v.sel = true, sel
+    return v
+end
+
+function S.test_la_descripcion_de_la_bala_en_la_carga_lleva_la_linea_del_combo()
+    local bullets = { "fuego", "dinamita", "plomo", "plomo", "plomo", "plomo" }
+    for _, slot in ipairs({ 1, 2 }) do
+        local info = load_view(bullets, slot):info_texts()
+        t.eq(info.combo, Text.combo_line("mecha_corta"), "recámara " .. slot)
+    end
+    t.eq(load_view(bullets, 3):info_texts().combo, nil, "el Plomo no forma pareja")
+    t.eq(load_view({ "dinamita", "fuego", "plomo", "plomo", "plomo", "plomo" }, 1):info_texts().combo, nil,
+        "Fuego detrás de la Dinamita no es combo")
+    local salto = load_view({ "plata", false, "plomo", "plomo", "plomo", "plomo" }, 1):info_texts()
+    t.eq(salto.combo, Text.combo_line("salto_plata"))
+end
+
+function S.test_registro_del_combo_al_activarse()
+    local mecha = {
+        { type = "fire", who = "player", slot = 2, bullet = "dinamita" },
+        { type = "combo", who = "player", combo = "mecha_corta", slot = 2, neighbor_slot = 1 },
+        { type = "fuse", target = "rival", source = "player", bullet = "dinamita", amount = 4, turns = 1 },
+    }
+    local lines, starts = Text.describe(mecha, NAMES)
+    t.eq(#lines, 2, table.concat(lines, " | "))
+    t.truthy(lines[1]:find("enciende una mecha", 1, true), "la línea del disparo sigue con su efecto: " .. lines[1])
+    t.eq(lines[2], "Mecha corta: la Dinamita estalla en 1 turno.")
+    t.eq(starts[2], 2, "se anuncia con el evento combo")
+    local nudo = {
+        { type = "fire", who = "rival", slot = 4, bullet = "punta_hueca" },
+        { type = "combo", who = "rival", combo = "nudo", slot = 4, neighbor_slot = 3 },
+        { type = "shield_break", who = "rival", target = "player", amount = 2 },
+        { type = "damage", target = "player", source = "rival", bullet = "punta_hueca", amount = 5, absorbed = 0 },
+    }
+    lines = Text.describe(nudo, NAMES)
+    t.eq(lines[2], "Nudo (El Forastero): su Lazo te quita el escudo (2) antes del impacto.")
+    local salto = {
+        { type = "fire", who = "player", slot = 1, bullet = "plata" },
+        { type = "combo", who = "player", combo = "salto_plata", slot = 1, neighbor_slot = 2 },
+        { type = "damage", target = "rival", source = "player", bullet = "plata", amount = 3, absorbed = 0 },
+        { type = "spent", who = "player", slot = 1 },
+        { type = "pointer_skip", who = "player", from = 2, to = 4 },
+    }
+    lines = Text.describe(salto, NAMES)
+    t.eq(lines[2], "Salto de plata: el puntero salta a la recámara 4.")
+    salto[5].to = 7
+    t.eq(Text.describe(salto, NAMES)[2], "Salto de plata: el puntero salta los huecos y pasa del final.")
+end
+
+function S.test_texto_flotante_y_modelo_mostrado()
+    local d = Duel.new({ name = "P", hp = 30, bullets = { "plomo" } }, { name = "R", hp = 30, bullets = { "plomo" } }, 1)
+    local a = Anim.new()
+    a:reset(d)
+    a.shown.rival.shield = 3
+    a:push({
+        { type = "combo", who = "player", combo = "nudo", slot = 4, neighbor_slot = 3 },
+        { type = "shield_break", who = "player", target = "rival", amount = 3 },
+        { type = "pointer_skip", who = "player", from = 2, to = 4 },
+    })
+    a:update(1 / 60)
+    local found = false
+    for _, fl in ipairs(a.floaters) do
+        if fl.side == "player" and fl.text == "Nudo" then found = true end
+    end
+    t.truthy(found, "nombre del combo sobre el tirador")
+    for _ = 1, 120 do a:update(1 / 20) end
+    t.eq(a:busy(), false)
+    t.eq(a.shown.rival.shield, 0, "el Nudo deja el escudo mostrado a 0")
+    t.eq(a.shown.player.pointer, 4, "el Salto mueve el puntero mostrado")
+end
+
+-- Vista del duelo con el tambor del jugador puesto a mano y la animación parada.
+local function duel_view(pbullets, pointer, rbullets, rpointer)
+    local run = Run.new("chico", 2)
+    local v = setmetatable({}, { __index = DuelView })
+    v:enter(run, run:close_and_spin(), 2)
+    v:skip()
+    local d = run.duel
+    for i = 1, 6 do d.player.cylinder:set(i, pbullets[i]) end
+    d.player.cylinder.pointer = pointer
+    if rbullets then
+        for i = 1, 6 do d.rival.cylinder:set(i, rbullets[i]) end
+        d.rival.cylinder.pointer = rpointer
+    end
+    v.anim:reset(d)
+    v.anim.shown.player.pointer = pointer
+    v.anim.shown.rival.pointer = rpointer or 1
+    return v, d
+end
+
+function S.test_etiqueta_en_ahora_luego_e_intencion()
+    local pb = { "fuego", "dinamita", "plomo", "plomo", "plomo", "plomo" }
+    local v = duel_view(pb, 2)
+    local texts = DuelView.panel_texts(v)
+    t.truthy(texts.now:find("(Mecha corta)", 1, true), "Ahora: " .. texts.now)
+    t.truthy(texts.now:find("en 1 turno", 1, true), "la previsión ya cuenta la Mecha corta: " .. texts.now)
+    v = duel_view(pb, 1)
+    texts = DuelView.panel_texts(v)
+    t.eq(texts.now:find("(", 1, true) and texts.now:find("Mecha", 1, true), nil, "el Fuego no lleva etiqueta: " .. texts.now)
+    t.eq(texts.later, "Dinamita (Mecha corta)")
+    local rb = { "fuego", "dinamita", "plomo", "plomo", "plomo", "plomo" }
+    local d
+    v, d = duel_view(pb, 3, rb, 2)
+    if d:hides_intent() then return end
+    texts = DuelView.panel_texts(v)
+    t.truthy(texts.intent:find("(Mecha corta)", 1, true), "Intención: " .. texts.intent)
+end
+
+return S

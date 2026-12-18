@@ -121,7 +121,8 @@ local function body(s, o)
     elseif s.heal then
         main = "cura " .. s.heal .. " de salud"
     elseif s.fuse then
-        main = "mecha: " .. s.fuse .. " de daño en " .. Data.dinamita.fuse_turns .. " turnos"
+        main = "mecha: " .. s.fuse .. " de daño en " .. (s.fuse_turns or Data.dinamita.fuse_turns)
+            .. ((s.fuse_turns or Data.dinamita.fuse_turns) == 1 and " turno" or " turnos")
     else
         return M.bullet_desc(id)
     end
@@ -134,6 +135,7 @@ end
 
 local function has_mods(s)
     return s.rebote or s.chain or s.saloon or s.twice or s.bullet == "plata" or s.bullet == "punta_hueca"
+        or (s.fuse_turns and s.fuse_turns ~= Data.dinamita.fuse_turns)
 end
 
 -- Texto de "Ahora", "Intención" y las opciones de El Tahúr a partir de Preview.current.
@@ -387,6 +389,40 @@ function M.incident_penalty_button(id)
     return "[2] Quemarte " .. plural_turns(p.burn_turns)
 end
 
+-- Combos por posición (Spec 012 R3.8). Los números salen de src/data/combos.lua.
+-- name: texto flotante al activarse; tag: marca de "Ahora", "Luego" e "Intención"; line: línea de
+-- la descripción de la bala en la carga (una línea del panel: la pareja ya la dice la marca).
+local COMBO_TEXT = {
+    mecha_corta = { name = "Mecha corta", tag = "Mecha corta" },
+    nudo = { name = "Nudo", tag = "Nudo" },
+    salto_plata = { name = "Salto de plata", tag = "Salto" },
+}
+
+local function combo_data(id)
+    return require("src.data.combos")[id]
+end
+
+function M.combo_name(id)
+    return COMBO_TEXT[id] and COMBO_TEXT[id].name
+end
+
+-- "(Nudo)", "(Mecha corta)" o "(Salto)".
+function M.combo_tag(id)
+    return COMBO_TEXT[id] and ("(" .. COMBO_TEXT[id].tag .. ")")
+end
+
+function M.combo_line(id)
+    local name = M.combo_name(id)
+    if id == "mecha_corta" then
+        return name .. ": la Dinamita estalla en " .. plural_turns(combo_data(id).fuse_turns) .. "."
+    elseif id == "nudo" then
+        return name .. ": quita el escudo del rival antes del impacto."
+    elseif id == "salto_plata" then
+        return name .. ": el puntero salta los huecos."
+    end
+    return nil
+end
+
 function M.trait_text(character, weapon)
     local text = character.trait_text
     if not weapon then return text end
@@ -599,8 +635,50 @@ local function incident_pay_line(events, i, names)
     return capital(cost) .. " por " .. tx.by .. "."
 end
 
+-- Línea del combo (Spec 012 R3.8), en el evento combo: la Mecha corta con los turnos de su fuse, el
+-- Nudo con el escudo de su shield_break y el Salto de plata con el pointer_skip del mismo tirador
+-- (llega al terminar el disparo entero; sin él, el puntero no se movió).
+local function combo_line_log(events, i, names)
+    local ev = events[i]
+    local mine = ev.who == "player"
+    local head = M.combo_name(ev.combo) .. (mine and "" or (" (" .. names.rival .. ")")) .. ": "
+    if ev.combo == "mecha_corta" then
+        local turns = combo_data(ev.combo).fuse_turns
+        for j = i + 1, #events do
+            local e = events[j]
+            if e.type == "fuse" and e.capped then return head .. "la mecha no prende (tope de mechas)." end
+            if e.type == "fuse" then turns = e.turns break end
+            if e.type == "fire" or e.type == "turn" then break end
+        end
+        return head .. (mine and "la" or "su") .. " Dinamita estalla en " .. plural_turns(turns) .. "."
+    elseif ev.combo == "nudo" then
+        local amount
+        for j = i + 1, #events do
+            local e = events[j]
+            if e.type == "shield_break" and e.who == ev.who then amount = e.amount break end
+            if e.type == "fire" or e.type == "turn" then break end
+        end
+        return head .. (mine and "el Lazo le quita el escudo" or "su Lazo te quita el escudo")
+            .. (amount and (" (" .. amount .. ")") or "") .. " antes del impacto."
+    end
+    local skip
+    for j = i + 1, #events do
+        local e = events[j]
+        if e.type == "pointer_skip" and e.who == ev.who then skip = e break end
+        if e.type == "turn" then break end
+    end
+    local whose = mine and "el" or "su"
+    if not skip then return head .. "no queda ninguna bala viva; " .. whose .. " puntero no se mueve." end
+    -- Sin tambor circular puede pasar del final (capacidad + 1): names.sizes da la capacidad.
+    local size = names.sizes and names.sizes[ev.who]
+    if size and skip.to > size then
+        return head .. whose .. " puntero salta los huecos y pasa del final."
+    end
+    return head .. whose .. " puntero salta a la recámara " .. skip.to .. "."
+end
+
 local BULLET_EFFECTS = { damage = true, shield = true, burn = true, fuse = true, click = true, trait = true,
-    dodge = true, heal = true, lasso = true }
+    dodge = true, heal = true, lasso = true, combo = true, shield_break = true }
 
 -- Convierte una lista de eventos en líneas de registro en lenguaje claro, en orden.
 -- names = { player = "El Chico", rival = "El Forastero" }.
@@ -617,6 +695,8 @@ function M.describe(events, names)
     local function close()
         if group then
             add(fire_line(group, names), group.start)
+            -- Combos (Spec 012 R3.8): su línea tras la del disparo, anunciada con el evento combo.
+            for _, k in ipairs(group.combos) do add(combo_line_log(events, k, names), k) end
             group = nil
         end
     end
@@ -624,10 +704,12 @@ function M.describe(events, names)
         if group and BULLET_EFFECTS[ev.type] and not ev.cause and ev.trait ~= "free_forced_reload"
             and (ev.source == nil or ev.source == group.who) then
             table.insert(group.events, ev)
+            if ev.type == "combo" then group.combos[#group.combos + 1] = i end
         else
             close()
             if ev.type == "fire" then
-                group = { who = ev.who, bullet = ev.bullet, slot = ev.slot, events = {}, start = i, lassoed = ev.lassoed }
+                group = { who = ev.who, bullet = ev.bullet, slot = ev.slot, events = {}, start = i, lassoed = ev.lassoed,
+                    combos = {} }
             elseif ev.type == "spent" and ev.ambush then
                 if ev.who == "player" then
                     add("Emboscada: tu recámara " .. ev.slot .. " (" .. M.bullet_name(ev.bullet) .. ") empieza gastada.", i)

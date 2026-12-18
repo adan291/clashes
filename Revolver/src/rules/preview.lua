@@ -61,6 +61,8 @@ local function summarize(events, shooter_side, bullet, slot)
             s.cross = { kind = ev.bullet == "plomo" and "shield" or "damage", amount = (s.cross and s.cross.amount or 0) + ev.amount }
         elseif ev.type == "shield" or ev.type == "heal" or ev.type == "fuse" then
             s[ev.type] = (s[ev.type] or 0) + ev.amount
+            -- turnos de la mecha (1 con la Mecha corta, Spec 012 R3.8)
+            if ev.type == "fuse" and not ev.capped then s.fuse_turns = ev.turns end
         end
     end
     return s

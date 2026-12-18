@@ -21,6 +21,8 @@ local Fonts = require("src.ui.fonts")
 local Sfx = require("src.ui.sfx")
 local Text = require("src.ui.text")
 local Preview = require("src.rules.preview")
+local Cylinder = require("src.rules.cylinder")
+local Combos = require("src.rules.combos")
 local Rivals = require("src.data.rivals")
 local Opponents = require("src.rules.opponents")
 local Balance = require("src.data.run")
@@ -57,6 +59,7 @@ M.L = {
     figure = { x = 252, y = 62 },                   -- pistolero x1 (40x56), arriba a la derecha del tambor
 }
 
+M.INFO_GROW = 14  -- alto de una línea del panel de la bala (lo que crece con la línea del combo)
 M.FX_TIME = 0.3   -- animación de entrada de una bala
 M.DROP_TIME = 0.12 -- parte en la que el cartucho baja a la recámara
 M.MSG_TIME = 2.5
@@ -515,8 +518,22 @@ function M:info_texts()
         local plan = self:plan()
         desc = plan[slot] and Text.plan_desc(plan[slot], plan)
     end
+    -- Combo (Spec 012 R3.8): la bala en una recámara que forma pareja lleva la línea del combo.
+    local combo
+    if slot then
+        for _, l in ipairs(self:links()) do
+            if l.slot == slot or l.neighbor == slot then combo = Text.combo_line(l.combo) break end
+        end
+    end
     return { id = id, name = Text.bullet_name(id), desc = desc or Text.bullet_desc(id), hint = HINTS[where] or "",
-        note = note }
+        note = note, combo = combo }
+end
+
+-- Parejas de combo de la carga en edición (Combos.links): el cordón entre recámaras y la línea de
+-- la descripción. En la carga no hay gastadas: un hueco es una recámara vacía.
+function M:links()
+    local cyl = Cylinder.new(self.load:bullets(), self.slots, self.weapon.circular)
+    return Combos.links(cyl, self.weapon.independent_barrels)
 end
 
 -- Marcas por recámara para el dibujo del tambor: tags[i] = "+2", "x2"... (Text.plan_tag). La "x2"
@@ -581,6 +598,29 @@ local function draw_drum(self, F)
     local bullets = self.load:bullets()
     local hover = self.mx and M.slot_at(self.mx, self.my, g)
     local target = self.drag and self.drag.moved and hover
+    -- Combos (Spec 012 R3.8): cordón entre las dos recámaras, por debajo; la chispa, encima.
+    local sparks = {}
+    love.graphics.setLineStyle("rough")
+    for _, l in ipairs(self:links()) do
+        local x1, y1 = g.centers[l.slot][1], g.centers[l.slot][2]
+        local x2, y2 = g.centers[l.neighbor][1], g.centers[l.neighbor][2]
+        local mx, my = (x1 + x2) / 2, (y1 + y2) / 2
+        if g.kind ~= "row" then
+            -- hacia fuera del eje, para que la chispa no quede tapada entre las dos recámaras
+            local dx, dy = mx - g.cx, my - g.cy
+            local len = math.max(1, math.sqrt(dx * dx + dy * dy))
+            local out = math.max(0, math.sqrt((x1 - g.cx) ^ 2 + (y1 - g.cy) ^ 2) - len) + half * 0.6
+            mx, my = mx + dx / len * out, my + dy / len * out
+        end
+        color("tinta")
+        love.graphics.setLineWidth(5)
+        love.graphics.line(x1, y1, mx, my, x2, y2)
+        color("laton_claro")
+        love.graphics.setLineWidth(3)
+        love.graphics.line(x1, y1, mx, my, x2, y2)
+        love.graphics.setLineWidth(1)
+        sparks[#sparks + 1] = { mx, my }
+    end
     for i = 1, self.slots do
         local cx, cy = g.centers[i][1], g.centers[i][2]
         local x, y = cx - half, cy - half
@@ -624,6 +664,15 @@ local function draw_drum(self, F)
             love.graphics.circle("line", cx, cy, g.r - 4 + k * 14)
             love.graphics.setLineWidth(1)
         end
+    end
+    for _, p in ipairs(sparks) do
+        local sx, sy = math.floor(p[1] + 0.5), math.floor(p[2] + 0.5)
+        color("tinta")
+        love.graphics.rectangle("fill", sx - 4, sy - 4, 9, 9)
+        color("fogonazo")
+        love.graphics.rectangle("fill", sx - 3, sy - 3, 7, 7)
+        color("sello")
+        love.graphics.rectangle("fill", sx - 1, sy - 1, 3, 3)
     end
     -- rasgo de El Chico: la recámara 1 dispara dos veces
     local chico = self.run.character.trait == "double_first_slot"
@@ -706,6 +755,16 @@ end
 
 local function draw_info(self, F)
     local I = M.L.info
+    local info = not self.msg and self:info_texts() or nil
+    -- Línea del combo (Spec 012 R3.8): con una descripción de dos líneas, o de una y la ayuda debajo
+    -- (no cabe en la fila del nombre), el panel crece una línea hacia arriba, en el hueco bajo
+    -- "Fuera del tambor".
+    if info and info.id and info.combo then
+        local _, l = F.body:getWrap(info.desc, I.w - 16)
+        local side = info.note or info.hint
+        local below = #l == 1 and F.body:getWidth(side) > I.w - 40 - F.name:getWidth(info.name) - 8
+        if #l > 1 or below then I = { x = I.x, y = I.y - M.INFO_GROW, w = I.w, h = I.h + M.INFO_GROW } end
+    end
     color("papel_osc")
     love.graphics.rectangle("fill", I.x + 2, I.y + 2, I.w, I.h)
     color("papel_claro")
@@ -719,7 +778,6 @@ local function draw_info(self, F)
         love.graphics.printf(self.msg, I.x + 8, I.y + 12, I.w - 16, "left")
         return
     end
-    local info = self:info_texts()
     if not info.id then
         love.graphics.setFont(F.body)
         color("tinta_suave")
@@ -740,7 +798,22 @@ local function draw_info(self, F)
     local _, lines = F.body:getWrap(info.desc, I.w - 16)
     local side = info.note or info.hint
     local side_color = info.note and "sello" or "tinta_suave"
-    if #lines > 1 then
+    if info.combo then
+        -- Con combo: descripción, línea del combo y, si en la fila del nombre no cabe en una línea,
+        -- la ayuda debajo (solo si queda sitio; el aviso de Rebote se queda en la fila del nombre).
+        love.graphics.printf(info.desc, I.x + 8, I.y + 24, I.w - 16, "left")
+        color("sello")
+        love.graphics.print(info.combo, I.x + 8, I.y + 24 + #lines * M.INFO_GROW)
+        local avail = I.w - 40 - F.name:getWidth(info.name) - 8
+        color(side_color)
+        if F.body:getWidth(side) <= avail then
+            love.graphics.printf(side, I.x + 32 + F.name:getWidth(info.name) + 8, I.y + 9, avail, "right")
+        elseif #lines == 1 then
+            love.graphics.print(side, I.x + 8, I.y + 24 + 2 * M.INFO_GROW)
+        elseif info.note then
+            love.graphics.printf(side, I.x + 32 + F.name:getWidth(info.name) + 8, I.y + 9, avail, "right")
+        end
+    elseif #lines > 1 then
         love.graphics.printf(info.desc, I.x + 8, I.y + 24, I.w - 16, "left")
         color(side_color)
         love.graphics.printf(side, I.x + 32 + F.name:getWidth(info.name) + 8, I.y + 9,
@@ -788,6 +861,7 @@ function M:rival_lines()
     else
         intent = "clic, no pasa nada"
     end
+    if v.combo and not v.lassoed then intent = intent .. " " .. Text.combo_tag(v.combo) end
     return { table.concat(st, ", ") .. ".", "Intención: " .. intent .. "." }
 end
 

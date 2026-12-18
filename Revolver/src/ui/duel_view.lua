@@ -15,6 +15,8 @@ local Sprites = require("src.ui.sprites")
 local Fonts = require("src.ui.fonts")
 local Duel = require("src.rules.duel")
 local Preview = require("src.rules.preview")
+local Cylinder = require("src.rules.cylinder")
+local Combos = require("src.rules.combos")
 local BulletData = require("src.data.bullets")
 local Rivals = require("src.data.rivals")
 local Text = require("src.ui.text")
@@ -142,7 +144,10 @@ function M:enter(run, events, seed)
 end
 
 function M:names()
-    return { player = self.run.character.name, rival = self.run.duel.rival.name }
+    local d = self.run.duel
+    -- sizes: capacidad de cada tambor (línea del Salto de plata que pasa del final, Text.describe)
+    return { player = self.run.character.name, rival = d.rival.name,
+        sizes = { player = d.player.cylinder:size(), rival = d.rival.cylinder:size() } }
 end
 
 -- Intención del rival que se muestra (R3.4): con Tormenta, una sola entrada { intent = "hidden" }
@@ -532,6 +537,14 @@ local function chamber_center(D, slot, rot, n, geo)
     end
     return D.x + (DRUM_C + ox) * S + S / 2, D.y + (DRUM_C + oy) * S + S / 2
 end
+-- Parejas de combo del modelo mostrado f (slots y spent) de un arma (Combos.links, Spec 012 R3.8),
+-- para el cordón entre recámaras. Sin love.*: se prueba sin ventana.
+function M.drum_links(f, weapon)
+    local cyl = Cylinder.new(f.slots, #f.slots, weapon.circular)
+    for i = 1, #f.slots do cyl.spent[i] = f.spent[i] and true or false end
+    return Combos.links(cyl, weapon.independent_barrels)
+end
+
 -- Cabecera de un lado: nombre, barra de salud, escudo y estados.
 -- f: modelo mostrado de la animación (hp, max_hp, shield, burn_turns, fuses, next_bonus).
 local function draw_head(name, f, H, is_player, a, side)
@@ -610,7 +623,8 @@ end
 -- kick (0-1): el puntero salta hacia arriba cuando pasa una recámara durante el giro.
 -- f: modelo mostrado de ese lado (slots y spent); una recámara gastada se dibuja como casquillo
 -- oscuro y una vacía como hueco limpio (R10.1).
-local function draw_drum(f, D, rot, seen, marks, show_x2, muzzle, kick, geo)
+-- links (opcional): parejas de combo (M.drum_links); se dibujan solo si se ven las dos recámaras.
+local function draw_drum(f, D, rot, seen, marks, show_x2, muzzle, kick, geo, links)
     local n = #f.slots
     geo = geo or drum_geo({ capacity = n, layout = "circle" })
     local kind = geo.kind
@@ -707,6 +721,30 @@ local function draw_drum(f, D, rot, seen, marks, show_x2, muzzle, kick, geo)
     end
 
     love.graphics.setLineStyle("rough")
+    -- Combos (Spec 012 R3.8): cordón entre las dos recámaras, por debajo de ellas; la chispa, después.
+    local sparks = {}
+    for _, l in ipairs(links or {}) do
+        if seen[l.slot] and seen[l.neighbor] then
+            local x1, y1 = chamber_center(D, l.slot, rot, n, geo)
+            local x2, y2 = chamber_center(D, l.neighbor, rot, n, geo)
+            local mx, my = (x1 + x2) / 2, (y1 + y2) / 2
+            if circular then
+                -- hacia fuera del eje, para que la chispa no quede tapada entre las dos recámaras
+                local dx, dy = mx - cx, my - cy
+                local len = math.max(1, math.sqrt(dx * dx + dy * dy))
+                local out = math.max(0, math.sqrt((x1 - cx) ^ 2 + (y1 - cy) ^ 2) - len) + h * 0.6
+                mx, my = mx + dx / len * out, my + dy / len * out
+            end
+            color("tinta")
+            love.graphics.setLineWidth(4)
+            love.graphics.line(x1, y1, mx, my, x2, y2)
+            color("laton_claro")
+            love.graphics.setLineWidth(2)
+            love.graphics.line(x1, y1, mx, my, x2, y2)
+            love.graphics.setLineWidth(1)
+            sparks[#sparks + 1] = { mx, my }
+        end
+    end
     love.graphics.setFont(F.body)
     local fh = F.body:getHeight()
     local inward = D.x < Canvas.W / 2 and 1 or -1 -- hacia dónde queda el centro del cartel respecto a la columna
@@ -738,6 +776,16 @@ local function draw_drum(f, D, rot, seen, marks, show_x2, muzzle, kick, geo)
             love.graphics.circle("line", x, y, h + 1 + m.width / 2)
             love.graphics.setLineWidth(1)
         end
+    end
+
+    for _, p in ipairs(sparks) do
+        local sx, sy = math.floor(p[1] + 0.5), math.floor(p[2] + 0.5)
+        color("tinta")
+        love.graphics.rectangle("fill", sx - 3, sy - 3, 7, 7)
+        color("fogonazo")
+        love.graphics.rectangle("fill", sx - 2, sy - 2, 5, 5)
+        color("sello")
+        love.graphics.rectangle("fill", sx - 1, sy - 1, 3, 3)
     end
 
     -- Números de recámara, después de recámaras y anillos para que nada los tape: entre el eje y
@@ -1006,6 +1054,14 @@ local function panel_entries(self)
         end
     elseif not a.spinning.player then
         e.pvis = visible_from(ps, a:view_pointer("player"), Duel.VISIBLE.player)
+        -- Combos (Spec 012 R3.8): con la cola vacía, la marca combo de Duel:visible por recámara.
+        if not busy then
+            local combo = {}
+            for _, v in ipairs(d:visible("player")) do
+                if v.slot and v.combo and not combo[v.slot] then combo[v.slot] = v.combo end
+            end
+            for _, v in ipairs(e.pvis) do v.combo = combo[v.slot] end
+        end
     end
     -- Rival: con la cola vacía su intención sale de las reglas (Duel:visible, con "Recarga" y
     -- "Desconocida"); mientras se anima, del modelo mostrado.
@@ -1059,6 +1115,21 @@ local function short_text(v, plan)
     return text
 end
 
+-- Añade a text las marcas de combo (Text.combo_tag, Spec 012 R3.8) de las n primeras entradas de
+-- list (las de Duel:visible llevan combo = id), sin repetir. Sin texto o sin combos, text tal cual.
+local function combo_tags(text, list, n)
+    if not text then return text end
+    local seen = {}
+    for k = 1, math.min(n, #list) do
+        local id = list[k].combo
+        if id and not seen[id] then
+            seen[id] = true
+            text = text .. " " .. Text.combo_tag(id)
+        end
+    end
+    return text
+end
+
 -- Cadenas que dibuja el panel: now, later, after (bajo tu tambor), intent, rival_after (bajo el
 -- del rival) y options (opciones del giro de El Tahúr). nil si esa línea no se dibuja.
 -- Con la animación parada, las balas vivas llevan la previsión; durante la animación, el modelo
@@ -1080,9 +1151,10 @@ function M.panel_texts(view, e)
             -- Parada la animación, con el daño total (Spec 009 R8).
             t.now = busy and M.volley_text(e.pvis, per)
                 or Text.volley_desc(Preview.volley(d, "player", per), { target = "rival" })
+            t.now = combo_tags(t.now, e.pvis, per)
         else
-            t.now = shot_text(d, "player", e.pvis[1], busy, player)
-            if e.pvis[2] then t.later = short_text(e.pvis[2], plan) end
+            t.now = combo_tags(shot_text(d, "player", e.pvis[1], busy, player), e.pvis, 1)
+            if e.pvis[2] then t.later = combo_tags(short_text(e.pvis[2], plan), { e.pvis[2] }, 1) end
             if e.pvis[3] then t.after = short_text(e.pvis[3], plan) end
         end
     end
@@ -1092,8 +1164,9 @@ function M.panel_texts(view, e)
             local rv = e.rvolley
             t.intent = rv.preview and Text.volley_desc(rv.preview, { target = "player" })
                 or M.volley_text(rv.list, rv.count)
+            t.intent = combo_tags(t.intent, e.rvis, rv.count)
         else
-            t.intent = shot_text(d, "rival", e.rvis[1], busy, { target = "player", both_values = true })
+            t.intent = combo_tags(shot_text(d, "rival", e.rvis[1], busy, { target = "player", both_values = true }), e.rvis, 1)
             if e.rvis[2] then t.rival_after = short_text(e.rvis[2], not busy and live_plan(d.rival) or nil) end
         end
     end
@@ -1228,8 +1301,10 @@ function M:draw()
 
     local geo = { player = drum_geo(d.player_weapon), rival = drum_geo(d.rival_weapon) }
     local colw = geo.player.kind == "col" and M.COL_MARGIN or 0 -- la columna ocupa el borde exterior
-    draw_drum(ps, L.player.drum, a.rot.player, pseen, pmarks, d.player.trait == "double_first_slot", a.muzzle.player, a.kick.player, geo.player)
-    draw_drum(rs, L.rival.drum, a.rot.rival, rseen, rmarks, false, a.muzzle.rival, a.kick.rival, geo.rival)
+    draw_drum(ps, L.player.drum, a.rot.player, pseen, pmarks, d.player.trait == "double_first_slot", a.muzzle.player, a.kick.player, geo.player,
+        M.drum_links(ps, d.player_weapon))
+    draw_drum(rs, L.rival.drum, a.rot.rival, rseen, rmarks, false, a.muzzle.rival, a.kick.rival, geo.rival,
+        M.drum_links(rs, d.rival_weapon))
     -- Pistoleros mirándose, con la pose que pone la animación según los eventos (R1.3, R1.4).
     local figs = M.figure_ids(run, Looks.get())
     for _, side in ipairs({ "player", "rival" }) do

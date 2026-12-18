@@ -40,6 +40,21 @@ function M.find(cyl, bullet, slot, gone)
     return nil
 end
 
+-- Parejas que forman combo ahora en el tambor `cyl` (para la marca de la pantalla, Spec 012 R3.8):
+-- lista de { combo = id, slot = recámara de la bala que lo activa, neighbor = recámara vecina }, en
+-- orden de recámara. Solo balas vivas (una gastada ya no activa nada); la vecina, como en find.
+-- barrels = true (caños independientes): sin Salto de plata, como en el duelo.
+function M.links(cyl, barrels)
+    local out = {}
+    for slot = 1, cyl:size() do
+        local id, j = M.find(cyl, cyl:live(slot), slot)
+        if id and not (barrels and Data[id].effect == "pointer_skip") then
+            out[#out + 1] = { combo = id, slot = slot, neighbor = j }
+        end
+    end
+    return out
+end
+
 -- Recámara a la que salta el puntero con el Salto de plata: desde el puntero, la primera con bala
 -- viva. En un tambor circular sin balas vivas no se mueve; sin tambor circular, si no queda bala viva
 -- por delante, pasa del final (capacidad + 1: recarga obligatoria).

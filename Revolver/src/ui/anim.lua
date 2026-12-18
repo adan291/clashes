@@ -56,6 +56,9 @@ M.STEP = {
     incident_choice = 0.20,
     incident_pay = 0.35,
     hp_loss = 0.40,     -- pérdida de salud del suceso (no es daño)
+    combo = 0.45,       -- combo (Spec 012 R3.8): pausa para leer su nombre
+    shield_break = 0.35,
+    pointer_skip = 0.35,
 }
 M.BIG_HIT = 4
 M.ADVANCE = { delay = 0.15, dur = 0.25 } -- el tambor pasa a la recámara siguiente tras disparar
@@ -383,6 +386,16 @@ function M:apply(ev)
     elseif t == "shield_lost" then
         sh[ev.target].shield = 0
         self:float(ev.target, "status", "pierde el escudo")
+    elseif t == "combo" then
+        -- Combo (Spec 012 R3.8): su nombre sobre el tirador.
+        self:float(ev.who, "trait", Text.combo_name(ev.combo))
+    elseif t == "shield_break" then
+        sh[ev.target].shield = 0
+        self:float(ev.target, "absorbed", "-" .. ev.amount .. " escudo")
+    elseif t == "pointer_skip" then
+        -- Salto de plata: el tambor avanza hasta la recámara a la que salta el puntero.
+        sh[ev.who].pointer = wrap(self, ev.to, ev.who)
+        self:rotate(ev.who, wrap(self, ev.to, ev.who), M.ADVANCE.dur, 0, 0)
     elseif t == "burn" then
         sh[ev.target].burn_turns = ev.turns
         self:float(ev.target, "status", "quemado")
