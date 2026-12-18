@@ -25,6 +25,7 @@ local Incidents = require("src.data.incidents")
 local ComboData = require("src.data.combos")
 local Rng = require("src.rules.rng")
 local Matchmaking = require("src.rules.matchmaking")
+local Health = require("src.rules.health")
 
 local M = {}
 
@@ -297,9 +298,19 @@ local function hp_shift(run)
     return -(run.weapon and run.weapon.max_hp_mod or 0)
 end
 
+-- Tope del desplazamiento (Spec 012, trabajo B): con la Trilladora en -9 (D-140) el umbral pasaba a
+-- 15 con 10 a 12 de salud máxima, y el bot nunca asaltaba y siempre se curaba. El umbral desplazado
+-- no pasa de EVENT_HP_CAP de la salud máxima (redondeado hacia abajo), y nunca baja del umbral base.
+-- Con el revólver y la Recortada (-2, salud máxima 17 a 19) no cambia nada.
+M.EVENT_HP_CAP = 0.5
+function M.event_threshold(run, base)
+    local cap = math.max(base, math.floor(Health.max(run) * M.EVENT_HP_CAP))
+    return math.min(base + hp_shift(run), cap)
+end
+
 function decide.diligencia(run, ev)
     local b = run.bandolier
-    if run.hp > M.ROB_ABOVE + hp_shift(run) then
+    if run.hp > M.event_threshold(run, M.ROB_ABOVE) then
         local over = math.max(0, b:size() + #ev.offer - b.max)
         return { rob = true, discards = worst_positions(b:list(), over) }
     end
@@ -312,7 +323,7 @@ end
 
 -- Saloon: cura con salud < HEAL_BELOW; si no, +1 a su bala más valiosa que lo admita (si puede pagar).
 function decide.saloon(run, ev, cfg)
-    if run.hp < M.HEAL_BELOW + hp_shift(run) then return { heal = true } end
+    if run.hp < M.event_threshold(run, M.HEAL_BELOW) then return { heal = true } end
     if run.hp - cfg.cost < 1 then return nil end
     local banned = {}
     for _, id in ipairs(cfg.no_bonus) do banned[id] = true end

@@ -316,6 +316,35 @@ function S.test_bot_saloon_cura_con_poca_salud_y_si_no_bonus()
     t.eq(Bot.event_choice(run3).bonus, "plomo")
 end
 
+-- Spec 012, trabajo B: los umbrales de salud del bot en los eventos caben en la salud máxima con
+-- cualquier arma. Con la Trilladora (-9, salud 10 a 12) el bot asalta y elige el +1 con salud alta.
+function S.test_bot_umbrales_de_eventos_con_cualquier_salud_maxima()
+    local Health = require("src.rules.health")
+    for _, wid in ipairs(require("src.data.weapons").order) do
+        for _, cid in ipairs(Characters.sim_order) do
+            local run = Run.new(cid, wid, 1)
+            local max = Health.max(run)
+            for _, base in ipairs({ Bot.ROB_ABOVE, Bot.HEAL_BELOW }) do
+                local th = Bot.event_threshold(run, base)
+                t.truthy(th < max, wid .. "/" .. cid .. ": umbral " .. th .. " por debajo de la salud máxima " .. max)
+                t.truthy(th >= base, "nunca baja del umbral base")
+            end
+        end
+    end
+    -- Revólver y Recortada (-2) como antes.
+    t.eq(Bot.event_threshold(Run.new("chico", "revolver", 1), Bot.ROB_ABOVE), Bot.ROB_ABOVE)
+    t.eq(Bot.event_threshold(Run.new("chico", "shotgun", 1), Bot.ROB_ABOVE), Bot.ROB_ABOVE + 2)
+    -- Trilladora con la salud llena: asalta la diligencia y, en el saloon, no cura.
+    local list = { "plomo", "plomo", "plomo", "plomo", "fogueo", "dinamita" }
+    local run = Run.new("chico", "gatling", 1)
+    run.hp = Health.max(run)
+    run.bandolier = Bandolier.new(list)
+    run.phase, run.event = "event", { id = "diligencia", offer = { "fuego", "plata", "rebote" } }
+    t.eq(Bot.event_choice(run).rob, true, "asalta con la salud llena")
+    run.event = { id = "saloon" }
+    t.eq(Bot.event_choice(run).bonus, "dinamita", "+1 con la salud llena")
+end
+
 function S.test_bot_enterrador_quita_la_peor_con_mas_de_7()
     local run = event_run("enterrador", nil, { "plomo", "fogueo", "plomo", "rebote", "fogueo", "plomo", "plomo", "plomo" })
     t.eq(Bot.event_choice(run).remove, 5, "la peor (último Fogueo)")

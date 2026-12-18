@@ -2651,3 +2651,27 @@ La revisión (`.agents/tasks/spec012-cierre-a/review.md`) lo aprueba con tres ha
 | `& "C:\Program Files\LOVE\lovec.exe" Revolver --test` (primera vez) | 935 correctas, 1 fallida: el duelo falso de la prueba ponía `bonus = 0` y el Saloon espera una tabla o nil. Se corrigió la prueba |
 | `powershell -NoProfile -ExecutionPolicy Bypass -File Revolver\tools\check.ps1` | 936 correctas, 0 fallidas, 71 archivos; TODO CORRECTO |
 No se rehicieron las capturas porque el código de pantalla no cambia. Commit no hecho.
+## Spec 012, cierre B: umbrales de salud del bot con la Trilladora
+Hallazgo importante de la revisión de la tarea 15 (`.agents/tasks/spec012-t15/review.md`). En `src/rules/bot.lua`, `hp_shift(run)` sube los umbrales de los eventos con la salud que quita el arma. Con la Trilladora en -9 (D-140), `ROB_ABOVE` y `HEAL_BELOW` pasaban a 15 con 10 a 12 de salud máxima: el bot nunca asaltaba la diligencia y siempre se curaba en el saloon.
+- `src/rules/bot.lua`: función nueva `Bot.event_threshold(run, base)`, usada por la diligencia y el saloon. El umbral desplazado no pasa de la mitad de la salud máxima (`Bot.EVENT_HP_CAP = 0.5`, redondeado hacia abajo, con `Health.max`) y nunca baja del umbral base. Con la Trilladora el umbral queda en 6. Con el revólver (6) y la Recortada (8, salud 17 a 19) no cambia nada. Es heurística del bot, no regla del jugador ni del rival: no toca `src/data/`.
+- `tests/test_bot.lua`: prueba nueva `test_bot_umbrales_de_eventos_con_cualquier_salud_maxima`. Con cada arma y personaje, los dos umbrales quedan por debajo de la salud máxima y no bajan del base. El revólver y la Recortada siguen igual. Con la Trilladora y la salud llena, el bot asalta la diligencia y elige el +1 en el saloon. Antes del cambio fallaba (umbral 15 con salud 10 a 12).
+- `rules_version` no cambia (D-113): no cambian reglas ni números. La repetición de 200 partidas (`test_200_partidas_del_bot_se_repiten_igual`, incluye la Trilladora) sigue pasando.
+
+Medida con `--sim 2000`, antes y después del cambio:
+| Medida | Antes | Después |
+| --- | --- | --- |
+| Relación de armas | 1,86 (Juana con Trilladora 13 / El Tahúr con revólver 7) | 2,00 (Juana con Trilladora 14 / El Tahúr con revólver 7), máx. 2: cumple, justo en el límite |
+| Medianas con Trilladora (Chico / Tahúr / Viuda / Juana / Predicador) | 10 / 8 / 9 / 13 / 8 | 9 / 8 / 8 / 14 / 8 |
+| Trilladora, pasa el jefe 1 (mismo orden) | 87,8 / 83,8 / 99,0 / 97,7 / 74,6 | 89,3 / 77,6 / 90,1 / 93,0 / 71,9 |
+| Curva R5.2 del revólver (duelo 1 / 2 / 3 / jefe 1 / duelo 10 / El Juez) | Chico 93,4 / 88,5 / 87,8 / 76,6 / 58,8 / 20,8; Tahúr 87,8 / 77,5 / 75,3 / 55,5 / 39,5 / 9,5; Viuda 92,3 / 83,9 / 82,7 / 63,8 / 26,4 / 10,9; Juana 98,2 / 96,7 / 96,1 / 68,3 / 28,0 / 5,5; Predicador 89,3 / 83,4 / 81,7 / 55,6 / 23,4 / 5,3 | Igual en todas las cifras. Siguen fuera El Chico, El Tahúr, La Viuda y Juana |
+
+La Recortada y la Carabina dan las mismas cifras. Las medianas con la Trilladora se mueven 1 punto como mucho, así que la relación de 1,86 no venía sobre todo de que el bot jugara peor los eventos. La relación queda en 2,00, sin pasar de 2: no hay decisión pendiente R6.4 y no se tocan números.
+| Comando | Resultado |
+| --- | --- |
+| `& "C:\Program Files\LOVE\lovec.exe" Revolver --sim 2000` (antes del cambio) | exit 0; ver la tabla. Salida en `.agents/tasks/spec012-cierre-b/sim_antes.txt` |
+| `& "C:\Program Files\LOVE\lovec.exe" Revolver --test` | 937 correctas, 0 fallidas, 71 archivos |
+| `& "C:\Program Files\LOVE\lovec.exe" Revolver --sim 2000` (después) | exit 0; ver la tabla. Salida en `.agents/tasks/spec012-cierre-b/sim_despues.txt` |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File Revolver\tools\check.ps1` | 937 correctas, 0 fallidas, 71 archivos; TODO CORRECTO; mismos avisos FUERA DE RANGO que antes. Salida en `.agents/tasks/spec012-cierre-b/check.txt` |
+Sin comprobar: la Trilladora con 10 a 12 de salud sigue sin jugarse (tarea 16). Commit no hecho.
+
+Revisión del cierre B (`.agents/tasks/spec012-cierre-b/review.md`, APPROVED, cuatro menores). Corregidos solo en documentos, sin tocar código: `ESTADO.md` (siguiente paso) da la relación 2,00 tras el cierre B; en Riesgos, la alternativa -8 con recarga 4 (1,57) queda marcada como medida con el bot anterior; `DISENO.md` (Equilibrio) recoge la medida 2,00. Las carpetas `.agents/` y `Revolver/.agents/` siguen sin versionar y no entran en el commit. No se vuelven a ejecutar pruebas: no cambia código.
