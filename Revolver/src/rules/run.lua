@@ -119,7 +119,7 @@ local function roll_duel(self, n)
     -- R4.2 (Spec 009): la condición no repite la del duelo anterior (si no hubo, cualquiera vale)
     -- ni la fija del jefe que venga justo después.
     o.condition = Conditions.roll(n, o.boss, o, self.rng, self.last_condition,
-        Opponents.boss_condition(n + 1, self.mode == "pvp"))
+        Opponents.boss_condition(n + 1, self.mode == "pvp"), self.condition_state)
     self.last_condition = o.condition
     self.next_opponent = o
     self.next_rival_id = o.id
@@ -202,6 +202,7 @@ function M.new(character_id, weapon_id, seed, mode, extra)
     self.event = nil
     self.last_event = nil
     self.last_condition = nil
+    self.condition_state = { gap = 0, seen = {} } -- variedad de condiciones (D-154)
     self.bonus_next_duel = nil
     self.mode = mode
     self.records = mode ~= "practice"
@@ -313,7 +314,9 @@ function M:finish_duel()
         self.result = "won"
         return
     end
-    self.healed = math.min(Health.max(self), self.hp + Balance.heal_between_duels) - self.hp
+    local heal = Balance.heal_between_duels
+    if self.opponent.boss and Balance.heal_after_boss_full then heal = Health.max(self) end -- D-153
+    self.healed = math.min(Health.max(self), self.hp + heal) - self.hp
     self.hp = self.hp + self.healed
     if self.challenges then
         -- Racha de retos (R4.7, R4.8): el rival siguiente lo elige el jugador (run:challenge); ganar a

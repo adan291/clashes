@@ -15,7 +15,7 @@ local desc = {
     fogueo = function(d) return d.shield .. " de escudo" end,
     rebote = function(d) return d.damage .. " de daño; tu siguiente disparo +" .. d.next_bonus end,
     doble = function(d) return d.hits .. " impactos de " .. d.damage end,
-    fuego = function(d) return d.damage .. " de daño y quema " .. d.burn_turns .. " turnos" end,
+    fuego = function(d) return d.damage .. " de daño y quema " .. d.burn_turns .. " turnos (se suman, hasta " .. (d.burn_max or d.burn_turns) .. ")" end,
     dinamita = function(d) return "mecha: " .. d.fuse_damage .. " de daño en " .. d.fuse_turns .. " turnos" end,
     punta_hueca = function(d) return d.damage_no_shield .. " de daño, " .. d.damage .. " si hay escudo" end,
     plata = function(d)
@@ -307,6 +307,10 @@ end
 -- turno caliente y líneas de registro de los eventos hot, wait y reload con hot.
 M.HOT_MARK = "CALIENTE"
 M.WAIT_BUTTON = "[Espacio] Esperar (se enfría)"
+M.HOT_HEADLINE = "ARMA CALIENTE"
+function M.hot_sub(can_reload) -- bajo el cartel del turno caliente
+    return can_reload and "No dispara este turno. Espacio espera, R recarga." or "No dispara este turno. Espacio espera."
+end
 function M.hot_keys(can_reload) -- ayuda bajo "TU TURNO" (La Viuda no recarga por voluntad)
     return can_reload and "Caliente: Espacio espera, R recarga." or "Caliente: Espacio espera."
 end
@@ -394,6 +398,7 @@ function M.lever_button(name)
     return "[G] Palanca: saltar " .. name
 end
 
+M.LEVER_HINT = "Carabina: [G] Palanca salta la bala que toca sin dispararla."
 function M.lever_log(ev)
     if ev.bullet then
         return "Saltas " .. article(ev.bullet, true) .. M.bullet_name(ev.bullet) .. " de la recámara " .. ev.slot
@@ -497,9 +502,9 @@ function M.combo_line(id, weapon)
     local c = name and require("src.rules.combos").spec(id, weapon)
     if not c then return nil end
     if c.effect == "burn_turns" then
-        return name .. ": la quemadura dura " .. plural_turns(c.burn_turns) .. "."
+        return name .. ": sin mecha; el Fuego quema " .. plural_turns(c.burn_turns) .. "."
     elseif c.volley_only then
-        return name .. ": solo en descarga doble."
+        return name .. ": solo si salen en la descarga doble."
     elseif c.effect == "fuse_turns" then
         return name .. ": la Dinamita estalla en " .. plural_turns(c.fuse_turns) .. "."
     elseif c.effect == "shield_break" then
@@ -739,7 +744,7 @@ local function combo_line_log(events, i, names)
             local e = events[j]
             -- Trilladora (Spec 013 R3.3): la quemadura del blanco se fija en lugar de la mecha.
             if e.type == "burn" and e.combo == ev.combo then
-                return head .. "la quemadura dura " .. plural_turns(e.turns) .. "."
+                return head .. "esta arma dispara demasiado rápido para una mecha corta; el Fuego quema " .. plural_turns(e.turns) .. "."
             end
             if e.type == "fuse" and e.capped then return head .. "la mecha no prende (tope de mechas)." end
             if e.type == "fuse" then turns = e.turns break end

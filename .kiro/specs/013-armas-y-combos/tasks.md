@@ -161,3 +161,7 @@ Si una tarea en Auto falla dos veces en lo mismo, repetirla en Opus.
   - Reproducir con esa combinación (`--seed` y `--keys`, o el bot en ese modo). Si es un fallo: prueba que falle, arreglo y prueba en verde. Si no lo es: explicar en `BITACORA.md` por qué no salió y proponer cómo hacerlo más visible (por ejemplo, la condición en la carga).
   - Comprobación: `check.ps1`.
   - _Pendiente del usuario_
+
+- [x] 16. Ajustes tras la prueba del usuario (añadida el 2026-12-18)
+  - Fuego que suma (D-152), curación completa tras el jefe (D-153), variedad de condiciones (D-154) y visibilidad en pantalla (D-155). Hecha con el agente por defecto.
+  - Comprobación: `check.ps1` en verde y capturas del turno caliente, el cartel de la condición, el evento y la Carabina.

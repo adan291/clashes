@@ -114,12 +114,19 @@ function S.test_fuego_1_de_dano_y_quemadura_2_turnos()
     t.eq(ev[2].turns, 2)
 end
 
-function S.test_fuego_renueva_la_quemadura_sin_acumular()
+function S.test_fuego_suma_la_quemadura_hasta_el_tope()
+    -- D-152: antes se renovaba; ahora suma burn_turns hasta burn_max (4).
     local ctx, _, tg = setup()
     Bullets.resolve("fuego", ctx)
-    tg.burn_turns = 1
-    Bullets.resolve("fuego", ctx)
     t.eq(tg.burn_turns, 2)
+    tg.burn_turns = 1
+    local ev = Bullets.resolve("fuego", ctx)
+    t.eq(tg.burn_turns, 3)
+    t.eq(ev[2].turns, 3) -- el evento dice el total, no lo que suma
+    Bullets.resolve("fuego", ctx)
+    t.eq(tg.burn_turns, 4)
+    Bullets.resolve("fuego", ctx)
+    t.eq(tg.burn_turns, 4) -- tope
 end
 
 function S.test_dinamita_enciende_mecha_sin_dano()

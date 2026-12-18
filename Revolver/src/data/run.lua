@@ -13,6 +13,8 @@ return {
     -- Salud que se recupera al ganar un duelo, sin pasar del máximo (D-014; D-052: 4 -> 6 por R7;
     -- D-100: 6 -> 9, Spec 009 tarea 8; D-123: 9 -> 12, con la salud de los personajes +10).
     heal_between_duels = 12,
+    -- D-153: tras ganar a un jefe la salud vuelve al máximo (en lugar de heal_between_duels).
+    heal_after_boss_full = true,
     -- El Camino (D-122): partida con final. duels: duelos que hay que ganar; el último es el del
     -- jefe final (con jefes cada 5, el duelo 10 es El Juez).
     camino = { duels = 10 },
@@ -41,6 +43,10 @@ return {
     conditions = { "emboscada", "mediodia", "tormenta" },
     condition_from = 2,
     condition_chance = { 1, 3 },
+    -- D-154: variedad. Entre las condiciones posibles sale antes la que menos ha salido (no repite hasta
+    -- haber salido las tres) y, tras condition_pity duelos normales seguidos sin condición, el
+    -- siguiente la trae seguro. No cambia el número de tiradas del generador.
+    condition_pity = 3,
     -- Eventos del camino (Spec 004 R4, D-050; Spec 009 R4.1, D-099). Tras ganar a un rival que no
     -- es jefe: evento seguro si las victorias contra no jefes de la partida son múltiplo de every;
     -- en las demás, con probabilidad chance[1] de chance[2] (25 %). Sale uno de list al azar sin

@@ -3091,3 +3091,16 @@ Propuestas para hacerlo más visible (sin decidir; solo pantalla salvo la últim
 | `lovec Revolver --char chico --duel 3 --cond emboscada --frames 30 --shot t15_carga_emboscada.png` | RUN OK; captura mirada: recuadro "EMBOSCADA, condición del duelo" en la carga |
 | `powershell -NoProfile -ExecutionPolicy Bypass -File D:\Clashes\Revolver\tools\check.ps1` | 1014 correctas, 0 fallidas, 78 archivos; TODO CORRECTO; los mismos avisos FUERA DE RANGO que la tarea 14 |
 Sin comprobar: la partida concreta del amigo (sin semilla) ni la versión de su exe. Qué falta: decidir las propuestas. Commit no hecho.
+
+## 2026-12-18 · Spec 013, tarea 16: ajustes tras la prueba del usuario (D-152 a D-155)
+Petición del usuario: "sí a todo" a las propuestas de la prueba (tareas 13 a 15), commit y exe nuevo. Antes se hizo commit de las tareas 1 a 15 (`8b0394f`).
+- **Reglas** (`rules_version` 17): Fuego suma la quemadura hasta 4 turnos (D-152); tras un jefe la salud vuelve al máximo (D-153); variedad de condiciones con mínimo cada 3 duelos normales (D-154). Archivos: `src/data/bullets.lua`, `src/data/run.lua`, `src/rules/bullets.lua`, `src/rules/conditions.lua`, `src/rules/run.lua`.
+- **Pantalla** (D-155): cartel "ARMA CALIENTE" y sello más grande sobre el tambor, línea de la Palanca al empezar con la Carabina, razón de la Mecha corta por arma, "Evento del camino" en la pantalla de evento y cartel de la condición al empezar el duelo. Archivos: `src/ui/duel_view.lua`, `src/ui/text.lua`, `src/ui/event_view.lua`.
+- **Pruebas:** `tests/test_ajustes_prueba013.lua` (curación tras jefe y tras duelo normal; las tres condiciones salen antes de repetir; nunca 3 duelos seguidos sin condición; sin estado, igual que antes), `test_bullets.lua` (el Fuego suma y respeta el tope) y `test_combos_pantalla.lua` (textos nuevos).
+- Medida (`--sim 2000`, salida de `check.ps1`): relación de armas 1,29, igual que antes. Revólver: El Chico pasa el jefe 1 79,2 % (antes 76,6), La Viuda 65,0 % (antes 63,8), Juana 68,4 % (antes 68,3). Siguen fuera de R5.2 los mismos puntos de antes y El Predicador con Recortada en el tope PvP (20,6 %).
+- Capturas leídas: `n_caliente2.png` (cartel y sello sin tapar el puntero), `n_banner2.png` (cartel de la Emboscada), `n_evento2.png` (línea del evento abajo; arriba quedaba cortada por el marco) y `n_carabina.png` (línea de la Palanca).
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` | 1018 correctas, 0 fallidas, 79 archivos (dos ejecuciones a la vez del ejecutor dan fallos falsos de ficheros: no solaparlas) |
+| `powershell -File Revolver\tools\check.ps1` | TODO CORRECTO; mismos avisos FUERA DE RANGO |
+Sin comprobar: nada jugado a mano; el cartel de la condición no se ha visto durante una animación de disparo. Pendiente de la prueba de los amigos: ¿se entiende el turno caliente? ¿se usa la Palanca? ¿se ve la condición?

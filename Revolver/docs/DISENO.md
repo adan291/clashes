@@ -56,7 +56,7 @@ La partida no tiene número fijo de duelos. Cada victoria suma 1 a la racha y si
 1. Eliges personaje y arma (la selección muestra tu mejor racha con cada personaje).
 2. Si el duelo que viene es de jefe, cartel "JEFE". Carga: ves el rival y la condición del duelo, si la hay, antes de cerrar.
 3. Duelo.
-4. Si ganas: racha +1, recuperas 12 de salud sin pasar del máximo (`heal_between_duels`, D-052, D-100, D-123), posible evento del camino (no tras un jefe), recompensa y vuelta al paso 2.
+4. Si ganas: racha +1, recuperas 12 de salud sin pasar del máximo (`heal_between_duels`, D-052, D-100, D-123) o, tras un jefe, toda la salud (`heal_after_boss_full`, D-153), posible evento del camino (no tras un jefe), recompensa y vuelta al paso 2.
 5. Si pierdes: pantalla final.
 
 - La racha actual se ve en la carga, en el duelo y en la recompensa ("Racha N").
@@ -176,7 +176,7 @@ Por turnos. Empieza el jugador.
 | Fogueo | 0 de daño. Ganas 3 de escudo |
 | Rebote | 1 de daño. Tu siguiente disparo con daño hace +2 |
 | Doble | Dos impactos de 1 de daño (el escudo se aplica a cada uno) |
-| Fuego | 1 de daño. El rival se quema: 1 de daño al inicio de sus 2 próximos turnos |
+| Fuego | 1 de daño. El rival se quema: 1 de daño al inicio de sus 2 próximos turnos. Una segunda bala de Fuego suma sus 2 turnos a los que quedan, hasta 4 (D-152) |
 | Dinamita | Enciende una mecha: 5 de daño al rival al inicio de tu turno dentro de 2 turnos tuyos. Como mucho 2 mechas tuyas encendidas a la vez: con 2, la siguiente Dinamita no prende (D-100) |
 | Punta hueca | 4 de daño si el rival no tiene escudo, 1 si lo tiene |
 | Plata | 1 de daño +1 por recámara vacía o gastada de tu tambor, sin contar la que dispara (máx. +3, D-030) |
@@ -280,7 +280,7 @@ Datos en `src/data/rivals.lua` (D-047, D-096 a D-101, D-123). Cada rival lleva s
 
 ## Condiciones del duelo (3)
 
-Desde el duelo 2, un duelo que no es de jefe trae condición con probabilidad 1 de 3. Los jefes traen siempre la suya. Dos duelos seguidos nunca tienen la misma condición: el duelo anterior a un jefe no saca la del jefe (D-099). Afectan a los dos por igual (D-049).
+Desde el duelo 2, un duelo que no es de jefe trae condición con probabilidad 1 de 3, y seguro si los 3 duelos normales anteriores no la traían; entre las posibles sale antes la que menos ha salido (D-154). Los jefes traen siempre la suya. Dos duelos seguidos nunca tienen la misma condición: el duelo anterior a un jefe no saca la del jefe (D-099). Afectan a los dos por igual (D-049).
 
 | Condición | Efecto |
 | --- | --- |

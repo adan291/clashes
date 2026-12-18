@@ -184,8 +184,8 @@ end
 
 function S.test_lineas_de_las_variantes_por_arma()
     local width = LoadView.L.info.w - 16
-    t.eq(Text.combo_line("mecha_corta", "gatling"), "Mecha corta: la quemadura dura 3 turnos.")
-    t.eq(Text.combo_line("mecha_corta", "shotgun"), "Mecha corta: solo en descarga doble.")
+    t.eq(Text.combo_line("mecha_corta", "gatling"), "Mecha corta: sin mecha; el Fuego quema 3 turnos.")
+    t.eq(Text.combo_line("mecha_corta", "shotgun"), "Mecha corta: solo si salen en la descarga doble.")
     t.eq(Text.combo_line("mecha_corta", "carbine"), Text.combo_line("mecha_corta"))
     t.eq(Text.combo_line("salto_plata", "shotgun"), nil, "la Recortada quita el Salto de plata")
     t.eq(Text.combo_line("cuenta_atras", "carbine"), "Cuenta atrás: estalla al recargar.")
@@ -201,10 +201,10 @@ function S.test_la_descripcion_de_la_carga_dice_la_variante_del_arma()
     local fd = { "fuego", "dinamita", "plomo", "plomo", "plomo", "plomo" }
     local d = require("src.data.bullets").dinamita
     local info = weapon_load_view("gatling", fd, 2):info_texts()
-    t.eq(info.combo, "Mecha corta: la quemadura dura 3 turnos.")
+    t.eq(info.combo, "Mecha corta: sin mecha; el Fuego quema 3 turnos.")
     t.eq(info.desc, Text.bullet_desc("dinamita"), "la Trilladora no acorta la mecha")
     info = weapon_load_view("shotgun", { "fuego", "dinamita" }, 2):info_texts()
-    t.eq(info.combo, "Mecha corta: solo en descarga doble.")
+    t.eq(info.combo, "Mecha corta: solo si salen en la descarga doble.")
     t.eq(#weapon_load_view("shotgun", { "plata", false }, 1):links(), 0, "sin Salto de plata en la Recortada")
     -- Carabina: la Dinamita de la última recámara cargada, marca sin pareja.
     local row = { "plomo", "plomo", "dinamita", false, false, false, false, false }
@@ -235,7 +235,7 @@ function S.test_registro_de_las_variantes_por_arma()
     local lines = Text.describe(trilla, NAMES)
     t.eq(#lines, 2, table.concat(lines, " | "))
     t.eq(lines[1]:find("quema", 1, true), nil, "la quemadura del combo no va en la línea del disparo: " .. lines[1])
-    t.eq(lines[2], "Mecha corta: la quemadura dura 3 turnos.")
+    t.eq(lines[2], "Mecha corta: esta arma dispara demasiado rápido para una mecha corta; el Fuego quema 3 turnos.")
     local cuenta = {
         { type = "fire", who = "rival", slot = 3, bullet = "dinamita" },
         { type = "combo", who = "rival", combo = "cuenta_atras", slot = 3 },

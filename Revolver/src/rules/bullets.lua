@@ -79,8 +79,9 @@ end
 
 function resolvers.fuego(ctx, events, d)
     hit(ctx, events, d.damage)
-    ctx.target.burn_turns = d.burn_turns -- se renueva, no se acumula
-    events[#events + 1] = { type = "burn", target = ctx.target.side, turns = d.burn_turns, amount = d.burn_damage }
+    -- D-152: las quemaduras de Fuego se suman hasta burn_max turnos (antes se renovaba).
+    ctx.target.burn_turns = math.min(d.burn_max or d.burn_turns, ctx.target.burn_turns + d.burn_turns)
+    events[#events + 1] = { type = "burn", target = ctx.target.side, turns = ctx.target.burn_turns, amount = d.burn_damage }
 end
 
 function resolvers.dinamita(ctx, events, d)

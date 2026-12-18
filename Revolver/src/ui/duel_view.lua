@@ -137,8 +137,12 @@ function M:enter(run, events, seed)
         if mod ~= 0 then
             self.log[1] = w.name .. ": " .. (mod < 0 and "" or "+") .. mod .. " de salud máxima en toda la partida ("
                 .. run.duel.player.max_hp .. ")."
+        elseif w and w.lever then
+            self.log[1] = Text.LEVER_HINT -- la Palanca no se descubre sola (prueba del usuario, D-155)
         end
     end
+    -- Cartel de la condición al empezar el duelo (D-155): unos segundos, sin bloquear nada.
+    self.cond_t = run.duel.condition and 3.5 or 0
     self.anim:reset(run.duel)
     self:absorb(events)
 end
@@ -220,6 +224,7 @@ function M:busy()
 end
 
 function M:update(dt)
+    if (self.cond_t or 0) > 0 then self.cond_t = self.cond_t - dt end
     self.anim:update(dt * Settings.anim_speed())
     if not self.anim:busy() then self.anim:sync(self.run.duel) end
 end
@@ -454,6 +459,7 @@ end
 
 function M:keypressed(key)
     if key == "kpenter" then key = "return" end
+    self.cond_t = 0
     for _, b in ipairs(self:buttons()) do
         if b.key == key then return b.action() end
     end
@@ -1348,12 +1354,14 @@ function M:draw()
         if hot[side] then
             local D = L[side].drum
             love.graphics.setFont(F.body)
-            local tw = F.body:getWidth(Text.HOT_MARK)
+            local hf = fitting(Text.HOT_MARK, 2 * DRUM_HALF - 16, { "name", "body" })
+            love.graphics.setFont(hf)
+            local tw = hf:getWidth(Text.HOT_MARK)
             -- En la esquina de arriba hacia fuera, donde no tapa recámaras ni el puntero.
-            local hx = side == "player" and math.floor(D.x + 4) or math.floor(D.x + 2 * DRUM_HALF - tw - 4)
-            local hy = math.floor(D.y + 2)
+            local hx = side == "player" and math.floor(D.x + 8) or math.floor(D.x + 2 * DRUM_HALF - tw - 8)
+            local hy = math.floor(D.y - hf:getHeight() - 6) -- encima del tambor: no tapa el puntero ni las recámaras
             color("sello")
-            love.graphics.rectangle("fill", hx - 4, hy - 1, tw + 8, 15)
+            love.graphics.rectangle("fill", hx - 4, hy - 1, tw + 8, hf:getHeight() + 2)
             color("papel_claro")
             love.graphics.print(Text.HOT_MARK, hx, hy)
         end
@@ -1464,7 +1472,9 @@ function M:draw()
         if winner == "player" and run.mode == "camino" and run:duel_number() >= Balance.camino.duels then
             sub = "Has completado El Camino."
         elseif winner == "player" and run.mode ~= "practice" then
-            sub = "Recuperarás " .. Balance.heal_between_duels .. " de salud para el siguiente duelo."
+            local full = run.opponent and run.opponent.boss and Balance.heal_after_boss_full
+            sub = full and "Recuperarás toda la salud para el siguiente duelo."
+                or ("Recuperarás " .. Balance.heal_between_duels .. " de salud para el siguiente duelo.")
         end
     elseif choosing then
         headline = "ELIGE EL GIRO"
@@ -1494,14 +1504,16 @@ function M:draw()
         forced_flag = true
         sub = Text.incident_warn(iv.id) .. " " .. Text.INCIDENT_BOTH
     elseif d:can_wait() then
-        headline = "TU TURNO"
-        sub = Text.hot_keys(d:can_reload())
+        -- Turno caliente (D-155): cartel como el de la recarga obligatoria, que no se pasa por alto.
+        headline = Text.HOT_HEADLINE
+        forced_flag = true
+        sub = Text.hot_sub(d:can_reload())
     else
         headline = "TU TURNO"
         local keys = { d.weapon.independent_barrels and "Espacio o D dispara un caño, F ambos"
             or (d:can_fire_all() and "Espacio dispara uno, D los dos" or "Espacio dispara") }
         if d:can_spin() then keys[#keys + 1] = "G gira"
-        elseif d:can_lever() then keys[#keys + 1] = "G salta" end
+        elseif d:can_lever() then keys[#keys + 1] = "G palanca (salta la bala)" end
         if d:can_reload() then keys[#keys + 1] = "R recarga" end
         sub = table.concat(keys, ", ") .. "."
     end
@@ -1578,6 +1590,27 @@ function M:draw()
         love.graphics.print("Aquí aparecerá lo que pase en cada disparo.", G.x + 6, y)
     end
 
+    -- Cartel de la condición del duelo (D-155): nombre grande y su frase, unos segundos al empezar.
+    if (self.cond_t or 0) > 0 and d.condition and not winner then
+        local nm = Text.condition_name(d.condition):upper()
+        local desc = Text.condition_desc(d.condition) or ""
+        local bw, bx, by = C.w + 40, math.floor(C.x - 20), 130
+        local nf = fitting(nm, bw - 16, { "banner", "title", "name" })
+        love.graphics.setFont(F.body)
+        local _, dl = F.body:getWrap(desc, bw - 16)
+        local bh = nf:getHeight() + #dl * LINE + 24
+        color("papel_claro")
+        love.graphics.rectangle("fill", bx, by, bw, bh)
+        color("sello")
+        love.graphics.setLineWidth(2)
+        love.graphics.rectangle("line", bx + 1, by + 1, bw - 2, bh - 2)
+        love.graphics.setLineWidth(1)
+        love.graphics.setFont(nf)
+        love.graphics.printf(nm, bx, by + 6, bw, "center")
+        love.graphics.setFont(F.body)
+        color("tinta")
+        love.graphics.printf(desc, bx + 8, by + 12 + nf:getHeight(), bw - 16, "center")
+    end
     draw_floaters(a, head_bottom)
     love.graphics.pop()
     color("blanco")

@@ -9,7 +9,7 @@
 return {
     photo = 3,
     log = 1,
-    rules = 16, -- 2: bloque D de las notas de juego (D-123). 3: La Viuda recarga con 1 bala (Spec 012 R1).
+    rules = 17, -- 2: bloque D de las notas de juego (D-123). 3: La Viuda recarga con 1 bala (Spec 012 R1).
                -- 4: sorteo del suceso en el duelo (Spec 012 R2). 5: pago del suceso (Spec 012 R2.4 a R2.9).
                -- 6: combos por posición (Spec 012 R3). 7: cerrar sin girar (Spec 012 R4.1)
                -- 8: balas de arma en las reglas (Spec 012 R5). 9: balas de arma en la recompensa (R5.1)

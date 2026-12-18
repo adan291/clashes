@@ -564,6 +564,9 @@ function M:draw()
     local run, T = self.run, M.TEXT[self.ev.id]
     Style.poster()
 
+    love.graphics.setFont(F.body)
+    Style.color("tinta_suave")
+    love.graphics.print("Evento del camino: sale tras cada 2 victorias y, a veces, entre medias.", 20, 326)
     love.graphics.setFont(F.title)
     Style.color("sello")
     love.graphics.printf(T.title, 0, 16, Canvas.W, "center")

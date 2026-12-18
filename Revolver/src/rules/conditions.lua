@@ -18,16 +18,35 @@ local M = {}
 -- previous: condición del duelo anterior (nil si no tuvo). next_fixed: la fija del duelo siguiente
 -- si es de jefe. Un duelo normal no saca ninguna de las dos, así el jefe conserva siempre la suya
 -- (R3.1) y nunca hay dos duelos seguidos con la misma (Spec 009 R4.2).
-function M.roll(n, is_boss, rival, rng, previous, next_fixed)
+-- state (opcional, D-154): { gap = duelos normales seguidos sin condición, seen = { [id] = true } }.
+-- Con state, la condición elegida es de las que aún no han salido en la vuelta (cuando salen las
+-- tres, empieza otra vuelta) y, tras Balance.condition_pity duelos sin condición, el siguiente la trae.
+-- Las tiradas del generador son las mismas con y sin state.
+function M.roll(n, is_boss, rival, rng, previous, next_fixed, state)
     if is_boss then return rival and rival.condition or nil end
     if n < Balance.condition_from then return nil end
     local chance = Balance.condition_chance
-    if rng:random(chance[2]) > chance[1] then return nil end
+    local hit = rng:random(chance[2]) <= chance[1]
+    if state and not hit and Balance.condition_pity and state.gap + 1 >= Balance.condition_pity then hit = true end
+    if not hit then
+        if state then state.gap = state.gap + 1 end
+        return nil
+    end
     local list = {}
     for _, id in ipairs(Balance.conditions) do
         if id ~= previous and id ~= next_fixed then list[#list + 1] = id end
     end
-    return list[rng:random(#list)]
+    if state then
+        local unseen = {}
+        for _, id in ipairs(list) do
+            if not state.seen[id] then unseen[#unseen + 1] = id end
+        end
+        if #unseen == 0 then state.seen = {}; unseen = list end
+        list = unseen
+    end
+    local pick = list[rng:random(#list)]
+    if state then state.seen[pick] = true; state.gap = 0 end
+    return pick
 end
 
 -- Emboscada (R3.2): una recámara cargada y sin gastar al azar de cada combatiente (primero el
