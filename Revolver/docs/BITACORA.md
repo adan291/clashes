@@ -2438,3 +2438,29 @@ Reglas, bot y pantalla de R4.1 (D-137). `rules_version` 6 -> 7.
 - El informe de cierres sin girar por duelo (R4.3) es de la tarea 14.
 Capturas en `%APPDATA%\LOVE\revolver\`.
 Sin comprobar: el botón apagado (sin giros o con Mediodía) solo por pruebas, sin captura; el clic en el botón [G] solo por código (la prueba usa la tecla). El directo no ofrece cerrar sin girar. Falta: tarea 12 (la 11 no se hace en esta serie). Commit no hecho.
+## Spec 012, tarea 12: Balas de arma: reglas
+Postas, Cierre, Metralla y Trébol en los datos y en las reglas, sin nombrar armas (R5.2, R5.4 a R5.6, D-138). Todavía no salen en ninguna oferta (`weapon_pool` es de la tarea 13). `rules_version` 7 -> 8.
+- `src/data/bullets.lua`: `postas = { damage = 1, hits_double = 3 }`, `cierre = { damage = 1 }`, `metralla = { damage = 1, burn_turns = 2, burn_damage = 1 }`, `trebol = { damage = 2, refund_spins = 1 }`, con `name`, `letter` y `color` como las demás.
+- `src/rules/bullets.lua`: resolutores de las cuatro (1 o 2 de daño). Postas lee `ctx.volley_of`: en un disparo de 2 o más recámaras emite `bullet_effect` { effect = "triple", hits = 3 } y hace 3 impactos de 1, cada uno contra el escudo que quede (Rebote y cadena al primero, como Doble). Las cuatro gastan el bonus de Rebote.
+- `src/rules/duel.lua`: `resolve_shot(..., volley_of)` y `shot_events` pasan las recámaras del disparo (también en la segunda resolución de El Chico). Cierre: tras gastarla, si no queda bala viva por delante (caños independientes: ninguna cargada), `bullet_effect` { effect = "free_reload", slot, already } y `fighter.free_reload`; la siguiente recarga del jugador lleva `free = true`, sigue su turno y no pierde turnos de espera; con La Viuda la recarga se gasta sin añadir nada (sin `free`). El rival con recarga gratis recarga y dispara en el mismo turno. Metralla y Trébol al terminar el disparo entero (`weapon_bullet_effects`), si nadie ha caído: Metralla quema 2 turnos si el disparo tiene 2 o más recámaras y todas hacen daño (`bullet_effect` { effect = "burn", turns } y `burn` con `source` y `bullet`); Trébol devuelve 1 giro si el tirador giró de forma voluntaria en este turno antes de este disparo (`fighter.spun`, que se borra al empezar el turno, al recargar y al acabar cada disparo), sin pasar de los giros del arma (`bullet_effect` { effect = "refund_spin", amount, spins_left }). Vale para el jugador y el rival.
+- Repetición y servidor: `src/rules/replay.lua`, `src/net/verify.lua` y `src/net/live.lua` sin cambios. La recarga gratis deja la fase en "player" y las acciones se repiten en el mismo orden, como la de La Viuda; ninguna regla nueva saca números del generador.
+- Presentación mínima que exigen las pruebas de estilo para toda bala de los datos (`test_style.lua`, `test_esquiva_whisky_lazo.lua`): color en `src/data/palette.lua`, cartucho y recámara en `src/ui/sprites.lua` (`M.BULLETS`, puntas propias) e iconos `pellets`, `free_reload`, `shrapnel` y `refund_spin`. Provisional: la tarea 13 los revisa en captura, con la descripción, el registro y el valor para el bot.
+- Pruebas: `tests/test_balas_arma.lua` (20 nuevas): datos; Postas con un caño, en descarga doble con escudo por impacto, con El Chico (cada resolución) y en revólver y Trilladora; Cierre última de la fila y no última, sin acumular, con La Viuda, en la Trilladora (sin turnos de espera) y en el rival (recarga y dispara); Metralla con la ráfaga entera con daño (renueva la quemadura), con un impacto parado por escudo, con un hueco, con Esquiva, en revólver (no quema) y en la Recortada con los dos caños; Trébol tras giro voluntario, sin giro, tras giro de recarga, con el giro de un turno anterior, sin pasar de los giros del arma, en la Carabina (solo daño) y en el rival táctico; determinismo con las cuatro armas.
+| Comando | Resultado |
+| --- | --- |
+| `& "C:\Program Files\LOVE\lovec.exe" Revolver --test` | 920 correctas, 0 fallidas, 69 archivos (antes 900) |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File Revolver\tools\check.ps1` | TODO CORRECTO; avisos FUERA DE RANGO de siempre (curva, relación de armas 2,71, tope PvP de El Predicador con Recortada y La Viuda con Trilladora) |
+Sin comprobar: nada en pantalla (las balas aún no se ofrecen; sprites e iconos sin captura). La medida de R5.8 es de las tareas 14 y 15. En el directo, el rival humano con recarga gratis dispara sin decidir otra vez (como el rival de la máquina). Falta: tarea 13. Commit no hecho.
+
+## Spec 012, tarea 3 (revisión): La Viuda, pantalla
+
+La pantalla ya estaba hecha: cartel ÚLTIMA BALA: RECARGA (Text.forced_headline(player_live_left()) en duel_view.lua), línea de registro del eload con live_left (Text.VIUDA_RELOAD_LOG) y rasgo en la selección (Text.trait_text). Esta pasada solo añade las pruebas que faltaban.
+- Archivos: Revolver/tests/test_text.lua (orced_headline con 0, nil y 1; línea de registro con y sin live_left), Revolver/tests/test_duel_view.lua (La Viuda con 1 bala viva: must_reload(), player_live_left() y cartel de Text).
+- Captura: --char viuda --seed 1 --keys space,wait x5; .agents/tasks/spec012-tarea3/duelo_s1.png muestra el cartel en la columna central sin pisar el rasgo, el subtítulo ni el botón [R] Recargar (sigue tu turno). LÖVE solo guarda capturas en su carpeta de guardado: se copian desde allí.
+
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` | 815 correctas, 0 fallidas, 63 archivos (antes 812) |
+| `check.ps1` | TODO CORRECTO; avisos FUERA DE RANGO de siempre |
+
+Falta: nada de esta tarea.

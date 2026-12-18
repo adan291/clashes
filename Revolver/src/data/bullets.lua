@@ -15,4 +15,15 @@ return {
     whisky = { name = "Whisky", letter = "W", color = { 0.75, 0.5, 0.2 }, heal = 2 },
     -- La siguiente bala del rival se gasta sin efecto (clic).
     lazo = { name = "Lazo", letter = "L", color = { 0.6, 0.45, 0.3 }, damage = 1 },
+    -- Balas de arma (Spec 012 R5, D-130): solo salen en las recompensas de su arma (weapon_pool, tarea
+    -- 13), pero las reglas las resuelven igual en cualquier tambor.
+    -- Postas: en un disparo de 2 o más recámaras, hits_double impactos de damage.
+    postas = { name = "Postas", letter = "S", color = { 0.55, 0.5, 0.45 }, damage = 1, hits_double = 3 },
+    -- Cierre: si al dispararla no queda bala viva por delante, la siguiente recarga no cuesta el turno.
+    cierre = { name = "Cierre", letter = "C", color = { 0.5, 0.6, 0.7 }, damage = 1 },
+    -- Metralla: si todas las recámaras de su disparo (2 o más) hacen daño, quema burn_turns turnos.
+    metralla = { name = "Metralla", letter = "M", color = { 0.6, 0.55, 0.35 }, damage = 1, burn_turns = 2, burn_damage = 1 },
+    -- Trébol: si dispara en el disparo que sigue a un giro voluntario del mismo turno, devuelve
+    -- refund_spins giros (sin pasar de los del arma).
+    trebol = { name = "Trébol", letter = "T", color = { 0.35, 0.7, 0.4 }, damage = 2, refund_spins = 1 },
 }

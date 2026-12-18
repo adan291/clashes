@@ -4,6 +4,7 @@
 -- combatiente es una tabla { side, hp, max_hp, shield, burn_turns, fuses, next_bonus, cylinder,
 -- dodge, lassoed }. dodge = Esquiva pendiente; lassoed = su siguiente disparo es clic (Lazo).
 -- Muta shooter y target. No emite "fire" (lo emite el duelo) ni decide el fin del duelo.
+-- ctx.volley_of: recámaras del disparo en curso (1 por defecto); lo lee Postas.
 --
 -- Orden de cálculo del daño: base, más bonificaciones (Rebote), menos escudo, a la salud.
 -- El bonus de Rebote lo consumen solo las balas que hacen daño en el momento del disparo.
@@ -146,9 +147,42 @@ function resolvers.lazo(ctx, events, d)
     tg.lassoed = true
 end
 
+-- Balas de arma (Spec 012 R5). Lo que depende del disparo entero o del tambor (recarga gratis del
+-- Cierre, quemadura de la Metralla, giro devuelto del Trébol) lo aplica el duelo; aquí solo el impacto.
+-- Postas: en un disparo de 2 o más recámaras (ctx.volley_of, "descarga doble") emite
+-- { type = "bullet_effect", who, effect = "triple", hits } y hace hits_double impactos de damage,
+-- cada uno contra el escudo que quede; el bonus de Rebote y la cadena, al primero (como Doble).
+function resolvers.postas(ctx, events, d)
+    if (ctx.volley_of or 1) < 2 then
+        hit(ctx, events, d.damage)
+        return
+    end
+    events[#events + 1] = { type = "bullet_effect", who = ctx.shooter.side, effect = "triple", hits = d.hits_double }
+    local rebote, ex = take_bonus(ctx.shooter), extra(ctx)
+    for i = 1, d.hits_double do
+        local r, e = (i == 1 and rebote or 0), (i == 1 and ex or 0)
+        local ev = M.deal_damage(ctx.target, d.damage + r + e)
+        ev.parts = { base = d.damage, rebote = r, extra = e }
+        events[#events + 1] = ev
+    end
+end
+
+function resolvers.cierre(ctx, events, d)
+    hit(ctx, events, d.damage)
+end
+
+function resolvers.metralla(ctx, events, d)
+    hit(ctx, events, d.damage)
+end
+
+function resolvers.trebol(ctx, events, d)
+    hit(ctx, events, d.damage)
+end
+
 -- Balas cuyo resolutor gasta el bonus de Rebote (las que hacen daño al disparar). Una prueba
 -- lo contrasta con cada resolutor: si se añade una bala, hay que ponerla aquí si lo gasta.
-local CONSUMES = { plomo = true, rebote = true, doble = true, fuego = true, punta_hueca = true, plata = true, lazo = true }
+local CONSUMES = { plomo = true, rebote = true, doble = true, fuego = true, punta_hueca = true, plata = true, lazo = true,
+    postas = true, cierre = true, metralla = true, trebol = true }
 
 function M.consumes_bonus(id)
     return CONSUMES[id] == true

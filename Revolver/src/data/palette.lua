@@ -55,6 +55,11 @@ M.bala = {
     esquiva = { 0.20, 0.72, 0.70 },
     whisky = { 0.62, 0.36, 0.12 },
     lazo = { 0.82, 0.68, 0.40 },
+    -- balas de arma (Spec 012 R5), provisionales hasta la tarea 13
+    postas = { 0.40, 0.36, 0.33 },
+    cierre = { 0.42, 0.56, 0.72 },
+    metralla = { 0.58, 0.52, 0.28 },
+    trebol = { 0.16, 0.50, 0.30 },
 }
 
 return M

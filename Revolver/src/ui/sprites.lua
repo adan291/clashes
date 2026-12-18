@@ -16,13 +16,15 @@ M.MAP = {
 
 -- Orden fijo de las balas para recorrerlas (hoja de prueba, pruebas).
 M.BULLETS = { "plomo", "fogueo", "rebote", "doble", "fuego", "dinamita", "punta_hueca", "plata",
-    "esquiva", "whisky", "lazo" }
+    "esquiva", "whisky", "lazo", "postas", "cierre", "metralla", "trebol" }
 
 -- Icono de efecto de cada bala.
 M.ICON_OF = {
     plomo = "damage", fogueo = "shield", rebote = "bonus", doble = "hits",
     fuego = "burn", dinamita = "fuse", punta_hueca = "no_shield", plata = "per_empty",
     esquiva = "dodge", whisky = "heal", lazo = "lasso",
+    -- Balas de arma (Spec 012 R5): provisionales, la tarea 13 las revisa en pantalla.
+    postas = "pellets", cierre = "free_reload", metralla = "shrapnel", trebol = "refund_spin",
 }
 
 -- Icono de cada condición del duelo (Spec 004 R3.3).
@@ -128,6 +130,42 @@ local TIPS = {
         ".kc...ck.",
         "..kcwck..",
         ".kwcccck.",
+        ".kwcccck.",
+        ".kkkkkkk.",
+    },
+    postas = { -- perdigones asomando
+        ".........",
+        "..k.k.k..",
+        ".kckckck.",
+        "..k.k.k..",
+        ".kkkkkkk.",
+        ".kwcccck.",
+        ".kkkkkkk.",
+    },
+    cierre = { -- punta corta con cerrojo
+        "...kkk...",
+        "..kwcck..",
+        ".kkkkkkk.",
+        ".kwcccck.",
+        ".kwcccck.",
+        ".kwcccck.",
+        ".kkkkkkk.",
+    },
+    metralla = { -- punta mellada
+        ".k.k.k.k.",
+        ".kckckck.",
+        ".kcwcwck.",
+        ".kwcccck.",
+        ".kwcccck.",
+        ".kwcccck.",
+        ".kkkkkkk.",
+    },
+    trebol = { -- punta en trébol
+        "...kkk...",
+        "..kcwck..",
+        ".kkkckkk.",
+        "kcwkckcwk",
+        ".kkcccck.",
         ".kwcccck.",
         ".kkkkkkk.",
     },
@@ -269,6 +307,50 @@ local ICONS = {
         "...kHk...",
         "....kHk..",
         ".....kk..",
+    },
+    pellets = { -- perdigones (Postas)
+        ".........",
+        "..kk.....",
+        ".kAak....",
+        ".kaek.kk.",
+        "..kk.kAak",
+        "..kk.kaek",
+        ".kAak.kk.",
+        ".kaek....",
+        "..kk.....",
+    },
+    free_reload = { -- rayo: recarga sin perder el turno (Cierre)
+        "....kkkk.",
+        "...kyyk..",
+        "..kyyk...",
+        ".kyyykkk.",
+        ".kkkyyyk.",
+        "...kyyk..",
+        "..kyyk...",
+        ".kyk.....",
+        ".kk......",
+    },
+    shrapnel = { -- estallido de esquirlas (Metralla)
+        "k.......k",
+        ".k.k.k.k.",
+        "..kaAak..",
+        ".kaRRRak.",
+        "kkARyRAkk",
+        ".kaRRRak.",
+        "..kaAak..",
+        ".k.k.k.k.",
+        "k.......k",
+    },
+    refund_spin = { -- trébol de cuatro hojas (Trébol)
+        ".kk...kk.",
+        "kggk.kggk",
+        "kgggkgggk",
+        ".kgggggk.",
+        "..kgggk..",
+        ".kgggggk.",
+        "kgggkgggk",
+        "kggk.kggk",
+        ".kk.k.kk.",
     },
     ambush = { -- Emboscada: ojo entre matorrales
         ".........",

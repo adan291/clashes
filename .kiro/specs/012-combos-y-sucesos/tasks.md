@@ -98,7 +98,7 @@ Si una tarea en Auto falla dos veces en lo mismo, repetirla en Opus.
   - Comprobación: `check.ps1` y captura tras dos giros.
   - _R4.2_
 
-- [ ] 12. Balas de arma: reglas
+- [x] 12. Balas de arma: reglas
   - Postas, Cierre, Metralla y Trébol en `src/data/bullets.lua` y su resolución en las reglas, sin nombrar armas. Evento `bullet_effect`; `reload` con `free = true` para el Cierre.
   - Pruebas: Postas con un caño y en descarga doble (escudo por impacto); Cierre como última de la fila y no última, sin acumular; Metralla con la ráfaga entera con daño y con un impacto parado por escudo; Trébol tras giro voluntario del mismo turno y tras giro de recarga (no devuelve); cada una en un tambor de otra arma se resuelve igual; determinismo.
   - Comprobación: `check.ps1`.
