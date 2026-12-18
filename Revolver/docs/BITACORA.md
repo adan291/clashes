@@ -2482,3 +2482,64 @@ La bala de cada arma sale en la recompensa de su arma (R5.1, R5.3, R5.7, D-139).
 | `& "C:\Program Files\LOVE\lovec.exe" Revolver --char chico --weapon W --seed 2 --duel 2 --reward --frames 30 --shot t13_W_s2.png` (W = revolver, shotgun, carbine, gatling) | RUN OK; la tarjeta 1 es Trébol, Postas, Cierre y Metralla; copias en `.agents/tasks/spec012-t13/recompensa_W.png` |
 
 Capturas miradas: cartucho, nombre y descripción (3 líneas) caben en la tarjeta sin pisar el titular ni el botón [1] Elegir. Con la frase de R5.2 el Cierre ocupaba 4 líneas y pisaba el botón: por eso se acortó. Sin comprobar: la tarjeta estrecha de jefe (4 ofertas) con una bala de arma (semillas 1 y 2 del duelo 6 con Carabina no la sacan; por longitud, 59 letras, debería caber en 3 líneas como la Plata) y las líneas de registro en el duelo en pantalla (solo por pruebas). Falta: tarea 14 (medida). Commit no hecho.
+## Spec 012, tarea 14: Simulación: informe nuevo
+`--sim` añade la sección de la Spec 012 (R6.1) tras el desbloqueo de armas: sucesos (R2.12), combos (R3.9), cierres sin girar (R4.3), balas de arma (R5.8) y recargas de La Viuda. Sin cambiar reglas ni números (`rules_version` sigue en 9).
+- `src/rules/bot.lua` (`play_run`): cuenta con los eventos avisos y pagos por suceso y lado (bala o castigo, salud perdida por castigo de salud), activaciones de cada combo por lado, disparos del jugador con combo y su daño (la mecha de una Dinamita con Mecha corta se sigue con una copia de la cuenta de mechas, así que su daño va al disparo que la encendió), cierres sin girar (`spin` con `held`), recargas con `live_left = 1`, recargas con `free` y `bullet_effect` del jugador (sin los `free_reload` con `already`). Además cuenta avisos y pagos con `d.incident` al acabar cada duelo, para cuadrar.
+- Cambio de medida: el daño de quemadura al rival va a la bala que la puso (Fuego o Metralla; la del Granero pagado con castigo, a ninguna). Antes todo iba al Fuego. Cambia algo la línea del Fuego en "Balas con el bot de valores variables" (la Metralla no sale con el revólver, sí el Granero).
+- `src/rules/sim.lua`: cada entrada lleva `detail` (sumas de sus partidas); `Sim.by_weapon` y `Sim.format_spec012`. `main.lua` lo imprime.
+- Pruebas: `tests/test_sim_informe.lua` (4 nuevas): con 20 partidas por personaje y arma el informe sale con sus secciones y sin divisiones por cero; avisos y pagos de los eventos = los del estado de cada duelo, por lado y método, y nadie paga más que avisos; disparos y daño con combo no pasan del total y salen de activaciones; recargas con 1 bala solo con `forced_reload_at`; recargas gratis no pasan de los Cierres; cierres sin girar = recargas con `hold` del registro de la partida. `tests/test_preservacion_bonos.lua`: la huella de `Sim.run` deja fuera `detail` (tabla; antes daba la dirección de memoria).
+| Comando | Resultado |
+| --- | --- |
+| `& "C:\Program Files\LOVE\lovec.exe" Revolver --test` | 932 correctas, 0 fallidas, 71 archivos (antes 928) |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File Revolver\tools\check.ps1` (incluye `--sim 2000`) | TODO CORRECTO; avisos FUERA DE RANGO de siempre (curva, relación de armas 2,71, tope PvP de El Predicador con Recortada y La Viuda con Trilladora) |
+Salida nueva de `--sim 2000` (copiada de la de `check.ps1`):
+```
+Sucesos (Spec 012 R2.12, 2000 partidas por personaje y arma):
+  Revólver   duelos con suceso:  17.9% (13199 de 73841)
+  Recortada   duelos con suceso:  18.4% (17165 de 93228)
+  Carabina    duelos con suceso:  19.4% (17431 de 89987)
+  Trilladora  duelos con suceso:  12.3% (23254 de 189669)
+  Suceso (todas)     Avisos Jugador bala   castigo  sin cobrar  Rival bala   castigo Salud perd./aviso
+  bandidos            17520         6501      5160        5859       14947       111             0.57
+  estampida           17602          532      9924        7146        9955      5097             1.67
+  granero             18182         2007      9975        6200       15554       135             0.00
+  cazarrecompensas    17745         8174      3821        5750       15282        27             0.82
+  (sin cobrar: avisos cuyo duelo acabó antes del turno de pago del jugador; salud perdida del jugador por castigo de salud)
+Combos (R3.9) por cada 100 duelos, jugador / rival:
+  Revólver   mecha_corta 70.3 / 9.5   nudo 0.0 / 0.0   salto_plata 2.3 / 1.0
+  Recortada   mecha_corta 35.5 / 8.7   nudo 0.0 / 0.0   salto_plata 0.0 / 1.0
+  Carabina    mecha_corta 69.4 / 10.0   nudo 0.0 / 0.0   salto_plata 1.0 / 1.1
+  Trilladora  mecha_corta 99.4 / 6.0   nudo 0.1 / 0.0   salto_plata 1.5 / 1.3
+  Daño por aparición con combo y sin él (la mecha cuenta para su Dinamita):
+  Arma        Bala         Con combo Daño/disp.  x Plomo Sin combo Daño/disp.  x Plomo
+  Revólver   Dinamita         44357       5.30     2.63     61363       3.85     1.91
+  Revólver   Punta hueca          4       4.75     2.36     22232       4.08     2.02
+  Revólver   Plata             1691       3.93     1.95     18558       2.58     1.28
+  Recortada   Dinamita         33133       4.41     2.25    253971       3.82     1.94
+  Recortada   Punta hueca          6       4.00     2.04      9268       3.87     1.97
+  Recortada   Plata                0       0.00        -     11163       1.55     0.79
+  Carabina    Dinamita         62468       4.72     2.28     76271       3.74     1.80
+  Carabina    Punta hueca          1       6.00     2.89     21555       4.10     1.97
+  Carabina    Plata              891       3.47     1.67     16733       3.53     1.70
+  Trilladora  Dinamita        166350       4.75     2.34    393905       2.20     1.08
+  Trilladora  Punta hueca        125       4.00     1.97     32902       3.79     1.87
+  Trilladora  Plata             2789       3.89     1.92     27296       3.39     1.67
+Cierres sin girar (R4.3) por duelo:
+  Revólver   El Chico 0.21; El Tahúr 0.32; La Viuda 0.37; Juana Desastre 0.29; El Predicador 0.27
+  Recortada   El Chico 0.00; El Tahúr 0.00; La Viuda 0.00; Juana Desastre 0.00; El Predicador 0.00
+  Carabina    El Chico 0.00; El Tahúr 0.00; La Viuda 0.00; Juana Desastre 0.00; El Predicador 0.00
+  Trilladora  El Chico 0.00; El Tahúr 0.00; La Viuda 0.00; Juana Desastre 0.00; El Predicador 0.00
+Balas de arma (R5.8):
+  Arma        Bala       Ofrecida  Elegida  % elegida  Disparos Daño/disp.  x Plomo  Efectos
+  Revólver   Trébol       19566      618       3.2%      1281       2.13     1.06  refund_spin 34
+  Recortada   Postas        25834     4455      17.2%      7323       3.00     1.53  triple 7481
+  Carabina    Cierre        24736      737       3.0%      1345       1.24     0.60  recargas gratis usadas 0
+  Trilladora  Metralla      56730     6536      11.5%     14699       1.40     0.69  burn 4397
+Recarga en la última bala (R6.1), personajes con forced_reload_at:
+  La Viuda / Revólver        recargas/duelo: 0.78   con 1 bala viva: 11085 (0.78 por duelo, 99.0% de las recargas)
+  La Viuda / Recortada        recargas/duelo: 2.91   con 1 bala viva: 0 (0.00 por duelo, 0.0% de las recargas)
+  La Viuda / Carabina         recargas/duelo: 0.46   con 1 bala viva: 7784 (0.46 por duelo, 100.0% de las recargas)
+  La Viuda / Trilladora       recargas/duelo: 0.31   con 1 bala viva: 1459 (0.04 por duelo, 12.3% de las recargas)
+```
+Lectura para la tarea 15 (sin tocar nada aquí): la Dinamita con Mecha corta hace 2,25 a 2,63 veces el Plomo por aparición y sin combo ya roza 2 con revólver (R3.9 pide como mucho el doble). El Nudo casi no sale (el rival rara vez tiene escudo al disparar la Punta hueca). El Cierre no da ninguna recarga gratis en 1345 disparos: el bot no lo deja de último en la fila. El Trébol se elige el 3,2 % y solo recupera 34 giros. El Granero no quita salud (castigo de quemadura). Los "sin cobrar" son avisos en duelos que acabaron antes del turno de pago.
+Sin comprobar: nada en pantalla (la tarea no la toca). Las columnas con "Revólver" quedan una letra corridas porque `%-11s` cuenta bytes (igual que el resto del informe). Falta: tarea 15. Commit no hecho.

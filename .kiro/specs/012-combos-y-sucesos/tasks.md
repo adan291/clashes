@@ -110,7 +110,7 @@ Si una tarea en Auto falla dos veces en lo mismo, repetirla en Opus.
   - Comprobación: `check.ps1` y captura de una recompensa con la bala de arma (`--char chico` con cada arma, `--reward`).
   - _R5.1, R5.3, R5.7_
 
-- [ ] 14. Simulación: informe nuevo
+- [x] 14. Simulación: informe nuevo
   - `--sim` informa sucesos, combos, cierres sin girar, balas de arma y las recargas de La Viuda (R6.1). Sin cambiar números.
   - Prueba: el informe sale con 20 partidas sin errores y sus totales cuadran (por ejemplo, pagos = sucesos avisados que llegaron a cobrarse).
   - Comprobación: `check.ps1` y salida de `--sim 2000` en `BITACORA.md`.

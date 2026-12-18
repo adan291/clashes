@@ -6,6 +6,10 @@ local Weapons = require("src.data.weapons")
 local Townsfolk = require("src.data.townsfolk")
 local Curve = require("src.data.curve")
 local Rng = require("src.rules.rng")
+local Incidents = require("src.data.incidents")
+local ComboData = require("src.data.combos")
+local BulletData = require("src.data.bullets")
+local WeaponPool = require("src.data.run").weapon_pool
 
 local M = {}
 
@@ -35,8 +39,22 @@ local function median(list)
     return (s[k / 2] + s[k / 2 + 1]) / 2
 end
 
+-- Suma en dst los números de src, también en tablas anidadas (lo demás se ignora).
+local function add_into(dst, src)
+    for k, v in pairs(src) do
+        if type(v) == "number" then dst[k] = (dst[k] or 0) + v
+        elseif type(v) == "table" then
+            if type(dst[k]) ~= "table" then dst[k] = {} end
+            add_into(dst[k], v)
+        end
+    end
+    return dst
+end
+
 -- weapons (Spec 006 R3.4): lista de ids de arma; por defecto solo el arma por defecto. El informe
 -- recorre arma a arma y, dentro, los personajes; cada entrada lleva weapon y weapon_name.
+-- detail (Spec 012 R6.1): sumas de las partidas de la entrada, con los campos de Bot.play_run
+-- incidents, combos, bullets, holds, live1_reloads, free_reloads, effects, reloads y duels.
 function M.run(n, random, weapons)
     local report = {}
     for _, wid in ipairs(weapons or { Weapons.default }) do
@@ -44,8 +62,12 @@ function M.run(n, random, weapons)
         local streaks, max_streak, turns, dealt, taken, d1, d2 = 0, 0, 0, 0, 0, 0, 0
         local duels, reloads, max_shot, max_bullet, max_seed = 0, 0, 0, nil, nil
         local all, boss1, over20, lost_at = {}, 0, 0, {}
+        local detail = {}
         for seed = 1, n do
             local s = Bot.play_run(id, seed, random, wid)
+            add_into(detail, { incidents = s.incidents, combos = s.combos, bullets = s.bullets, holds = s.holds,
+                live1_reloads = s.live1_reloads, free_reloads = s.free_reloads, effects = s.effects,
+                reloads = s.reloads, duels = s.duels })
             all[#all + 1] = s.duels_won
             if s.duels_won >= M.FIRST_BOSS then boss1 = boss1 + 1 end
             if s.duels_won > M.LONG_STREAK then over20 = over20 + 1 end
@@ -91,6 +113,7 @@ function M.run(n, random, weapons)
             max_shot = max_shot,
             max_shot_bullet = max_bullet,
             max_shot_seed = max_seed,
+            detail = detail,
         }
     end
     end
@@ -353,6 +376,125 @@ function M.format_pvp(report)
             line = line .. string.format("  FUERA DE RANGO (máx. %d%%)", Curve.pvp_cap_max)
         end
         lines[#lines + 1] = line
+    end
+    return table.concat(lines, "\n")
+end
+
+-- Spec 012 R6.1: detail de las entradas del informe sumado por arma, en el orden del informe.
+-- Devuelve una lista de { weapon, name, detail, entries }.
+function M.by_weapon(report)
+    local out, at = {}, {}
+    for _, r in ipairs(report) do
+        local w = at[r.weapon]
+        if not w then
+            w = { weapon = r.weapon, name = r.weapon_name, detail = {}, entries = {} }
+            at[r.weapon] = w
+            out[#out + 1] = w
+        end
+        add_into(w.detail, r.detail)
+        w.entries[#w.entries + 1] = r
+    end
+    return out
+end
+
+local function per_shot(b)
+    return b and b.shots > 0 and b.damage / b.shots or 0
+end
+
+local function times(x, base)
+    return base > 0 and string.format("%.2f", x / base) or "-"
+end
+
+-- Informe de la Spec 012 (R6.1): sucesos (R2.12), combos (R3.9), cierres sin girar (R4.3), balas
+-- de arma (R5.8) y recargas del personaje con forced_reload_at (La Viuda). Lo del jugador salvo
+-- donde dice "rival". "Daño/disp." y "x Plomo" como en el informe de balas, con la misma arma.
+function M.format_spec012(report)
+    local weapons = M.by_weapon(report)
+    local lines = { string.format("Sucesos (Spec 012 R2.12, %d partidas por personaje y arma):",
+        report[1] and report[1].games or 0) }
+    local all = {}
+    for _, w in ipairs(weapons) do
+        local inc, duels = w.detail.incidents, w.detail.duels
+        lines[#lines + 1] = string.format("  %-11s duelos con suceso: %5.1f%% (%d de %d)", w.name,
+            pct(inc.warned, duels), inc.warned, duels)
+        add_into(all, inc)
+    end
+    lines[#lines + 1] = string.format("  %-17s %7s %12s %9s %11s %11s %9s %16s", "Suceso (todas)", "Avisos",
+        "Jugador bala", "castigo", "sin cobrar", "Rival bala", "castigo", "Salud perd./aviso")
+    for _, id in ipairs(Incidents.list) do
+        local b = all.by[id]
+        local paid = b.player.bullet + b.player.penalty
+        lines[#lines + 1] = string.format("  %-17s %7d %12d %9d %11d %11d %9d %16.2f", id, b.warned,
+            b.player.bullet, b.player.penalty, b.warned - paid, b.rival.bullet, b.rival.penalty,
+            b.warned > 0 and b.hp_lost.player / b.warned or 0)
+    end
+    lines[#lines + 1] = "  (sin cobrar: avisos cuyo duelo acabó antes del turno de pago del jugador; salud perdida del jugador por castigo de salud)"
+
+    lines[#lines + 1] = "Combos (R3.9) por cada 100 duelos, jugador / rival:"
+    for _, w in ipairs(weapons) do
+        local parts, duels = {}, w.detail.duels
+        for _, id in ipairs(ComboData.order) do
+            local c = w.detail.combos[id]
+            parts[#parts + 1] = string.format("%s %.1f / %.1f", id, pct(c.player, duels), pct(c.rival, duels))
+        end
+        lines[#lines + 1] = string.format("  %-11s %s", w.name, table.concat(parts, "   "))
+    end
+    lines[#lines + 1] = "  Daño por aparición con combo y sin él (la mecha cuenta para su Dinamita):"
+    lines[#lines + 1] = string.format("  %-11s %-12s %9s %10s %8s %9s %10s %8s", "Arma", "Bala", "Con combo",
+        "Daño/disp.", "x Plomo", "Sin combo", "Daño/disp.", "x Plomo")
+    for _, w in ipairs(weapons) do
+        local base = per_shot(w.detail.bullets.plomo)
+        for _, id in ipairs(ComboData.order) do
+            local bullet = ComboData[id].bullet
+            local b = w.detail.bullets[bullet] or { shots = 0, damage = 0, shots_combo = 0, damage_combo = 0 }
+            local wc = b.shots_combo > 0 and b.damage_combo / b.shots_combo or 0
+            local ns = b.shots - b.shots_combo
+            local nc = ns > 0 and (b.damage - b.damage_combo) / ns or 0
+            lines[#lines + 1] = string.format("  %-11s %-12s %9d %10.2f %8s %9d %10.2f %8s", w.name,
+                BulletData[bullet].name, b.shots_combo, wc, b.shots_combo > 0 and times(wc, base) or "-",
+                ns, nc, ns > 0 and times(nc, base) or "-")
+        end
+    end
+
+    lines[#lines + 1] = "Cierres sin girar (R4.3) por duelo:"
+    for _, w in ipairs(weapons) do
+        local parts = {}
+        for _, r in ipairs(w.entries) do
+            parts[#parts + 1] = string.format("%s %.2f", r.name, r.detail.duels > 0 and r.detail.holds / r.detail.duels or 0)
+        end
+        lines[#lines + 1] = string.format("  %-11s %s", w.name, table.concat(parts, "; "))
+    end
+
+    lines[#lines + 1] = "Balas de arma (R5.8):"
+    lines[#lines + 1] = string.format("  %-11s %-9s %9s %8s %10s %9s %10s %8s  %s", "Arma", "Bala", "Ofrecida",
+        "Elegida", "% elegida", "Disparos", "Daño/disp.", "x Plomo", "Efectos")
+    for _, w in ipairs(weapons) do
+        local base = per_shot(w.detail.bullets.plomo)
+        for _, bullet in ipairs(WeaponPool[w.weapon] or {}) do
+            local b = w.detail.bullets[bullet] or { shots = 0, damage = 0, offered = 0, picked = 0 }
+            local fx = {}
+            for k, v in pairs(w.detail.effects) do
+                local bid, effect = k:match("^(.-)/(.+)$")
+                if bid == bullet then fx[#fx + 1] = string.format("%s %d", effect, v) end
+            end
+            table.sort(fx)
+            if bullet == "cierre" then fx[#fx + 1] = string.format("recargas gratis usadas %d", w.detail.free_reloads) end
+            lines[#lines + 1] = string.format("  %-11s %-9s %9d %8d %9.1f%% %9d %10.2f %8s  %s", w.name,
+                BulletData[bullet].name, b.offered, b.picked, pct(b.picked, b.offered), b.shots, per_shot(b),
+                b.shots > 0 and times(per_shot(b), base) or "-", #fx > 0 and table.concat(fx, ", ") or "-")
+        end
+    end
+
+    lines[#lines + 1] = "Recarga en la última bala (R6.1), personajes con forced_reload_at:"
+    for _, w in ipairs(weapons) do
+        for _, r in ipairs(w.entries) do
+            if Characters[r.id].forced_reload_at then
+                local d = r.detail
+                lines[#lines + 1] = string.format("  %-27s recargas/duelo: %.2f   con 1 bala viva: %d (%.2f por duelo, %.1f%% de las recargas)",
+                    r.name .. " / " .. r.weapon_name, d.duels > 0 and d.reloads / d.duels or 0, d.live1_reloads,
+                    d.duels > 0 and d.live1_reloads / d.duels or 0, pct(d.live1_reloads, d.reloads))
+            end
+        end
     end
     return table.concat(lines, "\n")
 end

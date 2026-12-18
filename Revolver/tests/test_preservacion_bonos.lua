@@ -109,7 +109,8 @@ local function sim_print()
         -- comprobando que los números del revólver no cambian.
         for k in pairs(r) do
             -- streaks (Spec 009, tarea 7) es la lista cruda de rachas: ya la resumen la mediana y demás.
-            if k ~= "weapon" and k ~= "weapon_name" and k ~= "streaks" then keys[#keys + 1] = k end
+            -- detail (Spec 012, tarea 14) son las sumas del informe nuevo, en una tabla.
+            if k ~= "weapon" and k ~= "weapon_name" and k ~= "streaks" and k ~= "detail" then keys[#keys + 1] = k end
         end
         table.sort(keys)
         local cells = {}

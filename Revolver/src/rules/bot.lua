@@ -613,31 +613,108 @@ function M.play_run(character_id, seed, random, weapon_id, photos, max_streak)
         or Run.new(character_id, weapon_id or Weapons.default, seed)
     local rng = random and Rng.new(seed) or nil
     local events = M.load_and_spin(run, rng)
+    -- Spec 012 R6.1 (informe de --sim), todo contado con los eventos:
+    --   incidents = { warned, by = { [id] = { warned, player = { bullet, penalty }, rival = {...},
+    --     hp_lost = { player, rival } } }, state = { warned, player = {...}, rival = {...} } }
+    --     state se cuenta con d.incident al acabar cada duelo (avisos y pagos), para cuadrar.
+    --   combos = { [id] = { player, rival } } activaciones; bullets[id].shots_combo y damage_combo:
+    --     disparos del jugador que activaron un combo y su daño (con la mecha de esa Dinamita).
+    --   holds: cierres sin girar del jugador. live1_reloads: recargas del jugador con 1 bala viva.
+    --   free_reloads: recargas del jugador con free = true (Cierre). effects = { ["bala/efecto"] = n }
+    --     de los bullet_effect del jugador (sin los free_reload con already, que no añaden nada).
+    local inc0 = function() return { bullet = 0, penalty = 0 } end
     local stats = { result = nil, duels_won = 0, duels = 1, player_turns = 0, damage_dealt = 0, damage_taken = 0,
         reloads = 0, max_shot = 0, max_shot_bullet = nil, wanted_fought = 0, wanted_won = 0,
-        bullets = {} } -- por bala: shots (disparos), damage (al rival), offered y picked (recompensas)
+        bullets = {}, -- por bala: shots (disparos), damage (al rival), offered y picked (recompensas)
+        incidents = { warned = 0, by = {}, state = { warned = 0, player = inc0(), rival = inc0() } },
+        combos = {}, holds = 0, live1_reloads = 0, free_reloads = 0, effects = {} }
+    for _, id in ipairs(Incidents.list) do
+        stats.incidents.by[id] = { warned = 0, player = inc0(), rival = inc0(), hp_lost = { player = 0, rival = 0 } }
+    end
+    for _, id in ipairs(ComboData.order) do stats.combos[id] = { player = 0, rival = 0 } end
     local function per(id)
         local b = stats.bullets[id]
-        if not b then b = { shots = 0, damage = 0, offered = 0, picked = 0 }; stats.bullets[id] = b end
+        if not b then
+            b = { shots = 0, damage = 0, offered = 0, picked = 0, shots_combo = 0, damage_combo = 0 }
+            stats.bullets[id] = b
+        end
         return b
     end
-    local shot, shot_bullet = nil, nil
+    local shot, shot_bullet, shot_combo = nil, nil, false
+    -- Mechas del jugador ({ turns, combo }) que copian la cuenta del duelo, para saber si la que
+    -- estalla vino de un combo; due: las que estallan en este turno, en orden. rival_burn: bala de
+    -- la quemadura actual del rival (la última la renueva; la de un suceso no es de ninguna bala).
+    local fuses, due, rival_burn = {}, {}, nil
     local function count(list)
         for _, e in ipairs(list) do
-            if e.type == "turn" and e.who == "player" then stats.player_turns = stats.player_turns + 1 end
-            if e.type == "reload" and e.who == "player" then stats.reloads = stats.reloads + 1 end
+            if e.type == "turn" and e.who == "player" then
+                stats.player_turns = stats.player_turns + 1
+                local left = {}
+                due = {}
+                for _, f in ipairs(fuses) do
+                    f.turns = f.turns - 1
+                    if f.turns <= 0 then due[#due + 1] = f else left[#left + 1] = f end
+                end
+                fuses = left
+            end
+            if e.type == "reload" and e.who == "player" then
+                stats.reloads = stats.reloads + 1
+                if e.live_left == 1 then stats.live1_reloads = stats.live1_reloads + 1 end
+                if e.free then stats.free_reloads = stats.free_reloads + 1 end
+            end
             if e.type == "fire" or e.type == "turn" then
                 shot = (e.type == "fire" and e.who == "player") and 0 or nil
                 shot_bullet = e.bullet
+                shot_combo = false
                 if shot and e.bullet then per(e.bullet).shots = per(e.bullet).shots + 1 end
+            end
+            if e.type == "combo" then
+                local c = stats.combos[e.combo]
+                c[e.who] = c[e.who] + 1
+                -- El doble de El Chico puede activar dos veces en un disparo: cuenta una aparición.
+                if e.who == "player" and shot and shot_bullet and not shot_combo then
+                    per(shot_bullet).shots_combo = per(shot_bullet).shots_combo + 1
+                end
+                if e.who == "player" and shot then shot_combo = true end
+            end
+            if e.type == "fuse" and e.target == "rival" and not e.capped then
+                fuses[#fuses + 1] = { turns = e.turns, combo = shot_combo }
+            end
+            if e.type == "burn" and e.target == "rival" then
+                rival_burn = (not e.incident) and (e.bullet or "fuego") or nil
+            end
+            if e.type == "spin" and e.who == "player" and e.held then stats.holds = stats.holds + 1 end
+            if e.type == "bullet_effect" and e.who == "player" and not e.already then
+                local k = e.bullet .. "/" .. e.effect
+                stats.effects[k] = (stats.effects[k] or 0) + 1
+            end
+            if e.type == "incident_warn" then
+                stats.incidents.warned = stats.incidents.warned + 1
+                stats.incidents.by[e.id].warned = stats.incidents.by[e.id].warned + 1
+            end
+            if e.type == "incident_pay" then
+                local b = stats.incidents.by[e.id]
+                b[e.who][e.method] = b[e.who][e.method] + 1
+                if e.method == "penalty" and Incidents[e.id].penalty.hp then
+                    b.hp_lost[e.who] = b.hp_lost[e.who] + e.amount
+                end
             end
             if e.type == "damage" then
                 if e.target == "rival" then
                     stats.damage_dealt = stats.damage_dealt + e.amount
-                    -- Daño por bala: la del disparo; la mecha es de la Dinamita y la quemadura del Fuego.
-                    local owner = (e.cause == "fuse" and "dinamita") or (e.cause == "burn" and "fuego")
+                    -- Daño por bala: la del disparo; la mecha es de la Dinamita y la quemadura, de la
+                    -- bala que la puso (Fuego o Metralla).
+                    local owner = (e.cause == "fuse" and "dinamita") or (e.cause == "burn" and rival_burn)
                         or (not e.cause and shot and shot_bullet) or nil
-                    if owner then per(owner).damage = per(owner).damage + e.amount end
+                    local combo = (not e.cause and shot and shot_combo) or false
+                    if e.cause == "fuse" then
+                        local f = table.remove(due, 1)
+                        combo = f and f.combo or false
+                    end
+                    if owner then
+                        per(owner).damage = per(owner).damage + e.amount
+                        if combo then per(owner).damage_combo = per(owner).damage_combo + e.amount end
+                    end
                     if shot and not e.cause then
                         shot = shot + e.amount
                         if shot > stats.max_shot then stats.max_shot, stats.max_shot_bullet = shot, shot_bullet end
@@ -646,6 +723,17 @@ function M.play_run(character_id, seed, random, weapon_id, photos, max_streak)
                     stats.damage_taken = stats.damage_taken + e.amount
                 end
             end
+        end
+    end
+    -- Avisos y pagos según el estado del duelo al acabar (para cuadrar con los eventos).
+    local function count_state(d)
+        local inc = d.incident
+        if not (inc and inc.due) then return end
+        local st = stats.incidents.state
+        st.warned = st.warned + 1
+        for _, side in ipairs({ "player", "rival" }) do
+            local m = inc.paid[side]
+            if m then st[side][m] = st[side][m] + 1 end
         end
     end
     count(events)
@@ -657,7 +745,9 @@ function M.play_run(character_id, seed, random, weapon_id, photos, max_streak)
         end
         guard = guard + 1
         if guard > 1000 then error("la partida del bot no termina") end
-        count(M.play_duel(run.duel, rng))
+        local duel = run.duel
+        count(M.play_duel(duel, rng))
+        count_state(duel)
         -- play_duel devuelve eventos de las acciones; los de Duel.new ya se contaron.
         local wanted = run.opponent.most_wanted
         run:finish_duel()
@@ -679,6 +769,7 @@ function M.play_run(character_id, seed, random, weapon_id, photos, max_streak)
                 run:challenge(photo, most[photo])
             end
             stats.duels = stats.duels + 1
+            fuses, due, rival_burn = {}, {}, nil -- duelo nuevo: sin mechas ni quemaduras
             count(M.load_and_spin(run, rng))
         end
     end
