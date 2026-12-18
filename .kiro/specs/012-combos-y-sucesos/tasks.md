@@ -116,7 +116,7 @@ Si una tarea en Auto falla dos veces en lo mismo, repetirla en Opus.
   - Comprobación: `check.ps1` y salida de `--sim 2000` en `BITACORA.md`.
   - _R2.12, R3.9, R4.3, R5.8, R6.1_
 
-- [ ] 15. Medida y ajuste
+- [x] 15. Medida y ajuste
   - Ajustar solo números de `src/data/` (R6.3) hasta los objetivos de R6.2: curva R5.2, La Viuda (R1.8) y relación de armas de 2 como mucho. Cada cambio en `DECISIONES.md` con la medida antes y después. Decidir aquí la reserva de La Viuda si hizo falta. Si tras dos rondas la relación de armas sigue por encima de 2, parar y proponer (R6.4).
   - Comprobación: `check.ps1` y `--sim 2000` final en `BITACORA.md`.
   - _R6.2 a R6.5_

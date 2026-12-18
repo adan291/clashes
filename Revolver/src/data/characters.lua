@@ -37,7 +37,8 @@ return {
         trait = "free_forced_reload",
         -- Spec 012 R1: recarga obligatoria con esta cantidad de balas vivas o menos (tope
         -- capacidad - 2 del arma; con la Recortada queda en 0). Medido en la tarea 2: con 2 se pasa
-        -- (duelo 1 94,6 %); la reserva (hp 22 con 0) rompe la curva. Se decide en la tarea 15.
+        -- (duelo 1 94,6 %); la reserva (hp 22 con 0) rompe la curva. Tarea 15 (D-140): se queda en 1,
+        -- sin reserva.
         forced_reload_at = 1,
         trait_text = "Recarga gratis con 1 bala o ninguna; nunca por voluntad",
     },

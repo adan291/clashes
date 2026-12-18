@@ -102,7 +102,7 @@ El jugador elige arma en la selección (Q W E R), junto al personaje. Parámetro
 | Revólver | 6 en círculo | Sí | 2 | 1 recámara | 1 turno | +0 | Desde el principio |
 | Recortada | 2 caños independientes | No | 0 | Izquierdo, derecho o ambos (Espacio / D / F) | 1 turno | -2 | Mejor racha de 3 |
 | Carabina | 8 en fila, no circular | No (recargar vuelve a la 1) | 0 | 1 recámara | 1 turno | +0 | Mejor racha de 6 |
-| Trilladora | 9 en círculo (3 ráfagas, D-103) | No | 0 | 3 recámaras seguidas | 3 turnos | -2 | Mejor racha de 10 |
+| Trilladora | 9 en círculo (3 ráfagas, D-103) | No | 0 | 3 recámaras seguidas | 3 turnos | -9 (D-140) | Mejor racha de 10 |
 
 - Desbloqueo con la mejor racha de cualquier personaje. Las bloqueadas se ven en la selección con su condición.
 - **Arma no circular:** sin balas por delante del puntero, la recarga es obligatoria. La Recortada es la excepción: recarga solo cuando sus dos caños están gastados o vacíos.

@@ -10,6 +10,7 @@ local Bandolier = require("src.rules.bandolier")
 local Opponents = require("src.rules.opponents")
 local Events = require("src.rules.events")
 local Run = require("src.rules.run")
+local Health = require("src.rules.health")
 local Bot = require("src.rules.bot")
 local Rng = require("src.rules.rng")
 local S = {}
@@ -36,6 +37,14 @@ end
 function S.test_salud_subida_10()
     local base = { chico = 10, tahur = 11, viuda = 9, juana = 9, predicador = 9 }
     for id, hp in pairs(base) do t.eq(Characters[id].hp, hp + 10, id) end
+end
+function S.test_salud_real_con_la_trilladora()
+    -- D-140: Trilladora -9 de salud máxima; con los personajes de hoy (19 a 21), de 10 a 12.
+    local want = { chico = 11, tahur = 12, viuda = 10, juana = 10, predicador = 10 }
+    for _, id in ipairs(Characters.sim_order) do
+        local g = Run.new(id, "gatling", 1)
+        t.eq(Health.max(g), want[id], id); t.eq(g.hp, want[id], id .. " empieza llena")
+    end
 end
 
 function S.test_rivales_escalan_desde_el_duelo_2()

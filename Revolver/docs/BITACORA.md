@@ -2543,3 +2543,80 @@ Recarga en la última bala (R6.1), personajes con forced_reload_at:
 ```
 Lectura para la tarea 15 (sin tocar nada aquí): la Dinamita con Mecha corta hace 2,25 a 2,63 veces el Plomo por aparición y sin combo ya roza 2 con revólver (R3.9 pide como mucho el doble). El Nudo casi no sale (el rival rara vez tiene escudo al disparar la Punta hueca). El Cierre no da ninguna recarga gratis en 1345 disparos: el bot no lo deja de último en la fila. El Trébol se elige el 3,2 % y solo recupera 34 giros. El Granero no quita salud (castigo de quemadura). Los "sin cobrar" son avisos en duelos que acabaron antes del turno de pago.
 Sin comprobar: nada en pantalla (la tarea no la toca). Las columnas con "Revólver" quedan una letra corridas porque `%-11s` cuenta bytes (igual que el resto del informe). Falta: tarea 15. Commit no hecho.
+## Spec 012, tarea 15: Medida y ajuste
+Ajuste de números de `src/data/` frente a R6.2 (D-140). `rules_version` 9 -> 10.
+- `src/data/weapons.lua`: Trilladora `max_hp_mod` -2 -> -9 (salud de partida 10 a 12) y su texto `con` ("tienes 9 de salud menos"). Único número cambiado.
+- `src/data/characters.lua`: La Viuda se queda con `forced_reload_at = 1`, sin reserva (solo el comentario).
+- `src/data/versions.lua`: `rules = 10`. `docs/DISENO.md`: tabla de armas con -9. `tests/test_weapons_rules.lua`: la salud de la Trilladora esperada (-9; con la salud 10 de la carga de antes del bloque D queda en 1, el mínimo).
+- Rondas medidas con `--sim 2000` en copias temporales de `Revolver` (en `%TEMP%`, fuera del repositorio), cuatro a la vez; salidas en `.agents/tasks/spec012-t15/sim_*.txt` (`sim_r0` es el punto de partida):
+
+| Ronda | Cambio | Medianas con Trilladora | Relación (máx. 2) |
+| --- | --- | --- | --- |
+| 0 | ninguno (HEAD) | 17-19 | 2,71 (19/7) |
+| 1 | Trilladora -4 | 12-19 | 2,71 (19/7) |
+| 1 | Trilladora -6 | 8-17 | 2,43 (17/7) |
+| 1 | Trilladora -8 | 8-15 | 2,14 (15/7) |
+| 1 | revólver -1 y Trilladora -6 | 8-17 | 4,25 (17/4; Tahúr y Predicador con revólver bajan a 4) |
+| 2 | Trilladora -8 y recarga 4 | 8-11 | 1,57 (11/7) |
+| 2 | **Trilladora -9 (elegido)** | 8-13 | 1,86 (13/7) |
+| 2 | Trilladora -10 | 7-10 | 1,43 (10/7) |
+| 2 | Trilladora -10 y recarga 4 | 7-9 | 1,29 (9/7) |
+
+Se elige -9: el cambio más pequeño que cumple, en un solo número. La relación baja de 2 en la segunda ronda, así que no hace falta parar (R6.4).
+
+| Comando | Resultado |
+| --- | --- |
+| `& "C:\Program Files\LOVE\lovec.exe" Revolver --sim 2000` (punto de partida, antes de tocar nada) | relación 2,71 FUERA DE RANGO; salida en `.agents/tasks/spec012-t15/sim_r0.txt` |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File Revolver\tools\check.ps1` (primera vez) | 931 correctas, 1 fallida: `test_salud_maxima_y_arma_en_la_partida` esperaba 8 (salud con -2); corregida la prueba |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File Revolver\tools\check.ps1` (incluye `--sim 2000`) | 932 correctas, 0 fallidas, 71 archivos; TODO CORRECTO; avisos FUERA DE RANGO: curva del revólver (El Chico, El Tahúr, La Viuda, Juana) y tope PvP de El Predicador con Recortada 22,9 %. La relación de armas ya no sale fuera |
+
+`--sim 2000` final (copiado de la salida de `check.ps1`), frente a R6.2:
+```
+Racha mediana por personaje y arma:
+  Personaje        Revólver   Recortada    Carabina  Trilladora
+  El Chico               9.0         8.0         9.0        10.0
+  El Tahúr              7.0         8.0         9.0         8.0
+  La Viuda               7.0         8.0         8.0         9.0
+  Juana Desastre         7.0         8.0         8.0        13.0
+  El Predicador          7.0         8.0         8.0         8.0
+  mejor: Juana Desastre con Trilladora (13.0)   peor: El Tahúr con Revólver (7.0)   relación: 1.86 (máx. 2) OK
+  El Chico / Revólver        gana duelo 1 93.4%; gana duelo 2 88.5%; gana duelo 3 87.8%; pasa el jefe 1 76.6%; llega al duelo 10 58.8%; pasa a El Juez 20.8%
+  El Tahúr / Revólver       gana duelo 1 87.8%; gana duelo 2 77.5%; gana duelo 3 75.3%; pasa el jefe 1 55.5%; llega al duelo 10 39.5%; pasa a El Juez 9.5%
+  La Viuda / Revólver        gana duelo 1 92.3%; gana duelo 2 83.9%; gana duelo 3 82.7%; pasa el jefe 1 63.8%; llega al duelo 10 26.4%; pasa a El Juez 10.9%
+  Juana Desastre / Revólver  gana duelo 1 98.2%; gana duelo 2 96.7%; gana duelo 3 96.1%; pasa el jefe 1 68.3%; llega al duelo 10 28.0%; pasa a El Juez 5.5%
+  El Predicador / Revólver   gana duelo 1 89.3%; gana duelo 2 83.4%; gana duelo 3 81.7%; pasa el jefe 1 55.6%; llega al duelo 10 23.4%; pasa a El Juez 5.3%
+  Trilladora  racha 10:  10.4% (objetivo 10-25% OK)
+  Trilladora  Metralla      29640     4612      15.6%     12620       1.41     0.69  burn 3985
+  El Predicador / Recortada       2000       22.46      18.0        50      34943 de 35791          22.9%  FUERA DE RANGO (máx. 10%)
+```
+Frente a R6.2:
+- Relación de armas: 1,86, cumple (antes 2,71).
+- Curva R5.2 con revólver: sin cambio frente al punto de partida; solo El Predicador cumple todo. Fuera: El Chico (duelo 1, jefe 1, duelo 10, El Juez), El Tahúr (duelo 10), La Viuda (duelo 1, jefe 1) y Juana (duelos 1 a 3, jefe 1). La única palanca de R6.3 que la mueve es la salud del revólver, igual para todos; con -1 entra El Chico casi entero pero salen El Tahúr y El Predicador (duelo 3 en 67,3 y 74,2) y la relación sube a 4,25. Haría falta tocar personajes o rivales (fuera de R6.3).
+- La Viuda (R1.8): duelo 1 92,3 % (máx. 90, fuera por 2,3), jefe 1 63,8 % (máx. 60, fuera por 3,8) y mediana 7 (entre 4,5 y 9, cumple). La reserva se mide en la corrección de abajo.
+- Otros efectos: tope PvP de La Viuda con Trilladora 68,3 % -> 0,0 %; El Predicador con Recortada 17,2 % -> 22,9 % (fuera, sin tocar su arma). La Dinamita con Mecha corta sigue entre 2,25 y 2,63 veces el Plomo (R3.9, sin palanca en R6.3).
+
+### Corrección tras la revisión (`.agents/tasks/spec012-t15/review.md`)
+- Reserva de La Viuda medida con las reglas de hoy. Se usaron dos copias temporales (`%TEMP%\rv_v22` y `%TEMP%\rv_v19`, fuera del repositorio) con `viuda.forced_reload_at = 0`, una con `hp = 22` y otra con `hp = 19`. Salidas en `.agents/tasks/spec012-t15/sim_v22.txt` y `sim_v19.txt`.
+| La Viuda con revólver | Duelo 1 | Duelo 2 | Duelo 3 | Jefe 1 | Duelo 10 | El Juez | Mediana |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| umbral 1, salud 19 (se queda) | 92,3 | 83,9 | 82,7 | 63,8 | 26,4 | 10,9 | 7 |
+| reserva: umbral 0, salud 22 | 90,0 | 75,3 | 72,8 | 61,6 | 45,8 | 13,2 | 8 |
+| umbral 0, salud 19 | 72,5 | 52,9 | 50,6 | 39,0 | 16,4 | 4,2 | 3 |
+  La reserva arregla el duelo 1, pero rompe el duelo 3, el jefe 1 y el duelo 10, que es un fallo más que el umbral 1. El umbral 0 sin más salud deja la mediana en 3, por debajo de la mitad de la mejor (4,5). Se queda el umbral 1 sin reserva. D-140 está corregida: ya no da la razón errónea de que "la reserva sube el duelo 1". Las demás armas no cambian.
+- `ESTADO.md`, sección "Pendiente del usuario": propuestas para la curva R5.2, La Viuda, la Dinamita con Mecha corta (R3.9) y El Predicador con Recortada (tope PvP). En "Riesgos": instrucción de prueba de la Trilladora para la tarea 16.
+- D-140: R3.9 queda aceptado como provisional y justificado (Spec 009 R6.3).
+- `tests/test_bloque_d.lua`: prueba nueva `test_salud_real_con_la_trilladora`, con datos reales y sin fixture. La salud máxima y la inicial con la Trilladora valen 11 para El Chico, 12 para El Tahúr y 10 para La Viuda, Juana y El Predicador.
+- Capturas, copiadas en `.agents/tasks/spec012-t15/`:
+  - `t15_duelo_trill.png`: La Viuda con Trilladora en el duelo 1, con "Salud 10 / 10" y la línea de registro "Trilladora: -9 de salud máxima en toda la partida (10).".
+  - `t15_sel.png`: la selección de El Camino. La Trilladora aparece "BLOQUEADA: racha 10" en el guardado de este PC, así que el texto `con` no se ve.
+| Comando | Resultado |
+| --- | --- |
+| `& "C:\Program Files\LOVE\lovec.exe" "$env:TEMP\rv_v22" --sim 2000` y lo mismo con `rv_v19` | ver la tabla de arriba |
+| `& "C:\Program Files\LOVE\lovec.exe" Revolver --char viuda --weapon gatling --seed 7 --keys space --frames 220 --shot t15_duelo_trill.png` | RUN OK; captura revisada |
+| `& "C:\Program Files\LOVE\lovec.exe" Revolver --seed 7 --keys space,wait,1,wait,r --frames 400 --shot t15_sel.png` | RUN OK; Trilladora bloqueada en la captura |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File Revolver\tools\check.ps1` | 933 correctas, 0 fallidas, 71 archivos; TODO CORRECTO; mismos avisos FUERA DE RANGO que antes. La `--sim 2000` final no cambia, porque los datos son los mismos |
+No entran en el commit: `D:\Clashes\test_balas_arma_oferta.lua` (viene de un paso anterior), `.agents/` y `%TEMP%\rv_*`.
+Sin comprobar:
+- El texto `con` de la Trilladora en la selección, porque está bloqueada en este guardado.
+- La Trilladora con 10 a 12 de salud no se ha jugado.
+Falta: tarea 16 (prueba del usuario) y después decidir la tarea 11 (Vistazo). Commit no hecho.

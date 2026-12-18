@@ -56,7 +56,7 @@ function S.test_datos_de_las_cuatro_armas()
     t.eq(Weapons.shotgun.capacity, 2); t.eq(Weapons.shotgun.can_fire_all, true); t.eq(Weapons.shotgun.independent_barrels, true); t.eq(Weapons.shotgun.voluntary_spins, 0)
     t.eq(Weapons.carbine.capacity, 8); t.eq(Weapons.carbine.circular, false); t.eq(Weapons.carbine.layout, "row")
     t.eq(Weapons.gatling.capacity, 9); t.eq(Weapons.gatling.shots_per_fire, 3)
-    t.eq(Weapons.gatling.reload_turns, 3); t.eq(Weapons.gatling.max_hp_mod, -2)
+    t.eq(Weapons.gatling.reload_turns, 3); t.eq(Weapons.gatling.max_hp_mod, -9)
     t.eq(Weapons.revolver.unlock_streak, 0)
     for _, id in ipairs({ "shotgun", "carbine", "gatling" }) do t.eq(Weapons[id].voluntary_spins, 0) end
 end
@@ -256,10 +256,11 @@ end
 
 function S.test_salud_maxima_y_arma_en_la_partida()
     local g = Run.new("chico", "gatling", 7)
-    t.eq(Health.max(g), 8); t.eq(g.hp, 8); t.eq(g.weapon, Weapons.gatling); t.eq(g.weapon_id, "gatling")
+    -- Salud 10 de la carga de antes del bloque D con -9 (D-140): 1, el mínimo.
+    t.eq(Health.max(g), 1); t.eq(g.hp, 1); t.eq(g.weapon, Weapons.gatling); t.eq(g.weapon_id, "gatling")
     t.eq(g:loadout():size(), 9)
     g:close_and_spin()
-    t.eq(g.duel.player.max_hp, 8); t.eq(g.duel.player.hp, 8)
+    t.eq(g.duel.player.max_hp, 1); t.eq(g.duel.player.hp, 1)
     t.eq(g.duel.weapon, Weapons.gatling)
     t.eq(g:to_data().weapon, "gatling"); t.eq(#g:to_data().load, 9)
     local r = Run.new("chico", "revolver", 7)
