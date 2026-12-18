@@ -9,6 +9,8 @@
 --   local lo = d:player_reload_start()  -- en lugar de disparar: fase "reload"; carga editable
 --   d:player_reload_close(lo)           -- valida, recarga, gira (spin_on_reload) y pasa el turno
 --   d:player_reload_close(lo, { hold = true })  -- igual pero sin girar: gasta hold_spin_cost giros
+--   d:player_wait()      -- solo en turno caliente (arma con overheat, Spec 013 R1.3): espera y pasa el turno
+--   d:player_lever()     -- arma con lever (Spec 013 R4): salta la recámara actual; el turno sigue
 --   d:rival_turn()       -- inicio de turno del rival, su disparo (o recarga) e inicio del jugador
 -- Cada acción devuelve la lista ordenada de eventos que produjo; d.history guarda todos.
 -- Una acción no permitida en la fase actual lanza un error (la UI y el bot consultan can_*).
@@ -16,7 +18,13 @@
 -- Registro de acciones (Spec 011 R1.1): d.actions es la lista de acciones aplicadas, en orden, solo
 -- las válidas: { t = "spin" }, { t = "choose", i }, { t = "fire", n } (n puede faltar),
 -- { t = "barrels", slots } (dos caños), { t = "reload", bullets, hold } (hold = true: cerrar sin girar), { t = "incident", method }
--- (pago del suceso) y { t = "rival" } (rival_turn).
+-- (pago del suceso), { t = "wait" } (esperar en turno caliente), { t = "lever" } (palanca) y
+-- { t = "rival" } (rival_turn).
+-- Calentón (Spec 013 R1.3 a R1.5): tras un disparo con un arma con overheat, el tirador queda
+-- caliente (evento hot { who }). Su turno siguiente empieza como siempre (quemaduras, mechas, escudo
+-- y suceso), pero no dispara ni gira: espera (wait { who }) o recarga (reload con hot = true, que
+-- usa ese turno, no cuesta el siguiente y termina el turno aunque fuera gratis). Después vuelve a
+-- estar frío.
 -- Con la semilla, las definiciones y este registro el duelo se repite igual (src/rules/replay.lua).
 -- Run sustituye d.actions por su propio registro para que el de la partida lo tenga todo.
 --
@@ -116,6 +124,10 @@ local function make_fighter(side, def, weapon)
         bonus = def.bonus, -- Saloon (Spec 004 R4, D-050): { bullet_id, amount } o nil
         free_reload = false, -- Cierre (Spec 012 R5): la siguiente recarga no cuesta el turno
         spun = false, -- giró de forma voluntaria en este turno y aún no ha disparado (Trébol)
+        hot = false, -- calentón (Spec 013 R1.3): su turno propio siguiente es caliente
+        lever_used = false, -- ya usó la palanca en este turno (Spec 013 R4.1)
+        max_fuses = weapon.max_fuses, -- tope de mechas del arma (R1.6); nil = el de la Dinamita
+        weapon_id = Combos.weapon_id(weapon), -- combos de su arma (Spec 013 R3); nil = los de la base
     }
 end
 
@@ -253,6 +265,7 @@ local function start_turn(self, events, side)
     self.phase = side
     actor.threshold_reloaded = false
     actor.spun = false
+    actor.lever_used = false
     push(self, events, { type = "turn", who = side, turn = self.turn })
 
     if actor.burn_turns > 0 then
@@ -296,6 +309,29 @@ local function start_turn(self, events, side)
     return false
 end
 
+-- Cuenta atrás (Spec 013 R3.5): cuando `side` recarga, antes de cerrar la carga, cada mecha suya
+-- con countdown estalla ya, con su daño normal: damage { cause = "fuse", combo = "cuenta_atras",
+-- source }. Después sale de la lista (una que ya estalló por sus turnos no hace nada más). Devuelve
+-- true si el duelo termina.
+local function countdown_burst(self, events, side)
+    local actor, foe = self:fighter(side), self:fighter(other(side))
+    local remaining, burst = {}, false
+    for _, fuse in ipairs(actor.fuses) do
+        if fuse.countdown then
+            local ev = Bullets.deal_damage(foe, fuse.damage)
+            ev.source = side
+            ev.cause = "fuse"
+            ev.combo = "cuenta_atras"
+            push(self, events, ev)
+            burst = true
+        else
+            remaining[#remaining + 1] = fuse
+        end
+    end
+    actor.fuses = remaining
+    return burst and check_end(self, events)
+end
+
 -- Sorteo del suceso (R2.2), con el generador del duelo: probabilidad, cuál y turno del aviso.
 local function roll_incident(self)
     local chance = Incidents.chance
@@ -312,9 +348,10 @@ end
 -- la que dispara (aún no está gastada). La usa Plata (R1.3).
 -- extra: suma al número de la bala (cadena de El Predicador). fuse_turns: mecha de un combo o nil.
 -- volley_of: recámaras del disparo en curso (Postas, Spec 012 R5).
-local function resolve_bullet(out, bullet, shooter, target, dead_slots, extra, fuse_turns, volley_of)
+-- countdown: la mecha de esta Dinamita estalla al recargar (Cuenta atrás, Spec 013 R3.5).
+local function resolve_bullet(out, bullet, shooter, target, dead_slots, extra, fuse_turns, volley_of, countdown)
     local ctx = { shooter = shooter, target = target, dead_slots = dead_slots, extra = extra, fuse_turns = fuse_turns,
-        volley_of = volley_of }
+        volley_of = volley_of, countdown = countdown }
     for _, ev in ipairs(Bullets.resolve(bullet, ctx)) do
         ev.source = shooter.side
         ev.bullet = bullet
@@ -361,28 +398,47 @@ end
 -- { type = "shield_break", who, target, amount } y deja el escudo del blanco a 0 antes del impacto
 -- (sin escudo no hay combo ni evento); Salto de plata no hace nada aquí: el puntero salta al terminar
 -- el disparo entero (ver fire) y con caños independientes no hay combo. who es el tirador.
--- Sin tambor (Preview.plan) no hay combos. Devuelve el fuse_turns del combo o nil.
-local function apply_combo(events, shooter, target, bullet, slot)
-    local id, neighbor = Combos.find(shooter.cylinder, bullet, slot)
+-- Sin tambor (Preview.plan) no hay combos. Devuelve el fuse_turns del combo (o nil) y true si la
+-- mecha de la Dinamita lleva Cuenta atrás.
+-- Por arma (Spec 013 R3, D-141): Combos.find con shooter.weapon_id. Variantes: Trilladora, la Mecha
+-- corta con effect "burn_turns": solo si el blanco está quemado con menos de burn_turns turnos, su
+-- quemadura pasa a burn_turns (se fija, no se suma) y sale { type = "burn", target, turns, amount,
+-- source, bullet = "fuego", combo }; la mecha dura lo de siempre. Recortada, volley_only: la vecina
+-- tiene que estar en `volley` (recámaras del disparo en curso, si tiene 2 o más). Carabina, Cuenta
+-- atrás ("on_reload"): solo si la mecha va a prender (por debajo del tope); esa mecha lleva
+-- countdown = true y estalla cuando su tirador recarga (countdown_burst).
+local function apply_combo(events, shooter, target, bullet, slot, volley)
+    local id, neighbor = Combos.find(shooter.cylinder, bullet, slot, nil, shooter.weapon_id, volley)
     if not id then return nil end
-    local c = ComboData[id]
+    local c = Combos.spec(id, shooter.weapon_id)
     if c.effect == "shield_break" and target.shield <= 0 then return nil end
     if c.effect == "pointer_skip" and shooter.barrels then return nil end
+    if c.effect == "burn_turns" and not (target.burn_turns > 0 and target.burn_turns < c.burn_turns) then return nil end
+    if c.effect == "on_reload" then
+        local max = shooter.max_fuses or (BulletData[bullet] and BulletData[bullet].max_fuses)
+        if max and #shooter.fuses >= max then return nil end
+    end
     local side = shooter.side
     events[#events + 1] = { type = "combo", who = side, combo = id, slot = slot, neighbor_slot = neighbor }
     if c.effect == "shield_break" then
         events[#events + 1] = { type = "shield_break", who = side, target = target.side, amount = target.shield }
         target.shield = 0
+    elseif c.effect == "burn_turns" then
+        target.burn_turns = c.burn_turns
+        events[#events + 1] = { type = "burn", target = target.side, turns = c.burn_turns,
+            amount = BulletData.fuego.burn_damage, source = side, bullet = "fuego", combo = id }
     end
-    return c.effect == "fuse_turns" and c.fuse_turns or nil
+    return c.effect == "fuse_turns" and c.fuse_turns or nil, c.effect == "on_reload" or nil
 end
 
 -- volley_of (opcional, 1 por defecto): recámaras del disparo del que forma parte; Postas hace sus 3
 -- impactos con 2 o más, también en cada resolución de El Chico (Spec 012 R5.4).
-function M.resolve_shot(shooter, target, bullet, slot, dead_slots, volley_of)
+-- volley (opcional): { [recámara] = true } de las del disparo en curso si tiene 2 o más (Mecha
+-- corta de la Recortada, Spec 013 R3.4).
+function M.resolve_shot(shooter, target, bullet, slot, dead_slots, volley_of, volley)
     local events = {}
     local side = shooter.side
-    local fuse_turns = apply_combo(events, shooter, target, bullet, slot)
+    local fuse_turns, countdown = apply_combo(events, shooter, target, bullet, slot, volley)
     -- Rasgo chain_bonus (El Predicador, R7.2): misma bala que en su disparo anterior = +N, sin
     -- acumular. Un clic (vacía o gastada) rompe la cadena; la recarga también (ver reloads).
     local extra
@@ -395,12 +451,12 @@ function M.resolve_shot(shooter, target, bullet, slot, dead_slots, volley_of)
     -- cadena (ctx.extra), también en la segunda de El Chico.
     local saloon = bullet and shooter.bonus and shooter.bonus.bullet_id == bullet and shooter.bonus.amount or nil
     if saloon then extra = (extra or 0) + saloon end
-    resolve_bullet(events, bullet, shooter, target, dead_slots, extra, fuse_turns, volley_of)
+    resolve_bullet(events, bullet, shooter, target, dead_slots, extra, fuse_turns, volley_of, countdown)
     cross_rounds(events, bullet, shooter, target, slot)
     if bullet and shooter.trait == "double_first_slot" and slot == 1 and target.hp > 0 then
         events[#events + 1] = { type = "trait", who = side, trait = "double_first_slot", slot = slot, bullet = bullet }
-        fuse_turns = apply_combo(events, shooter, target, bullet, slot)
-        resolve_bullet(events, bullet, shooter, target, dead_slots, saloon, fuse_turns, volley_of)
+        fuse_turns, countdown = apply_combo(events, shooter, target, bullet, slot, volley)
+        resolve_bullet(events, bullet, shooter, target, dead_slots, saloon, fuse_turns, volley_of, countdown)
         cross_rounds(events, bullet, shooter, target, slot)
     end
     return events
@@ -420,7 +476,8 @@ end
 -- disparo sobre los dos combatientes que se pasan (avanza el tambor, gasta la recámara, aplica los
 -- efectos) y devuelve sus eventos. No usa el generador ni el historial: Preview.volley la llama
 -- sobre copias para prever un disparo de varias balas con la misma regla.
-function M.shot_events(shooter, target, volley, volley_of, selected_slot)
+-- together (opcional): { [recámara] = true } de las del disparo entero (ver resolve_shot).
+function M.shot_events(shooter, target, volley, volley_of, selected_slot, together)
     local events = {}
     local side = shooter.side
     local cyl = shooter.cylinder
@@ -445,7 +502,7 @@ function M.shot_events(shooter, target, volley, volley_of, selected_slot)
         return events
     end
     events[#events + 1] = { type = "fire", who = side, slot = slot, bullet = bullet, was_spent = was_spent or nil, volley = v, volley_of = vn }
-    for _, ev in ipairs(M.resolve_shot(shooter, target, bullet, slot, dead_slots, volley_of)) do
+    for _, ev in ipairs(M.resolve_shot(shooter, target, bullet, slot, dead_slots, volley_of, together)) do
         events[#events + 1] = ev
     end
     if bullet and cyl:spend(slot) then
@@ -465,8 +522,9 @@ function M.shot_events(shooter, target, volley, volley_of, selected_slot)
     return events
 end
 
-local function fire_one(self, events, side, volley, volley_of, selected_slot)
-    local list = M.shot_events(self:fighter(side), self:fighter(other(side)), volley, volley_of, selected_slot)
+local function fire_one(self, events, side, volley, volley_of, selected_slot, together)
+    local list = M.shot_events(self:fighter(side), self:fighter(other(side)), volley, volley_of, selected_slot,
+        together)
     for _, ev in ipairs(list) do push(self, events, ev) end
 end
 
@@ -533,8 +591,17 @@ local function fire(self, events, side, n, slots)
     local weapon = weapon_for(self, side)
     local count = slots and #slots or volley_size(shooter.cylinder, n or weapon.shots_per_fire or 1)
     local first = #events + 1
+    -- Recámaras del disparo entero, si tiene 2 o más (Mecha corta de la Recortada, Spec 013 R3.4).
+    local together
+    if count >= 2 then
+        together = {}
+        for k = 1, count do
+            local s = slots and slots[k] or shooter.cylinder:index_ahead(k - 1)
+            if s then together[s] = true end
+        end
+    end
     for k = 1, count do
-        fire_one(self, events, side, k, count, slots and slots[k] or nil)
+        fire_one(self, events, side, k, count, slots and slots[k] or nil, together)
         if shooter.hp <= 0 or target.hp <= 0 then break end
     end
     -- Salto de plata (Spec 012 R3.4): si en este disparo se activó, al terminarlo entero el puntero
@@ -558,6 +625,12 @@ local function fire(self, events, side, n, slots)
         weapon_bullet_effects(self, events, side, first, count)
     end
     shooter.spun = false -- el Trébol solo cuenta en el disparo que sigue al giro
+    -- Calentón (Spec 013 R1.3): tras el disparo entero, si nadie ha caído, el siguiente turno propio
+    -- del tirador es caliente. Evento { type = "hot", who }.
+    if weapon.overheat and shooter.hp > 0 and target.hp > 0 then
+        shooter.hot = true
+        push(self, events, { type = "hot", who = side })
+    end
     return check_end(self, events)
 end
 -- Rasgo choose_spin (El Tahúr, R6.2): en lugar de girar, saca dos recámaras distintas al azar y
@@ -625,7 +698,8 @@ end
 
 -- Recarga obligatoria (R2.2): es el turno del jugador y no le queda ninguna bala sin gastar.
 -- Durante el turno el número de balas vivas solo cambia al disparar, que lo termina, así que
--- equivale a comprobarlo al empezar el turno (tras quemaduras, mechas y escudo).
+-- equivale a comprobarlo al empezar el turno (tras quemaduras, mechas y escudo). La palanca
+-- (Spec 013 R4.1) también lo cambia sin terminar el turno: sin balas por delante, recarga obligatoria.
 -- Spec 012 R1: con forced_reload_at (La Viuda) también es obligatoria con esa cantidad de balas
 -- vivas o menos, con el tope capacidad - 2 del arma. El umbral vale una vez por turno: tras una
 -- recarga gratis que deja pocas balas (carga corta) puede disparar.
@@ -634,8 +708,10 @@ local function player_live(self)
     return self.player_weapon.independent_barrels and cyl:live_count() or cyl:live_ahead()
 end
 
+-- Spec 013 R5 (D-143): en armas no circulares (Carabina y Recortada) el umbral es 0.
 function M:forced_reload_threshold()
     local p = self.player
+    if not p.cylinder.circular then return 0 end
     local cap = math.max(p.cylinder:size() - 2, 0)
     return math.min(p.forced_reload_at or 0, cap)
 end
@@ -655,7 +731,7 @@ end
 -- Giro voluntario. Mediodía (Conditions.spins_allowed) los prohíbe; no cambia spins_left.
 function M:can_spin()
     return self.phase == "player" and self.spins_left > 0 and not self:must_reload()
-        and Conditions.spins_allowed(self)
+        and not self.player.hot and Conditions.spins_allowed(self)
 end
 
 -- Tormenta (R3.4): la pantalla y el bot del jugador no deben mostrar ni usar d:visible("rival").
@@ -664,8 +740,60 @@ function M:hides_intent()
     return Conditions.hides_intent(self)
 end
 
+-- Turno caliente (Spec 013 R1.3): no se dispara ni se gira; se espera o se recarga.
 function M:can_fire()
-    return self.phase == "player" and not self:must_reload()
+    return self.phase == "player" and not self:must_reload() and not self.player.hot
+end
+
+-- ¿Es caliente el turno de `side` (o, fuera de su turno, lo será el siguiente)?
+function M:is_hot(side)
+    return self:fighter(side or "player").hot == true
+end
+
+-- Esperar (R1.3): solo en el turno caliente del jugador y si no tiene que recargar.
+function M:can_wait()
+    return self.phase == "player" and self.player.hot and not self:must_reload()
+end
+
+-- Espera a que se enfríe: emite { type = "wait", who = "player" }, apunta { t = "wait" }, el arma
+-- queda fría y el turno pasa al rival. Fuera del turno caliente, error sin cambiar nada.
+function M:player_wait()
+    if not self:can_wait() then error("no se puede esperar ahora (fase " .. self.phase .. ")", 2) end
+    record(self, { t = "wait" })
+    local events = {}
+    self.player.hot = false
+    push(self, events, { type = "wait", who = "player" })
+    self.phase = "rival"
+    return events
+end
+
+-- Palanca (Spec 013 R4.1, R4.2, R4.4): en el turno del jugador, con un arma con lever, una vez por
+-- turno, con una recámara bajo el puntero (también un hueco) y si no tiene que recargar. Mediodía
+-- no la prohíbe: no es un giro. El rival no la usa (R4.5).
+function M:can_lever()
+    local p = self.player
+    return self.phase == "player" and self.player_weapon.lever == true and not p.lever_used and not p.hot
+        and p.cylinder:index_ahead(0) ~= nil and not self:must_reload()
+end
+
+-- Salta la recámara actual sin dispararla: si tenía bala viva queda gastada sin efecto hasta la
+-- siguiente recarga (cuenta como hueco para la Plata y el Salto de plata y como gastada para el
+-- pago del suceso, R4.6), el puntero avanza, emite { type = "lever", who = "player", slot, bullet }
+-- (bullet nil si era un hueco o ya estaba gastada) y apunta { t = "lever" }. El turno sigue:
+-- dispara, recarga o, sin balas por delante, recarga obligatoria. No usa el generador.
+function M:player_lever()
+    if not self:can_lever() then error("no se puede usar la palanca ahora (fase " .. self.phase .. ")", 2) end
+    record(self, { t = "lever" })
+    local p = self.player
+    local cyl = p.cylinder
+    local slot = cyl:index_ahead(0)
+    local bullet = cyl:live(slot)
+    cyl:spend(slot)
+    cyl.pointer = cyl.circular and cyl:index_ahead(1) or cyl.pointer + 1
+    p.lever_used = true
+    local events = {}
+    push(self, events, { type = "lever", who = "player", slot = slot, bullet = bullet })
+    return events
 end
 
 -- Recargar en lugar de disparar (R2.1): en el turno del jugador, con cualquier estado del tambor.
@@ -675,6 +803,16 @@ function M:can_reload()
     return self.player.trait ~= "free_forced_reload" or self:must_reload()
 end
 
+-- Coste de la recarga del jugador ahora (Spec 013 R2), con las mismas reglas que
+-- player_reload_close: { free = "trait" } (La Viuda, recarga obligatoria), { free = "cierre" }
+-- (Cierre pendiente) o { turns = N } (turnos propios que pierde: reload_turns del arma, mínimo 1).
+function M:reload_cost()
+    local p = self.player
+    if p.hot then return { hot = true } end -- usa el turno caliente y no cuesta el siguiente (R1.3)
+    if p.trait == "free_forced_reload" and self:must_reload() then return { free = "trait" } end
+    if p.free_reload then return { free = "cierre" } end
+    return { turns = math.max(self.player_weapon.reload_turns or 1, 1) }
+end
 function M:is_reloading()
     return self.phase == "reload"
 end
@@ -752,27 +890,37 @@ function M:player_reload_close(load, opts)
     -- Spec 012 R1.3 y R1.6: las balas vivas que quedaban vuelven a la cartuchera (la carga sale
     -- siempre de la cartuchera entera) y el evento dice cuántas eran.
     local live_left = self.reload_forced and player_live(self) or 0
-    p.cylinder:reload(list)
     local copy, logged = {}, {}
     for i, id in ipairs(list) do copy[i] = id; logged[i] = id end
     record(self, { t = "reload", bullets = logged, hold = hold or nil })
+    local events = {}
+    -- Cuenta atrás (Spec 013 R3.5): sus mechas estallan antes de cerrar la carga; si el rival cae,
+    -- el duelo acaba ahí.
+    if countdown_burst(self, events, "player") then
+        self.reload_forced = nil
+        return events
+    end
+    p.cylinder:reload(list)
     p.last_load = list
     p.last_fired = nil -- la recarga rompe la cadena de El Predicador (R7.2)
     p.spun = false -- el giro de antes de recargar ya no cuenta para el Trébol
     -- La Viuda (R7.1): con recarga obligatoria sigue su turno tras recargar y girar.
-    local keep = self.reload_forced and p.trait == "free_forced_reload"
+    -- Turno caliente (Spec 013 R1.3, R1.5): la recarga usa este turno, no cuesta el siguiente y el
+    -- turno termina siempre, también si era gratis (La Viuda o el Cierre, que se gasta igual).
+    local hot = p.hot
+    p.hot = false
+    local keep = self.reload_forced and p.trait == "free_forced_reload" and not hot
     -- Cierre (Spec 012 R5): la recarga pendiente se gasta en esta, aunque La Viuda ya no pierda el
     -- turno (entonces no añade nada y el evento no lleva free).
-    local free = p.free_reload and not keep
+    local free = p.free_reload and not keep and not hot
     p.free_reload = false
     local next_phase = (keep or free) and "player" or "rival"
     -- Recarga de varios turnos (D-067): el rival actúa los siguientes sin que el jugador pueda hacerlo.
     -- La Viuda recargando de forma obligatoria sigue su turno y no pierde ninguno.
-    p.reload_wait = (keep or free) and 0 or math.max((self.player_weapon.reload_turns or 1) - 1, 0)
+    p.reload_wait = (keep or free or hot) and 0 or math.max((self.player_weapon.reload_turns or 1) - 1, 0)
     if keep then p.threshold_reloaded = true end
-    local events = {}
     push(self, events, { type = "reload", who = "player", bullets = copy, forced = self.reload_forced,
-        live_left = live_left > 0 and live_left or nil, free = free or nil })
+        live_left = live_left > 0 and live_left or nil, free = free or nil, hot = hot or nil })
     self.reload_forced = nil
     self.phase = next_phase
     if hold then
@@ -902,10 +1050,26 @@ local function rival_blocked_by_shield(self)
     return blocked and not health_damage
 end
 
+-- Decisión del turno caliente (Spec 013 R1.12), la misma para el rival, su intención y el bot del
+-- jugador: "reload" si puede recargar y su siguiente ráfaga tendría algún clic (le quedan menos
+-- balas vivas que shots_per_fire, o alguna de las recámaras de esa ráfaga está vacía o gastada);
+-- si no, "wait". No toca el duelo.
+function M.hot_choice(fighter, weapon, can_reload)
+    if not can_reload then return "wait" end
+    local cyl, per = fighter.cylinder, weapon.shots_per_fire or 1
+    local live = weapon.independent_barrels and cyl:live_count() or cyl:live_ahead()
+    if live < per then return "reload" end
+    for n = 0, math.min(per, cyl:size()) - 1 do
+        if not cyl:peek(n) then return "reload" end
+    end
+    return "wait"
+end
+
 -- Decisión única del rival: la vista previa y el turno real llaman a esta función.
 function M.rival_action(self)
     local r, cyl, w = self.rival, self.rival.cylinder, self.rival_weapon
     local live = w.independent_barrels and cyl:live_count() or cyl:live_ahead()
+    if r.hot then return M.hot_choice(r, w, has_load(r)) end
     if live == 0 and has_load(r) then return "reload" end
     if r.behavior == "fixed" then return "fire" end
     if live <= 1 and has_load(r) then return "reload" end -- steady y tactical
@@ -923,7 +1087,8 @@ end
 -- intent: "fire" (dispara esa recámara; bullet nil = clic), "reload" (ese turno recarga) o
 -- "unknown" (tras una recarga: el giro aún no se conoce). Con "reload" y "unknown", slot y bullet
 -- son nil. Del jugador siempre "fire". Del rival (R4.2): "reload" si le toca recargar; si la actual
--- es su última bala viva, la siguiente es "reload"; tras "reload", "unknown".
+-- es su última bala viva, la siguiente es "reload"; tras "reload", "unknown". En su turno caliente
+-- (Spec 013) la primera entrada es "wait" o "reload", las dos con hot = true.
 -- Si ese lado está enlazado (Lazo), su primera entrada "fire" lleva lassoed = true: será un clic.
 function M:visible(side)
     local list = self:_visible(side)
@@ -941,14 +1106,28 @@ end
 -- (será un clic) no lleva combo. En la intención del rival, tras un Salto de plata la entrada que
 -- sigue al final de ese disparo (con ráfagas, tras la última recámara) es la recámara a la que salta
 -- el puntero (Combos.skip_target).
-local function entry_combo(self, side, slot, bullet, gone, lassoed)
+-- Por arma (Spec 013 R3.8): solo los combos que valen con el arma de ese lado. Mecha corta de la
+-- Trilladora: si el blanco está quemado ahora con menos turnos que los del combo o si su Fuego
+-- vecino dispara antes en la simulación (gone). Recortada: con volley, las recámaras que puede
+-- descargar juntas. Cuenta atrás: si la mecha prendería ahora (por debajo del tope).
+local function entry_combo(self, side, slot, bullet, gone, lassoed, volley)
     if not bullet or lassoed then return nil end
     local f = self:fighter(side)
-    local id = Combos.find(f.cylinder, bullet, slot, gone)
+    local id, j = Combos.find(f.cylinder, bullet, slot, gone, f.weapon_id, volley)
     if not id then return nil end
-    local effect = ComboData[id].effect
-    if effect == "shield_break" and self:fighter(other(side)).shield <= 0 then return nil end
+    local c = Combos.spec(id, f.weapon_id)
+    local effect = c.effect
+    local foe = self:fighter(other(side))
+    if effect == "shield_break" and foe.shield <= 0 then return nil end
     if effect == "pointer_skip" and f.barrels then return nil end
+    if effect == "burn_turns" then
+        local burned = foe.burn_turns > 0 and foe.burn_turns < c.burn_turns
+        if not (burned or (j and gone and gone[j])) then return nil end
+    end
+    if effect == "on_reload" then
+        local max = f.max_fuses or (BulletData[bullet] and BulletData[bullet].max_fuses)
+        if max and #f.fuses >= max then return nil end
+    end
     return id
 end
 
@@ -959,11 +1138,16 @@ function M:_visible(side)
     -- La Recortada no sigue el puntero: sus caños son elecciones independientes. Mostrar solo
     -- los que siguen vivos evita que "Ahora" anuncie un caño ya gastado cuando el otro aún se puede usar.
     if side == "player" and self.player_weapon.independent_barrels then
+        -- Los caños vivos se pueden descargar juntos si son 2 o más (Mecha corta, Spec 013 R3.4).
+        local volley = cyl:live_count() >= 2 and {} or nil
+        for slot = 1, cyl:size() do
+            if volley and cyl:live(slot) then volley[slot] = true end
+        end
         for slot = 1, cyl:size() do
             if cyl:live(slot) then
                 local b = cyl:get(slot)
                 list[#list + 1] = { slot = slot, bullet = b, intent = "fire",
-                    combo = entry_combo(self, side, slot, b, nil, lasso and #list == 0) }
+                    combo = entry_combo(self, side, slot, b, nil, lasso and #list == 0, volley) }
             end
         end
         return list
@@ -984,8 +1168,11 @@ function M:_visible(side)
                 list[#list + 1] = { intent = "spin" }
             elseif action == "spin" then
                 list[#list + 1] = { intent = "unknown" }
+            elseif n == 0 and action == "wait" then
+                -- Turno caliente (Spec 013 R1.11): espera; luego dispara desde la misma recámara.
+                list[#list + 1] = { intent = "wait", hot = true }
             elseif (n == 0 and action == "reload") or (live == 0 and loaded) then
-                list[#list + 1] = { intent = "reload" }
+                list[#list + 1] = { intent = "reload", hot = (n == 0 and self.rival.hot) or nil }
                 reloaded = true
             else
                 local slot = nxt
@@ -1099,6 +1286,8 @@ end
 -- recargar, { type = "spin", who = "rival", slot, reload = true }. No dispara.
 -- Con una recarga gratis del Cierre pendiente (Spec 012 R5), el "reload" lleva free = true, no pierde
 -- turnos y devuelve true: rival_turn dispara a continuación en el mismo turno.
+-- En turno caliente (Spec 013 R1.3, R1.5) usa ese turno, no pierde el siguiente, el Cierre pendiente
+-- se gasta, el "reload" lleva hot = true y devuelve false: no dispara.
 local function rival_reload(self, events)
     local r = self.rival
     local copy = {}
@@ -1106,12 +1295,15 @@ local function rival_reload(self, events)
     r.cylinder:reload(copy)
     r.last_fired = nil
     r.spun = false
-    local free = r.free_reload
+    local hot = r.hot
+    r.hot = false
+    local free = r.free_reload and not hot
     r.free_reload = false
-    r.reload_wait = free and 0 or math.max((self.rival_weapon.reload_turns or 1) - 1, 0)
+    r.reload_wait = (free or hot) and 0 or math.max((self.rival_weapon.reload_turns or 1) - 1, 0)
     local ev_bullets = {}
     for i, id in ipairs(copy) do ev_bullets[i] = id end
-    push(self, events, { type = "reload", who = "rival", bullets = ev_bullets, forced = true, free = free or nil })
+    push(self, events, { type = "reload", who = "rival", bullets = ev_bullets, forced = true, free = free or nil,
+        hot = hot or nil })
     if self.rival_weapon.spin_on_reload then
         push(self, events, { type = "spin", who = "rival", slot = r.cylinder:spin(self.rng), reload = true })
     end
@@ -1136,7 +1328,13 @@ function M:rival_turn()
             if start_turn(self, events, "rival") then return events end
             -- rival_decider (opcional, directo de la Spec 011): lo decide una persona en vez de la IA.
             local action = self.rival_decider and self.rival_decider(self) or M.rival_action(self)
-            if action == "reload" then
+            -- Turno caliente (Spec 013 R1.3): solo recargar o esperar, decida quien decida.
+            if self.rival.hot and action ~= "reload" then action = "wait" end
+            if action == "wait" and self.rival.hot then
+                self.rival.hot = false
+                push(self, events, { type = "wait", who = "rival" })
+            elseif action == "reload" then
+                if countdown_burst(self, events, "rival") then return events end -- Cuenta atrás (R3.5)
                 if rival_reload(self, events) and fire(self, events, "rival") then
                     return events
                 end

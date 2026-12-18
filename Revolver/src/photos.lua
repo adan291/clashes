@@ -83,6 +83,11 @@ local function check(p)
     end
 
     if type(p.load) ~= "table" then return nil, "carga no válida" end
+    -- Spec 013 R8.3: una carga con balas más allá de las recámaras del arma (fotos de la Trilladora
+    -- de 9) no cabe: se descarta, no se recorta.
+    for i, id in pairs(p.load) do
+        if id and (type(i) ~= "number" or i > w.capacity) then return nil, "la carga no cabe en el arma" end
+    end
     local load = {}
     for i = 1, w.capacity do
         local id = p.load[i]

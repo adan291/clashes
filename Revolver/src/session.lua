@@ -25,7 +25,7 @@ M.DEFAULT_NAME = "Forastero"
 function M.duel_won(run)
     if not run.duel or run.duel.winner ~= "player" or not run.records then return false end
     local progress = Save.load_progress()
-    run:set_profile(progress.name or M.DEFAULT_NAME, progress.equipped)
+    run:set_profile(progress.name or M.DEFAULT_NAME, progress.equipped[run.character.id] or {})
     -- Con servidor, la foto sube con el registro de la partida para que lo repita (Spec 011 R4.1);
     -- sin él, queda en local como siempre.
     return PhotosOnline.save(run:to_data(), Replay.log(run)) == true

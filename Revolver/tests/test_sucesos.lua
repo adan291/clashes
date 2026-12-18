@@ -11,6 +11,15 @@ local Opponents = require("src.rules.opponents")
 local Incidents = require("src.data.incidents")
 local S = {}
 
+-- Arma de prueba con 9 recámaras y recarga de 3 turnos (la Trilladora de antes de la Spec 013): la
+-- regla genérica de espera de la recarga se conserva aunque ningún arma de hoy la use.
+local function long_weapon()
+    local w = {}
+    for k, v in pairs(Weapons.gatling) do w[k] = v end
+    w.capacity, w.reload_turns, w.overheat, w.max_fuses = 9, 3, nil, nil
+    return w
+end
+
 local function def(bullet, hp)
     local b = {}
     for i = 1, 6 do b[i] = bullet or false end
@@ -447,7 +456,7 @@ end
 
 function S.test_quien_espera_una_recarga_paga_en_su_turno_real()
     local nine = { "plomo", "plomo", "plomo", "plomo", "plomo", "plomo", "plomo", "plomo", "plomo" }
-    local d = forced("bandidos", nine, none(), { pw = Weapons.gatling })
+    local d = forced("bandidos", nine, none(), { pw = long_weapon() })
     d:player_fire()
     d:rival_turn()
     d:player_reload_close(d:player_reload_start()) -- turno 2 (aviso): recarga de 3 turnos
@@ -468,7 +477,7 @@ end
 
 function S.test_due_y_pago_con_el_rival_en_espera_de_recarga()
     local rbul = { "plomo", "plomo", "plomo", false, false, false, false, false, false }
-    local d = forced("bandidos", all("plomo"), rbul, { rw = Weapons.gatling, warn = 4 })
+    local d = forced("bandidos", all("plomo"), rbul, { rw = long_weapon(), warn = 4 })
     d:player_fire(); d:rival_turn() -- R1: dispara sus 3 balas
     d:player_fire(); d:rival_turn() -- R2: recarga (espera 2)
     d:player_fire()

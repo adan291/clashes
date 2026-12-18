@@ -2688,3 +2688,406 @@ Se prepara la prueba; no se juega. Sin código del juego. La tarea 16 sigue sin 
 | `powershell -NoProfile -ExecutionPolicy Bypass -File Revolver\tools\check.ps1` | 937 correctas, 0 fallidas, 71 archivos; TODO CORRECTO; mismos avisos FUERA DE RANGO que antes. Salida en `.agents/tasks/spec012-cierre-c/check.txt` |
 Falta: que el usuario juegue con `docs/PRUEBA-012.md`, pasar aquí sus respuestas, convertirlas en propuestas (Vistazo, Trébol, sucesos y combos) y decidir la tarea 11. Sin comprobar: arrancar desde el zip descomprimido en otra carpeta (se probó el exe de `Revolver\build\Revolver\`, que es lo que contiene el zip). Commit no hecho.
 Revisión del cierre C (`.agents/tasks/spec012-cierre-c/review.md`, APPROVED, cuatro menores). Corregido el 1: `PRUEBA-012.md` avisa de que los jefes y los duelos con condición no tienen suceso (`src/data/incidents.lua`). Sin cambio: el 2 (zip sin arrancar descomprimido; lleva el mismo exe probado), el 3 (`LEEME.txt` del zip solo importa si se reparte) y el 4 (`EJECUTAR.md` dice `D:\FrontierGame`, anterior y fuera de alcance). No se vuelven a ejecutar pruebas ni el build: solo cambia texto de documentos.
+## Spec 013, tarea 1: diseño al día
+Solo documentos y comentarios; no cambia nada del juego ni `rules_version`.
+- `docs/DISENO.md` v0.9: quitados los "(no hecho)" de lo que la Spec 012 ya hizo (fila de "Qué hay hoy", cerrar sin girar, combos, balas de arma, sucesos, recompensa con `weapon_pool` y rasgo de La Viuda con `forced_reload_at = 1`, D-131, D-140). Vistazo sigue como no hecho (tarea 11 de la Spec 012). Tabla de rivales rehecha con `src/data/rivals.lua`: 13 rivales con salud, arma, IA, tambor y tramo, rivales históricos aparte, reparto sin repetir del tramo y escalado comprobado con `Opponents.bonus_hp`. La frase "Ningún rival lleva todavía Esquiva, Whisky ni Lazo" se cambia por la real (Lazo en El Trampero, El Parejero y El Juez; nadie lleva Esquiva ni Whisky). También al día "El arma del rival", "Recarga del rival" y la práctica (13 rivales). Añadido, marcado **(no hecho)**: Trilladora con calentón (D-142), Palanca (D-144), combos por arma con tabla (D-141), La Viuda con umbral 0 en armas no circulares (D-143), texto real del botón de recarga (D-145), El Molinero con tambor de 6, guardado por personaje (R6.1) y las preguntas de la Spec 013.
+- `docs/ROADMAP.md`: fila "3g. Armas con identidad" con la Spec 013; la fila 3f dice ya qué tareas de la Spec 012 están hechas.
+- `src/data/run.lua`: comentario de `heal_between_duels` (ahora dice D-123: 9 -> 12) y del Enterrador ("nunca baja de 4"). Sin tocar números.
+| Comando | Resultado |
+| --- | --- |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File D:\Clashes\Revolver\tools\check.ps1` | 937 correctas, 0 fallidas, 71 archivos; TODO CORRECTO; mismos avisos FUERA DE RANGO que en el cierre C de la Spec 012 |
+Sin tocar (fuera de esta tarea): en `DISENO.md` siguen como no hechas la fila "Registro de acciones y versión en las fotos" y el "Requisito desde ya", que la Spec 011 (tareas 3 y 4) ya hizo; en `src/data/rivals.lua`, el comentario de cabecera dice "Escalado desde el duelo 11", pero desde D-123 empieza en el duelo 2. Commit no hecho.
+## Spec 013, tarea 2: texto del botón de recarga
+Solo una consulta a las reglas y la pantalla; no cambia ninguna regla ni número, así que `rules_version` sigue en 10.
+- `src/rules/duel.lua`: `Duel:reload_cost()` devuelve `{ free = "trait" }` (La Viuda con recarga obligatoria), `{ free = "cierre" }` (Cierre pendiente) o `{ turns = N }` (`reload_turns` del arma, mínimo 1), con las mismas condiciones que `player_reload_close`. El caso `{ hot = true }` llegará con el calentón (tarea 4).
+- `src/ui/text.lua`: `Text.reload_button(coste, short)` con las cuatro frases de R2.2; `short` da "[R] Recargar" para los botones largos de la Recortada (R2.3).
+- `src/ui/duel_view.lua`: el botón usa `Text.reload_button(d:reload_cost(), multi)`; quitadas las frases fijas. Arreglo de paso: con un Cierre pendiente el botón decía "pierdes el turno" y la recarga era gratis.
+- `tests/test_recarga_boton.lua`: 1 turno (revólver), N turnos (Trilladora de hoy, 3), gratis por La Viuda, gratis por Cierre, Recortada con botones largos, las frases por coste y que la pantalla solo lee `reload_cost()`. En cada caso con coste se cierra la recarga y se comprueba que la fase y `reload_wait` coinciden con lo que dice el botón.
+- `DISENO.md`: el botón de recarga deja de estar como no hecho (salvo el turno caliente).
+| Comando | Resultado |
+| --- | --- |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File D:\Clashes\Revolver\tools\check.ps1` | 944 correctas, 0 fallidas, 72 archivos; TODO CORRECTO; mismos avisos FUERA DE RANGO que en la tarea 1 |
+| `lovec Revolver --char chico --weapon gatling --seed 3 --keys space,wait --frames 240 --shot t013_2_trill.png` | RUN OK; captura leída: "[R] Recargar (pierdes 3 turnos)" junto a "[Espacio] Disparar" |
+| `lovec Revolver --char viuda --seed 3 --keys space,wait --frames 240 --shot t013_2_viuda.png` | RUN OK; captura leída: solo Disparar y Girar, sin recarga voluntaria |
+| `lovec Revolver --char viuda --seed 3 --keys space,wait x5 --frames 1500 --shot t013_2_viuda_r.png` | RUN OK; captura leída: "ÚLTIMA BALA: RECARGA" y "[R] Recargar (sigue tu turno)" |
+Sin comprobar en captura: el botón con un Cierre pendiente (cubierto por la prueba). Commit no hecho.
+## Spec 013, tarea 3: La Viuda con armas no circulares
+Cambia una regla (D-143): `rules_version` de 10 a 11.
+- `src/rules/duel.lua`: `Duel:forced_reload_threshold()` devuelve 0 si el tambor del jugador no es circular (Carabina y Recortada). En las circulares sigue `forced_reload_at` con el tope `capacidad - 2`. Con la Recortada el resultado ya era 0.
+- `src/ui/text.lua`: `Text.trait_text` da "Recarga gratis sin balas; nunca por voluntad" con armas no circulares o con umbral 0 por el tope (antes: "Recarga gratis cuando se queda sin balas; nunca por voluntad", solo con la Recortada).
+- `src/data/versions.lua`: `rules = 11`.
+- Pruebas: `tests/test_viuda_umbral.lua` (la prueba de la Carabina con umbral 1 se cambia por la regla nueva, más 3 nuevas): con la Carabina y 1 bala por delante no recarga (las reglas la rechazan) y dispara; con 0 por delante (y 2 detrás) recarga gratis, sigue su turno y el puntero vuelve a la 1; con el revólver el umbral sigue en 1; 200 partidas del bot (mismos personajes y armas que `test_replay`) jugadas con el umbral de antes y con el de ahora dan el mismo registro y resumen salvo La Viuda con Carabina, que cambia. `tests/test_text.lua`: texto con Carabina, Recortada y Trilladora.
+- `DISENO.md`: el punto de La Viuda con armas no circulares deja de estar como no hecho.
+Medida (`--sim 2000`, La Viuda con Carabina; antes = copia temporal en `%TEMP%\rev013_t3_base` sin el cambio):
+| Medida | Antes | Después |
+| --- | --- | --- |
+| Racha mediana | 8,0 | 8,0 |
+| Racha media | 7,51 | 7,28 |
+| Pasa el jefe 1 | 80,7 % | 75,7 % |
+| Llega al duelo 10 | 34,7 % | 33,0 % |
+| Pasa a El Juez | 11,9 % | 11,1 % |
+| Recargas por duelo | 0,46 (todas con 1 bala viva) | 0,39 (ninguna con 1 bala viva) |
+| Cierres con recarga gratis (Carabina, todos los personajes) | 0 de 1345 disparos | 0 de 1318 disparos |
+| Relación de armas | 2,00 | 2,00 |
+El resto de filas de la simulación no cambia. El Cierre sigue sin dar ninguna recarga gratis: el bot no lo deja de último en la fila (lectura de la Spec 012 tarea 14); la regla ya no lo impide, pero el bot de carga sí. El informe cuenta los Cierres por arma, no por personaje.
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` | 947 correctas, 0 fallidas, 72 archivos |
+| `lovec Revolver --sim 2000` (y la copia de antes en `%TEMP%`) | tabla de arriba; relación 2,00 OK |
+| `lovec Revolver --savefile cap013_t3.txt --keys space,space,e --frames 60 --shot t013_3_sel.png` (guardado de captura con `best.viuda=10` para desbloquear la Carabina) | RUN OK; captura leída: Carabina elegida y La Viuda con "Regla propia: Recarga gratis sin balas; nunca por voluntad." sin pisar nada |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File D:\Clashes\Revolver\tools\check.ps1` | 947 correctas, 0 fallidas, 72 archivos; TODO CORRECTO; mismos avisos FUERA DE RANGO que en la tarea 2 |
+Sin comprobar: el duelo jugado a mano con La Viuda y la Carabina (sin cartel de última bala con 1 por delante). Commit no hecho.
+## Spec 013, tarea 4: Trilladora, reglas
+Cambia reglas y números (D-142, D-146): `rules_version` de 11 a 12.
+- `src/data/weapons.lua`: Trilladora con `capacity` 6, `reload_turns` 1, `overheat = true`, `max_fuses = 1` y `max_hp_mod` -3 (provisional). Campos nuevos documentados en la cabecera. Los textos `pro` y `con` siguen siendo los de antes (tarea 5).
+- `src/rules/duel.lua`: estado `hot` por combatiente. Al terminar un disparo con un arma con `overheat`, si nadie ha caído, el tirador queda caliente y sale `hot { who }` (tras la ráfaga entera). En turno caliente `can_fire` y `can_spin` son falsos. Acciones nuevas: `can_wait()`, `player_wait()` (evento `wait`, acción `{ t = "wait" }`) e `is_hot(side)`. La recarga en caliente (jugador y rival) usa ese turno, deja `reload_wait` en 0, termina el turno aunque fuera gratis (La Viuda, Cierre; el Cierre se gasta) y su `reload` lleva `hot = true`. `reload_cost()` devuelve `{ hot = true }`. `rival_action` en caliente: `reload` si le quedan menos balas vivas que `shots_per_fire`, si no `wait`. En `rival_turn`, con el rival caliente, cualquier decisión distinta de recargar es esperar (también la del directo). `max_fuses` del arma pasa al combatiente.
+- `src/rules/bullets.lua`: la Dinamita usa el `max_fuses` del tirador antes que el de la bala.
+- `src/rules/bot.lua`: el bot recarga en caliente si le quedan menos balas vivas que una ráfaga; si no, espera. El bot aleatorio elige al azar entre esperar y recargar.
+- `src/rules/replay.lua`: acción `wait`. `src/net/verify.lua` no cambia: repite con `Replay`.
+- `src/photos.lua`: una foto con alguna bala más allá de la última recámara de su arma se descarta ("la carga no cabe en el arma").
+- `src/data/rivals.lua`: El Molinero con Plomo, Rebote, Punta hueca, Fuego, Plomo, Doble; salud 8 sin tocar (tarea 12). Hilario Hierro (`townsfolk.lua`) no cambia: su carga sale sola de su cartuchera hasta llenar las 6 recámaras.
+- Pruebas: `tests/test_trilladora.lua` (nuevo, 15 casos): datos; no dispara ni gira en turno caliente; recargar en caliente no cuesta el turno siguiente (ráfaga, recarga, ráfaga); esperar enfría y se apunta; en turno caliente avanzan quemadura y mecha, se pierde el escudo y se cobra el suceso; La Viuda con 1 bala en caliente recarga gratis y el turno termina; el Cierre se gasta; con 1 mecha no prende otra (con la Carabina siguen 2); el rival con Trilladora recarga sin balas y espera con una ráfaga entera; el que decide en directo no dispara en caliente; El Molinero y Hilario Hierro con 6; fotos de 9 descartadas (también al leer la línea); determinismo de 60 duelos con los dos bots; una racha PvP con `wait` se repite y `Verify.result` la acepta. `tests/test_replay.lua`: las 200 partidas incluyen `wait`. Cambiadas por la regla nueva: `test_weapons_rules` (datos, ráfagas con turno caliente, vuelta tras 6; la recarga de 3 turnos y la del rival se prueban con un arma de prueba de 9 y 3 turnos), `test_sucesos` (mismo cambio a un arma de prueba), `test_balas_arma` (Cierre en caliente; el determinismo espera), `test_bloque_d` y salud de la partida (-3), `test_recarga_boton` (N turnos con arma de prueba; Trilladora con 1 turno y "usa este turno"), `test_arms_per_side` e `test_intencion_pantalla` (Carabina de 8 frente a 6), `test_weapons_screen` (teclas 1-6 y tambor de 6).
+Medida (`--sim 2000`; antes = copia temporal `%TEMP%\rev013_t4_base` con la Trilladora y El Molinero de antes; las reglas nuevas no actúan sin `overheat`). Todavía sin ajustar:
+| Medida | Antes | Después |
+| --- | --- | --- |
+| Relación de armas | 2,00 (Juana/Trilladora 14 frente a El Tahúr/revólver 7) | 1,57 (El Tahúr/Trilladora 11 frente a El Predicador/revólver 7) |
+| Trilladora, daño por turno | 4,71 a 5,90 | 3,37 a 3,66 |
+| Revólver, daño por turno | 2,02 a 2,59 | 2,08 a 2,71 |
+| Trilladora / revólver, daño por turno | 2,0 a 2,6 | 1,3 a 1,7 (objetivo R7.1: 1,5 como mucho) |
+| Trilladora, turnos por duelo | 2,7 a 3,3 | 4,4 a 4,8 (objetivo: 4 o más) |
+| Trilladora, mediana | 8 a 14 | 9 a 11 |
+| Trilladora, pasa el jefe 1 | 71,9 a 93,0 % | 98,0 a 99,7 % |
+| Desbloqueo de la Trilladora (racha 10 con revólver) | 10,4 % | 15,9 % (objetivo 10-25 %) |
+| Revólver, llega al duelo 10 | 23,4 a 58,8 % | 45,4 a 71,5 % (objetivo 15-30 %) |
+| Revólver, pasa a El Juez | 5,3 a 20,8 % | 8,5 a 29,8 % |
+| Mecha corta con Trilladora (jugador, cada 100 duelos) | 91,2 | 128,8 |
+| Tope PvP con Trilladora | máx. 0,0 % | máx. 0,0 % |
+Lectura: los duelos 1 a 5 no cambian. El cambio grande es El Molinero: con 6 balas y calentón frena mucho menos el tramo 3, y la curva del revólver se sale por arriba en el duelo 10. Su salud se mide en la tarea 12 (R7.2). La Trilladora pasa el jefe 1 casi siempre con -3: también para la tarea 12. Daño por turno de la Trilladora frente al revólver, por personaje: El Chico 1,32; El Tahúr 1,61; La Viuda 1,52; Juana 1,69; El Predicador 1,64.
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` | 962 pruebas en 73 archivos (antes de corregir la prueba de determinismo, 961 correctas y 1 fallida: El Molinero, con 8 de salud, caía antes de que hubiera un turno caliente; se le da 40) |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File D:\Clashes\Revolver\tools\check.ps1` | TODO CORRECTO; avisos FUERA DE RANGO de la curva del revólver (ahora también en el duelo 10 y El Juez) y del tope PvP de El Predicador con Recortada (20,6 %) |
+| `lovec Revolver --sim 2000` y la copia de antes en `%TEMP%` | tabla de arriba |
+| `lovec Revolver --char chico --weapon gatling --seed 3 --keys space,wait,wait,space,wait --frames 600 --shot t013_4_trill.png` | RUN OK; captura leída: tambor de 6, en turno caliente solo sale "[R] Recargar (usa este turno)"; sin botón de Esperar y con la ayuda "Espacio dispara" (tarea 5) |
+Falta (tarea 5): botón y tecla de Esperar, marca "CALIENTE", líneas de registro de `hot` y `wait` (y de la recarga en caliente, que hoy dice "pierdes el turno"), intención del rival caliente, textos `pro` y `con`. Hasta entonces, en el juego el jugador con Trilladora solo puede recargar en turno caliente. El directo no tiene acción de esperar: el reloj agotado recarga. Commit no hecho.
+## Spec 013, tarea 5: Trilladora, rival, bot y pantalla
+Cambia la IA del rival (R1.12): `rules_version` de 12 a 13.
+- `src/rules/duel.lua`: `Duel.hot_choice(combatiente, arma, puede_recargar)`, decisión única del turno caliente: "reload" si puede recargar y su siguiente ráfaga tendría algún clic (menos balas vivas que `shots_per_fire`, o una recámara vacía o gastada entre las de esa ráfaga); si no, "wait". La usan `rival_action` (y con ella la intención) y `Bot.player_step`. `Duel:visible("rival")` con el rival caliente: primera entrada `{ intent = "wait", hot = true }` (luego dispara desde la misma recámara) o `{ intent = "reload", hot = true }`.
+- `src/rules/bot.lua`: `player_step` usa `Duel.hot_choice` (antes, solo con menos balas vivas que una ráfaga).
+- `src/ui/text.lua`: `HOT_MARK` ("CALIENTE"), `WAIT_BUTTON`, `hot_keys`, `hot_intent`, `hot_log`, `wait_log` y `HOT_RELOAD_LOG`; `Text.describe` da línea a `hot`, `wait` y `reload` con `hot` de los dos lados.
+- `src/ui/duel_view.lua`: botón "[Espacio] Esperar (se enfría)" con `M:wait()`, ayuda "Caliente: Espacio espera, R recarga.", `M.hot_marks` y sello "CALIENTE" en la esquina de arriba hacia fuera del tambor (en el centro tapaba los números de las recámaras), intención "Caliente: espera, no dispara este turno" con un "-" rojo. `src/ui/load_view.lua`: la intención de la recarga dice lo mismo.
+- `src/data/weapons.lua`: `pro` "6 recámaras y cada disparo resuelve 3 balas seguidas." y `con` "Se calienta: tras disparar, el turno siguiente esperas o recargas. 3 de salud menos." (la primera versión, más larga, se salía del marco en la selección).
+- Pruebas: `tests/test_trilladora_pantalla.lua` (nuevo, 7 casos): en 120 duelos con cargas al azar y huecos la intención del rival caliente coincide con lo que hace (salen las dos decisiones); recarga con un hueco en la ráfaga aunque queden 5 balas; el bot espera con la ráfaga entera y recarga con un hueco; cada evento nuevo tiene su línea, de `text.lua`; botones y sello en turno caliente y Espacio que espera; intención "Caliente: espera" en el panel; `con` con la salud de `max_hp_mod`.
+Medida: `--sim 2000` de `check.ps1` igual que en la tarea 4 (relación de armas 1,57; curva del revólver sin cambios): la decisión nueva casi no sale con las cargas del bot.
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` | 969 correctas, 0 fallidas, 74 archivos |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File D:\Clashes\Revolver\tools\check.ps1` (dos veces, la segunda tras acortar el `con`) | TODO CORRECTO; mismos avisos FUERA DE RANGO que en la tarea 4 |
+| `lovec Revolver --char chico --weapon gatling --seed 3 --keys space,wait,wait,space,wait --frames 600 --shot t013_5_caliente.png` | RUN OK; captura leída: sello CALIENTE sobre tu tambor, botones Esperar y "Recargar (usa este turno)", ayuda de caliente y línea "La Trilladora se calienta..." |
+| `lovec Revolver --char chico --seed 3 --duel 9 --keys space,wait,space,wait,wait --frames 700 --shot t013_5_molinero.png` (semilla buscada con un script en `%TEMP%\rev013_t5_find`: El Molinero en el duelo 9 sin condición; con la semilla 1 tocaba Tormenta y no se veía la intención) | RUN OK; captura leída: sello sobre el tambor de El Molinero, "Intención: - Caliente: espera, no dispara este turno", "Después: Fuego" y línea "La Trilladora de El Molinero se calienta..." |
+| `lovec Revolver --savefile cap013_t3.txt --keys space,space,r --frames 60 --shot t013_5_sel.png` | RUN OK; captura leída: Trilladora elegida con sus textos nuevos dentro del marco |
+Sin comprobar: la intención "Caliente: recarga" en captura (cubierta por la prueba); el "Después" del rival que espera nombra solo la primera bala de su ráfaga siguiente. La selección enseña la salud sin el -3 (Salud 20 con El Chico; 17 en el duelo), sin tocar. Commit no hecho.
+## Spec 013, tarea 6: combos por arma, reglas, intención y bot
+Cambia reglas (D-141, D-148): `rules_version` de 13 a 14.
+- `src/data/combos.lua`: `weapons` en la Mecha corta (Trilladora: `effect = "burn_turns"`, `burn_turns = 3`; Recortada: `volley_only`) y en el Salto de plata (Recortada: `false`, quitado). `own = { carbine = "cuenta_atras" }` y el combo `cuenta_atras` (`position = "last_loaded"`, `effect = "on_reload"`).
+- `src/rules/combos.lua`: `Combos.weapon_id`, `Combos.spec(id, arma)` (variante mezclada o nil si el arma lo quita), `Combos.list(arma)`, `Combos.all()`. `Combos.find(cyl, bala, recámara, gone, arma, volley)`: con el arma, sus variantes y su combo propio; `volley_only` pide la vecina en el mismo disparo; `last_loaded` mira la carga cerrada en el tambor. `Combos.links` acepta el arma como tercer argumento (la pantalla aún no lo pasa: tarea 7).
+- `src/rules/duel.lua`: cada combatiente lleva `weapon_id`. `apply_combo` con el arma: la variante de la Trilladora fija la quemadura del blanco en 3 si la tenía por debajo (evento `burn` con `combo`); la de la Recortada recibe las recámaras del disparo entero (`fire` las calcula y `shot_events` y `resolve_shot` las pasan); la Cuenta atrás marca la mecha (`countdown`) si prende. `countdown_burst`: al recargar (jugador en `player_reload_close`, rival en `rival_turn`) cada mecha marcada estalla antes de cerrar la carga (`damage` con `cause = "fuse"` y `combo = "cuenta_atras"`); si el blanco cae, el duelo acaba sin recargar. `Duel:visible` marca solo los combos del arma de cada lado (Recortada del jugador: con los dos caños vivos; Trilladora: si el blanco está quemado o su Fuego dispara antes en la simulación; Cuenta atrás: si la mecha prendería).
+- `src/rules/bullets.lua`: la Dinamita apunta `countdown` en su mecha y en su evento `fuse`.
+- `src/rules/bot.lua`: `Bot.load(..., arma)` junta solo las parejas del arma y, con la Carabina, deja la última Dinamita en la última recámara cargada (con su Fuego delante si lo tenía). Las cuentas de la simulación incluyen la Cuenta atrás (su mecha estalla fuera de su cuenta de turnos). `src/rules/sim.lua`: la tabla de combos sale con `Combos.all()`.
+- `src/ui/text.lua`: solo el nombre "Cuenta atrás" y su línea de registro, para que el registro no falle; el resto de la pantalla es de la tarea 7.
+- Pruebas: `tests/test_combos_arma.lua` (nuevo, 19 casos): límite de D-141 en los datos; ningún combo ni variante con campos de daño; Trilladora (quemadura a 3 desde 2 y desde 1, sin combo sin quemadura o con 3, la mecha sin cambio, mismo daño que sin combo); Carabina sin variante de Mecha corta; Recortada en descarga doble (también en orden 2, 1) y sin combo por separado; Salto de plata quitado en la Recortada y vivo en la Carabina; Cuenta atrás que estalla al recargar antes del `reload`, con su daño normal y una sola vez, que no hace nada si estalló antes, que no sale en la Recortada ni fuera de la última cargada y que gana el duelo sin recargar; rivales con Trilladora, Carabina y Recortada (combos e intención); intención del jugador por arma; carga del bot por arma; determinismo de 24 partidas con las cuatro armas. `tests/test_sim_informe.lua`: cuadra los combos con `Combos.all()` (antes solo los de `order`).
+Medida (`--sim 2000`; antes = copia `%TEMP%\rev013_t6_base` con el código nuevo y `combos.lua` sin `weapons` ni `own`, que equivale a rules 13):
+| Medida | Antes | Después |
+| --- | --- | --- |
+| Relación de armas | 1,57 (El Tahúr/Trilladora 11 frente a El Predicador/revólver 7) | 1,43 (El Chico/Trilladora 10 frente a El Predicador/revólver 7) |
+| Mecha corta del jugador cada 100 duelos (revólver / Recortada / Carabina / Trilladora) | 73,5 / 32,4 / 73,0 / 128,8 | 73,5 / 31,4 / 51,2 / 17,9 |
+| Mecha corta del rival cada 100 duelos (mismo orden) | 11,1 / 10,0 / 12,0 / 8,5 | 11,1 / 10,0 / 12,1 / 8,7 |
+| Cuenta atrás del jugador cada 100 duelos (Carabina) | - | 8,4 (rival 0,0) |
+| Salto de plata del jugador con la Recortada | 0,0 | 0,0 (rival 1,5: rivales con revólver) |
+| Dinamita con combo, veces el Plomo por aparición (revólver / Recortada / Carabina / Trilladora) | 2,70 / 2,29 / 2,28 / 1,86 | 2,70 / 2,29 / 2,17 / 0,65 |
+| Carabina, pasa el jefe 1 | 75,7 a 91,7 % | 59,4 a 81,1 % |
+| Carabina, llega al duelo 10 | 69,0 a 88,8 % | 52,3 a 77,6 % |
+| Trilladora, pasa el jefe 1 / llega al duelo 10 | 98,0 a 99,7 % / 82,4 a 91,0 % | 97,7 a 99,6 % / 76,9 a 87,1 % |
+| Recortada y revólver | | sin cambios |
+Lectura frente a R3.10: la Trilladora cumple (0,65; su Dinamita con combo choca a menudo con el tope de 1 mecha, y la quemadura alargada cuenta para el Fuego). Siguen por encima de 2 veces el Plomo la Dinamita con Mecha corta del revólver (2,70, sin cambio), la de la Recortada (2,29; la descarga doble era ya lo que hacía el bot) y la de la Carabina (2,17, con la Cuenta atrás en la misma fila). La Carabina baja porque el bot deja la Dinamita en la última recámara (R3.8): dispara más tarde. Para la tarea 12. Nudo casi nunca (0,0 a 0,1).
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` (primera vez) | 968 correctas, 1 fallida: `test_sim_informe` contaba solo los combos de `order`; corregida |
+| `lovec Revolver --test` | 988 correctas, 0 fallidas, 75 archivos (antes 3 fallos de la prueba nueva por montar mal el caso: Fogueo del jugador que absorbía la mecha, salud del rival y disparo sin balas; corregidos en la prueba) |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File D:\Clashes\Revolver\tools\check.ps1` | TODO CORRECTO; mismos avisos FUERA DE RANGO (curva del revólver, tope PvP de El Predicador con Recortada 20,6 %) |
+| `lovec rev013_t6_base --sim 2000` (en `%TEMP%`) | tabla de arriba |
+Sin captura: la tarea no toca pantalla (la 7 hace el cordón, los textos de las variantes y la marca de la Cuenta atrás). Hasta entonces, con la Trilladora y la Recortada la carga y el registro describen la Mecha corta de la base ("la Dinamita estalla en 1 turno"). Commit no hecho.
+
+## Spec 013, tarea 7: combos por arma, pantalla
+Solo pantalla (R3.9): sin `rules_version`.
+- `src/ui/text.lua`: `Text.combo_line(id, arma)` sale de `Combos.spec` y dice la variante: "Mecha corta: la quemadura dura 3 turnos." (Trilladora), "Mecha corta: solo en descarga doble." (Recortada), "Cuenta atrás: estalla al recargar." (Carabina); nil si el arma quita el combo. Registro: la Mecha corta de la Trilladora dice "la quemadura dura 3 turnos" (con el `burn` del combo, que ya no se repite en la línea del disparo) y la Cuenta atrás que estalla al recargar tiene su línea ("Cuenta atrás: tu Dinamita estalla al recargar, N de daño al ...").
+- `src/ui/load_view.lua`: `links()` y la línea del combo con el arma; la Cuenta atrás (sin pareja) lleva la chispa en la esquina de su recámara. `plan()` pasa el arma a `Preview.plan`, así la Dinamita de la Trilladora ya no dice "en 1 turno".
+- `src/ui/duel_view.lua`: `drum_links` con el arma; la Cuenta atrás, chispa en la esquina de la recámara.
+- `src/rules/preview.lua`: `opts.weapon` opcional (combos de ese arma en el tirador hipotético). No cambia ninguna regla.
+- Pruebas (`tests/test_combos_pantalla.lua`, 3 casos nuevos): líneas de las variantes y que caben en el panel; descripción de la carga con Trilladora, Recortada (sin Salto de plata) y Carabina (Cuenta atrás en la última cargada, no en otra ni con el revólver) y el cordón del duelo; registro de la variante de la Trilladora y de la Cuenta atrás (al disparar y al estallar).
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` | 991 correctas, 0 fallidas, 75 archivos |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File D:\Clashes\Revolver\tools\check.ps1` | TODO CORRECTO; mismos avisos FUERA DE RANGO (curva del revólver, tope PvP de El Predicador con Recortada 20,6 %) |
+| `lovec Revolver --frames 60 --shot t7_revolver.png --char chico --weapon revolver --seed 1 --add fuego,dinamita --keys 6,6,7,1` | cordón 6-1, "Mecha corta: la Dinamita estalla en 1 turno." |
+| igual con `--weapon gatling` (`t7_gatling.png`) | cordón 6-1, mecha en 2 turnos, "Mecha corta: la quemadura dura 3 turnos." |
+| `--weapon shotgun --keys 6,1,7,2` (`t7_shotgun.png`) | cordón entre caños, "Mecha corta: solo en descarga doble." |
+| `--weapon carbine --keys 7,5` (`t7_carbine.png`) | chispa en la recámara 5 (última cargada), "Cuenta atrás: estalla al recargar." |
+Sin captura del duelo con la Cuenta atrás ni del registro de la Trilladora (cubiertos por las pruebas). La chispa de la Cuenta atrás es pequeña: el usuario dirá si se ve. Commit no hecho.
+## Spec 013, tarea 8: Palanca, reglas y bot
+Cambia reglas (D-144, D-149): `rules_version` de 14 a 15.
+- `src/data/weapons.lua`: campo `lever` (por defecto `false`), `true` en la Carabina.
+- `src/rules/duel.lua`: `Duel:can_lever()` (turno del jugador, arma con `lever`, una por turno con `lever_used`, que se reinicia en `start_turn`; recámara bajo el puntero, sin recarga obligatoria y fuera del turno caliente; Mediodía no la prohíbe) y `Duel:player_lever()`: gasta la recámara actual si tenía bala viva, avanza el puntero, emite `lever { who, slot, bullet }` y apunta `{ t = "lever" }`. El turno sigue; sin balas por delante, `must_reload`.
+- `src/rules/replay.lua`: acción `lever` (la usa `src/net/verify.lua` al repetir, sin cambios en él).
+- `src/rules/bot.lua`: `Bot.want_lever` (R4.9): con un hueco bajo el puntero o si la siguiente vale 2 o más que la actual (`LEVER_GAIN`); una bala de solo daño directo que el escudo del rival absorbe entera vale 0. Va antes de la recarga voluntaria. El bot aleatorio la usa la mitad de las veces que puede. El rival no la usa (`rival_action` sin cambios).
+- Pruebas: `tests/test_palanca.lua` (nuevo, 10 casos): solo la Carabina; una por turno y el turno sigue; sobre un hueco evita el clic; la saltada cuenta como hueco para la Plata (2 de daño en vez de 1) y el Salto de plata; sin balas por delante, recarga obligatoria y la bala vuelve al recargar; con Mediodía; el rival no la usa en 40 duelos Carabina contra Carabina y los bots del jugador sí; regla del bot (hueco, Plomo tras Plomo, Punta hueca con y sin escudo); determinismo de 60 duelos con los dos bots; repetición y `Verify.result` de una racha PvP con palanca, y una palanca de más que no encaja.
+Medida frente a R4.10 (`--sim 2000`; antes = `--sim 2000` del repositorio sin los cambios, rules 14; palancas y Cierres contados en la copia `%TEMP%\rev013_t8_med`, que solo añade un contador al informe):
+| Carabina | Mediana antes | Mediana después | Media antes | Media después | Palancas/duelo | Recargas gratis del Cierre/duelo | Jefe 1 antes / después |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| El Chico | 9 | 9 | 8,69 | 9,30 | 0,23 | 0,000 | 81,1 / 81,6 % |
+| El Tahúr | 9 | 9 | 7,73 | 8,17 | 0,27 | 0,000 | 68,8 / 70,3 % |
+| La Viuda | 9 | 9 | 7,09 | 7,86 | 0,32 | 0,000 | 59,4 / 67,3 % |
+| Juana Desastre | 9 | 9 | 8,17 | 8,21 | 0,27 | 0,000 | 75,2 / 74,1 % |
+| El Predicador | 9 | 9 | 8,19 | 8,34 | 0,23 | 0,000 | 73,7 / 72,1 % |
+Lectura: la mediana de la Carabina no sube (límite +1: cumple); pasa a El Juez sube de 10,2-20,7 % a 20,4-34,6 %. El objetivo de más de 0,2 Cierres con recarga gratis por duelo no se cumple: el bot elige el Cierre el 2,8 % de las veces que se ofrece y nunca lo deja como última bala viva (0 antes y después); la palanca sola no lo arregla. Para la tarea 12. Cuenta atrás de 8,4 a 11,7 cada 100 duelos. Relación de armas 1,43 sin cambio; revólver, Recortada y Trilladora sin cambios. El bot aleatorio con Carabina cambia de secuencia (usa la palanca al azar).
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --sim 2000` antes de los cambios | medianas de la Carabina 9; tabla de arriba |
+| `lovec Revolver --test` | 1001 correctas, 0 fallidas, 76 archivos |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File D:\Clashes\Revolver\tools\check.ps1` | TODO CORRECTO; mismos avisos FUERA DE RANGO (curva del revólver, tope PvP de El Predicador con Recortada 20,6 %) |
+| `lovec rev013_t8_med --sim 2000` (en `%TEMP%`) | tabla de arriba |
+Sin captura: la tarea no toca pantalla. En el juego aún no hay botón ni tecla G (tarea 9) y el registro no tiene línea para `lever`. Commit no hecho.
+## Spec 013, tarea 9: Palanca, pantalla
+Solo pantalla (R4.3, R4.8): sin `rules_version` ni decisiones nuevas.
+- `src/ui/text.lua`: `Text.lever_button(nombre)` ("[G] Palanca: saltar Plomo", también "vacía" o "gastada") y `Text.lever_log(ev)` ("Saltas el Plomo de la recámara 3 con la palanca."; sin bala, "Saltas la recámara 4, sin bala, con la palanca."); `Text.describe` da la línea del evento `lever`.
+- `src/ui/duel_view.lua`: `M:lever()` y el botón con G cuando `can_lever()` (solo si no hay "Girar", que también es G); ayuda bajo "TU TURNO" con "G salta".
+- `src/ui/anim.lua`: paso `lever` (0,45 s): la recámara se ve gastada si tenía bala, parpadea con el anillo del giro (`landed`), texto "palanca" sobre el pistolero y el tambor pasa a la siguiente.
+- Pruebas: `tests/test_palanca_pantalla.lua` (nuevo, 5 casos): texto del botón; G salta, marca la recámara, el turno sigue y una segunda G no hace nada; líneas de registro; R4.3 en el duelo con las cuatro armas y El Chico y El Tahúr (un solo botón con G, girar y palanca nunca a la vez, sin ninguno G no hace nada); R4.3 en la recarga con las cuatro armas (G solo cierra sin girar con armas que giran al recargar; con las demás no cierra, no avisa y no cambia el duelo).
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` | 1006 correctas, 0 fallidas, 77 archivos |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File D:\Clashes\Revolver\tools\check.ps1` | TODO CORRECTO; mismos avisos FUERA DE RANGO (curva del revólver, tope PvP de El Predicador con Recortada 20,6 %) |
+| `lovec Revolver --char tahur --weapon carbine --seed 7 --keys space,1,wait --frames 90 --shot palanca_antes.png` | botones "[Espacio] Disparar", "[G] Palanca: saltar Plomo", "[R] Recargar (pierdes el turno)"; ayuda "Espacio dispara, G salta, R recarga" |
+| igual con `--keys space,1,wait,g --frames 20 --shot palanca_despues.png` | recámara 1 gastada con anillo, "palanca" sobre El Tahúr, línea "Saltas el Plomo de la recámara 1 con la palanca." |
+| igual con `--frames 90 --shot palanca_despues2.png` | "TU TURNO" otra vez, sin botón de palanca (una por turno), "Ahora: Plomo" de la recámara 2, Balas 4 de 8 |
+Sin sonido propio para la palanca (no hay asset; usa el silencio). Commit no hecho.
+## Spec 013, tarea 10: guardar personaje, arma y aspecto
+Guardado (R6.1, D-150), sin `rules_version`.
+- `src/save.lua`: versión 4 con `equipped.<personaje>.<capa>`, `last.character` y `last.weapon`; lee las versiones 1 a 4; la 2 y la 3 copian lo equipado en común a cada personaje; `Save.save_last`. `progress.equipped` pasa a ser `{ [personaje] = { [capa] = id } }`.
+- `src/ui/looks.lua`: `Looks.get(personaje)`. `duel_view`, `load_view`, `select`, `polvorin_view` y `street_view` lo piden con su personaje; `src/session.lua` pone en la foto lo equipado por el personaje de la partida.
+- `src/ui/select.lua`: abre con la última arma (bloqueada o desconocida: revólver) y marca la tarjeta del último personaje con "[Intro] El último"; Intro lo elige; elegir guarda la última elección; A abre los aspectos con ese personaje.
+- `src/ui/cosmetics_view.lua`: abre con el último personaje si no se le pasa otro; fichas, vista previa y equipar, del personaje que se ve.
+- `tests/run.lua`: guardado temporal vacío por caso (elegir personaje ya escribe en `best.txt`). Pruebas actualizadas al formato 4 (`test_save`, `test_options`, `test_unlocks`, `test_photos`, `test_cosmetics_view`) y nuevo `tests/test_guardar_por_personaje.lua` (5 casos: migración desde la 3, archivos 4 dañados ignorados y pantallas que abren igual, equipar con La Viuda no cambia El Chico, la selección abre con lo último elegido, arma bloqueada o desconocida vuelve al revólver).
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` | 1011 correctas, 0 fallidas, 78 archivos |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File D:\Clashes\Revolver\tools\check.ps1` | TODO CORRECTO; mismos avisos FUERA DE RANGO (curva del revólver, tope PvP de El Predicador con Recortada 20,6 %) |
+| `lovec Revolver --savefile cap_t10.txt --seed 3 --keys return,2 --frames 60 --shot t10_select.png` (guardado con última La Viuda y Carabina) | Carabina elegida; tarjeta de La Viuda con borde rojo y "[Intro] El último" en la línea de la mejor racha. Primer intento: la etiqueta junto a la salud pisaba el nombre; se movió |
+| igual con `--keys return,2,a --shot t10_looks_viuda.png` | Aspectos de La Viuda: Bombín y Acabado latón EQUIPADO |
+| igual con `--keys return,2,a,e,e --shot t10_looks_chico.png` | Aspectos de El Chico: todo Base EQUIPADO |
+Sin comprobar: el exe fusionado con un `best.txt` real de la versión 3 (solo con pruebas y el guardado de capturas). Commit no hecho.
+## Spec 013, tarea 11: simulación, informe nuevo
+Solo informe (design.md, "Simulación"), sin `rules_version`: no cambia reglas, números ni decisiones del bot (la relación de armas sigue en 1,43 y las medianas no cambian).
+- `src/rules/bot.lua`: `play_run` cuenta con los eventos turnos calientes (`hot`), esperas (`wait`), recargas en caliente (`reload` con `hot`), palancas (`lever`), combos por arma de cada lado (`combos_by`, `rival_duels`) y la salud al empezar el duelo que sigue a un jefe (`after_boss`). Giro voluntario (R6.2): el bot y el bot aleatorio giran con `spin(duel)`, que durante `play_run` apunta si el giro deja la misma recámara y una bala del mismo tipo (hueco y gastada cuentan como un tipo), con lo esperado según la carga de ese momento y su varianza; solo lee el tambor. El giro de El Tahúr (elige entre dos) no cuenta.
+- `src/rules/sim.lua`: esos campos en `detail` y `Sim.format_spec013` con cinco secciones: armas (daño por turno frente al revólver, turnos por duelo, calentones con recarga y espera), combos por arma y lado cada 100 duelos (solo los que valen con el arma, con "(variante)" y "(propio)"; los del rival, por el arma del rival), palanca y Cierre por duelo con las medianas, giros voluntarios (observado, esperado y z) y salud tras el jefe. `main.lua` la imprime tras la de la Spec 012.
+- `tests/test_sim_informe.lua`: 3 casos nuevos con 20 partidas: secciones sin `nan` ni `inf`; totales que cuadran (combos por arma = combos del informe en cada lado, duelos por arma del rival = duelos, esperas y recargas en caliente no pasan de los calentones, sin calentón ni palanca en las armas que no los tienen, El Tahúr sin giros contados, salud tras el jefe no pasa de la máxima, turnos por duelo iguales a los del informe); palancas y giros iguales a las acciones `lever` y `spin` del registro de la partida.
+
+| Comando | Resultado |
+| --- | --- |
+| `lovec Revolver --test` | 1014 correctas, 0 fallidas, 78 archivos |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File D:\Clashes\Revolver\tools\check.ps1` (incluye `--sim 2000`) | TODO CORRECTO; mismos avisos FUERA DE RANGO (curva del revólver, tope PvP de El Predicador con Recortada 20,6 %); relación de armas 1,43 |
+
+Salida nueva de `--sim 2000` (bot, 2000 partidas por personaje y arma):
+
+| Arma | Daño/turno | x revólver | Turnos/duelo | Calentones | Recarga en caliente | Espera |
+| --- | --- | --- | --- | --- | --- | --- |
+| Revólver | 2,27 | 1,00 | 7,1 | 0 | - | - |
+| Recortada | 3,37 | 1,49 | 5,3 | 0 | - | - |
+| Carabina | 2,46 | 1,08 | 6,5 | 0 | - | - |
+| Trilladora | 3,39 | 1,49 | 4,7 | 225 336 | 90 932 (43,0 %) | 120 471 (57,0 %) |
+
+La Trilladora cumple hoy R7.1 en daño por turno (1,49, máx. 1,5) y en turnos por duelo (4,7, mín. 4), justo en el límite. La suma de recargas y esperas (211 403) es menor que los calentones porque algunos duelos acaban antes del turno caliente.
+
+Combos cada 100 duelos con ese arma en ese lado:
+
+| Lado y arma | Duelos | Mecha corta | Nudo | Salto de plata | Cuenta atrás |
+| --- | --- | --- | --- | --- | --- |
+| Jugador, revólver | 80 554 | 73,5 | 0,0 | 2,3 | - |
+| Jugador, Recortada | 105 052 | 31,4 (variante) | 0,0 | quitado | - |
+| Jugador, Carabina | 93 742 | 54,9 | 0,0 | 1,3 | 11,7 (propio) |
+| Jugador, Trilladora | 111 793 | 17,9 (variante) | 0,1 | 2,9 | - |
+| Rival, revólver | 296 546 | 13,4 | 0,0 | 1,9 | - |
+| Rival, Carabina | 58 023 | 0,0 | 0,0 | 0,0 | 0,0 (propio) |
+| Rival, Trilladora | 36 572 | 0,0 (variante) | 0,0 | 0,0 | - |
+
+Los rivales con Carabina y Trilladora no activan ningún combo: sus cargas no tienen las parejas. El Nudo casi no sale con ningún arma.
+
+Palanca y Cierre por duelo: Carabina con 0,27 palancas por duelo; Cierres con recarga gratis 0,00 con las cuatro armas (R4.10 pide más de 0,2: para la tarea 12). Medianas de la Carabina: 9 con los cinco personajes.
+
+Giros voluntarios (R6.2), sin El Tahúr; solo gira el revólver (la Recortada, la Carabina y la Trilladora no tienen giros voluntarios con el bot):
+
+| Arma | Giros | Misma recámara | Esperado | z | Misma bala | Esperado | z |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Revólver | 29 587 | 16,0 % | 16,7 % | -3,0 | 36,3 % | 36,8 % | -1,8 |
+
+**Respuesta a R6.2: es percepción, no un fallo.** El giro no repite recámara más de 1 de cada 6 veces: el 16,0 % frente al 16,7 % esperado (un poco menos, en el borde del azar con z -3,0; nunca más). Lo que el jugador nota es la bala: un giro deja una bala del mismo tipo el 36 % de las veces, y eso es lo esperado con la carga de ese momento (36,8 %). Se gira cuando la bala actual es mala, casi siempre un hueco o una recámara gastada; con el tambor a medio vaciar, la mitad de las recámaras son gastadas y el giro cae en otra. Con 4 Plomo en la carga inicial pasa lo mismo con el Plomo. Coincide con D-121 (giro uniforme). Si se quiere atacar la sensación, sería una propuesta de pantalla (por ejemplo, decir en el registro "Giras: de la recámara 3 a la 5"), sin cambiar reglas.
+
+Salud al empezar el duelo que sigue a un jefe (R6.4), media y salud máxima: revólver de 16,1 / 19 (Juana y El Predicador) a 17,6 / 20 (El Chico); Recortada 15,9 / 17 a 17,1 / 19; Carabina 15,8 / 19 a 16,7 / 21; Trilladora 15,3 / 16 a 16,8 / 18. Con la curación de 12 se empieza el duelo siguiente a 1 a 4 puntos del máximo. Punto de partida para la tarea 13.
+
+Sin comprobar: el informe con el bot aleatorio (`Sim.format_spec013` solo se imprime con el bot). Commit no hecho.
+
+## Spec 013, tarea 12: medida y ajuste
+Ajuste de números de `src/data/` frente a R7.1, solo con las palancas de R7.2 (D-151). `rules_version` 15 -> 16.
+- `src/data/rivals.lua`: El Molinero, salud 8 -> 15 (y comentarios). Único número cambiado.
+- `src/data/weapons.lua`: Trilladora `max_hp_mod` se queda en -3 (solo el comentario). Tambor de El Molinero y palanca sin cambio.
+- `src/data/versions.lua`: `rules = 16`. `docs/DISENO.md`: El Molinero con 15 en la tabla de rivales y su párrafo; la Trilladora con -3 medido.
+- Rondas con `--sim 2000` en copias de `Revolver` en `%TEMP%\rev013_t12_*` (fuera del repositorio). Punto del 2026-12-18 = HEAD 16cb066 sacado con `git archive` a `%TEMP%\rev013_t12_base`. Salidas en `.agents/tasks/spec013-t12/sim_*.txt`.
+
+| Ronda | Cambio | Relación | Trilladora x revólver | Desbloqueo | Revólver, llega al duelo 10 | Revólver, pasa a El Juez |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-18 | HEAD 16cb066 (Spec 012) | 2,00 | 2,0 a 2,6 | 10,4 % | 23,4 a 58,8 % | 5,3 a 20,8 % |
+| 0 | ninguno (rules 15, El Molinero 8) | 1,43 | 1,49 | 15,9 % | 45,4 a 71,5 % | 8,5 a 29,8 % |
+| 1 | El Molinero 11 | 1,29 | 1,52 | 14,1 % | 39,2 a 67,5 % | 7,0 a 27,3 % |
+| 1 | El Molinero 14 | 1,29 | 1,54 | 11,1 % | 29,1 a 56,2 % (La Viuda 31,2 y Juana 32,6 fuera) | 5,9 a 21,9 % |
+| 1 | bot que recarga siempre en caliente | 1,29 | 1,44 | 15,9 % | sin cambio | sin cambio |
+| 1 | bot que no recarga en caliente si puede esperar | 1,43 | 1,48 | 15,9 % | sin cambio | sin cambio |
+| 2 | **El Molinero 15 (elegido)** | 1,29 | 1,55 | 9,96 % | 25,7 a 49,8 % | 5,3 a 19,6 % |
+| 2 | El Molinero 16 | 1,29 | 1,55 | 9,4 % | 23,5 a 46,0 % | 5,0 a 18,6 % |
+| 2 | El Molinero 17 | 1,29 | 1,55 | 9,0 % | 20,8 a 42,9 % | 4,7 a 17,7 % |
+| 2 | El Molinero 18 | 1,29 | 1,56 | 8,5 % | 20,0 a 37,0 % | 4,7 a 15,8 % |
+| 2 | El Molinero 16 y Trilladora -4 | 1,29 | 1,55 | 9,4 % | igual que 16 | igual que 16 |
+| 2 | El Molinero 16 y Trilladora -5 | 1,29 | 1,56 | 9,4 % | igual que 16 | igual que 16 |
+
+Recarga en caliente (pausa obligatoria de la tarea): no sale siempre como lo mejor. Media de la racha con la Trilladora por personaje (El Chico, El Tahúr, La Viuda, Juana, El Predicador): bot de hoy 10,41 / 10,85 / 9,75 / 9,81 / 10,08; recargando siempre que puede 9,45 / 9,91 / 9,75 / 9,01 / 9,10; esperando siempre que puede 10,29 / 10,77 / 9,75 / 9,74 / 9,97. Con el bot de hoy recarga el 43 % de los calentones y espera el 57 %. La relación de armas no pasa de 2 en ninguna ronda. No hace falta parar por ninguna de las dos condiciones.
+
+Se elige El Molinero 15 y la Trilladora -3:
+- 15 es el único valor que devuelve la curva del revólver a la del 2026-12-18 sin sacar ningún punto nuevo de R5.2. Con 14, La Viuda y Juana salen del duelo 10. Con 16 o más, el desbloqueo baja más y, con 17 y 18, Juana y El Predicador bajan de 5 % en El Juez.
+- `max_hp_mod` -4 y -5 no mueven ni el daño por turno ni el desbloqueo (el desbloqueo se mide con el revólver), así que se queda el -3 de partida.
+- No se cumplen dos objetivos, y por poco, y no hay palanca de R7.2 que los mueva (pendiente del usuario en `ESTADO.md`):
+  - El daño por turno de la Trilladora sube a 1,55 veces el del revólver con cualquier salud de El Molinero por encima de 8. La Trilladora no pega más (3,39 -> 3,43); baja el revólver (2,27 -> 2,21), que pasa más turnos contra El Molinero.
+  - El desbloqueo queda en 9,96 %, 0,04 puntos por debajo de 10. El desbloqueo y "llega al duelo 10" se mueven juntos con El Molinero.
+
+| Comando | Resultado |
+| --- | --- |
+| `& "C:\Program Files\LOVE\lovec.exe" "$env:TEMP\rev013_t12_base\Revolver" --sim 2000` | punto del 2026-12-18: relación 2,00; curva en la fila de arriba |
+| `& "C:\Program Files\LOVE\lovec.exe" Revolver --sim 2000` (antes de tocar nada) | ronda 0 de la tabla |
+| `lovec "$env:TEMP\rev013_t12_r1a"` a `r1d` y `r2a` a `r2f` con `--sim 2000` (en paralelo) | tabla de arriba |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File D:\Clashes\Revolver\tools\check.ps1` (incluye `--sim 2000`) | 1014 correctas, 0 fallidas, 78 archivos; TODO CORRECTO; avisos FUERA DE RANGO: curva del revólver (El Chico, La Viuda y Juana, los mismos puntos que el 2026-12-18 salvo el duelo 10 de El Tahúr, que entra), desbloqueo de la Trilladora 10,0 % y tope PvP de El Predicador con Recortada 20,6 %. Salida en `.agents/tasks/spec013-t12/check.txt` |
+
+`--sim 2000` final (copiado de la salida de `check.ps1`):
+```
+  Personaje        Revólver   Recortada    Carabina  Trilladora
+  El Chico               8.0         9.0         8.0         9.0
+  El Tahúr              7.0         9.0         8.0         9.0
+  La Viuda               7.0         9.0         7.0         8.0
+  Juana Desastre         7.0         9.0         8.0         8.0
+  El Predicador          7.0         9.0         8.0         8.0
+  mejor: El Chico con Recortada (9.0)   peor: El Tahúr con Revólver (7.0)   relación: 1.29 (máx. 2) OK
+  El Chico / Revólver        gana duelo 1 93.4%; gana duelo 2 88.5%; gana duelo 3 87.8%; pasa el jefe 1 76.6%; llega al duelo 10 49.8%; pasa a El Juez 19.6%
+  El Tahúr / Revólver       gana duelo 1 87.8%; gana duelo 2 77.5%; gana duelo 3 75.3%; pasa el jefe 1 55.5%; llega al duelo 10 26.6%; pasa a El Juez 8.6%
+  La Viuda / Revólver        gana duelo 1 92.3%; gana duelo 2 83.9%; gana duelo 3 82.7%; pasa el jefe 1 63.8%; llega al duelo 10 25.8%; pasa a El Juez 10.8%
+  Juana Desastre / Revólver  gana duelo 1 98.2%; gana duelo 2 96.7%; gana duelo 3 96.1%; pasa el jefe 1 68.3%; llega al duelo 10 26.8%; pasa a El Juez 5.3%
+  El Predicador / Revólver   gana duelo 1 89.3%; gana duelo 2 83.4%; gana duelo 3 81.7%; pasa el jefe 1 55.6%; llega al duelo 10 25.7%; pasa a El Juez 5.5%
+  Trilladora  racha 10:  10.0% (objetivo 10-25% FUERA DE RANGO)  El Chico 19.6%; El Tahúr 8.6%; La Viuda 10.8%; Juana Desastre 5.3%; El Predicador 5.5%
+  Trilladora  daño/turno 3.43 (x 1.55 del Revólver)   turnos/duelo 4.7   calentones 190563: recarga 77832 (43.6%), espera 100514 (56.4%)
+  Carabina    palancas 0.25   Cierres con recarga gratis 0.00   medianas: El Chico 8.0; El Tahúr 8.0; La Viuda 7.0; Juana Desastre 8.0; El Predicador 8.0
+  El Predicador / Recortada       2000       20.74      13.0        50      31509 de 32400          20.6%  FUERA DE RANGO (máx. 10%)
+```
+
+Objetivos de R7.1, medida final:
+
+| Objetivo | Medida final | ¿Se cumple? |
+| --- | --- | --- |
+| Trilladora: daño por turno como mucho 1,5 veces el del revólver | 1,55 (3,43 frente a 2,21) | No, por 0,05 (con El Molinero 8 era 1,49) |
+| Trilladora: duelos de 4 turnos o más | 4,7 | Sí |
+| Relación de armas como mucho 2 | 1,29 (9 / 7) | Sí |
+| Desbloqueo de la Trilladora entre el 10 y el 25 % | 9,96 % (sale "10.0%") | No, por 0,04 |
+| Curva R5.2 del revólver no peor que la del 2026-12-18 | ningún punto nuevo fuera; duelo 10 de El Tahúr entra (39,5 -> 26,6); El Chico se acerca (duelo 10 de 58,8 a 49,8 y El Juez de 20,8 a 19,6); duelos 1 a 5 sin cambio | Sí |
+| Tope PvP: ninguna combinación nueva por encima del 10 % | solo El Predicador con Recortada, 20,6 % (22,9 el 2026-12-18); las demás, 9,3 % como mucho | Sí |
+| Palanca (R4.10): mediana de la Carabina no sube más de 1 | 7 a 8 (antes 9) | Sí |
+| Palanca (R4.10): más de 0,2 Cierres con recarga gratis por duelo | 0,00 (palancas 0,25 por duelo) | No: el bot elige el Cierre el 2,8 % de las veces y nunca lo deja como última bala; el límite de la palanca no lo mueve |
+
+Otros efectos: la Trilladora llega al duelo 10 el 41 a 59 % (antes 77 a 87 %) y su mediana baja de 9-10 a 8-9; la Carabina pasa el jefe 1 igual y su mediana baja de 9 a 7-8. Dinamita con combo frente al Plomo sin cambio de fondo (revólver 2,66, Recortada 2,28, Carabina 2,19, Trilladora 0,63).
+No entran en el commit: `.agents/` y `%TEMP%\rev013_t12_*`.
+Sin comprobar: la salud 15 de El Molinero jugando (tarea 14). Commit no hecho.
+## Spec 013, tarea 13: medidas sin decidir, Fuego y curación tras el jefe
+Solo medida (R6.3, R6.4). El repositorio no cambia: sin reglas, números ni `rules_version`. Copias de `Revolver` (copia de trabajo de la tarea 12, sin `docs`, `build` ni `.agents`) en `%TEMP%\rev13\base`, `A`, `B` y `heal`; salidas en `%TEMP%\rev13\*.txt`. Cambios en cada copia:
+- A (Fuego acumula): `src/rules/bullets.lua`, el Fuego suma sus turnos a la quemadura que quede, hasta 4 (`math.min(4, quedan + 2)`). Solo la bala de Fuego; la Metralla, el Granero y la Mecha corta de la Trilladora siguen fijando.
+- B (combo Brasa): `src/data/combos.lua`, combo `brasa` (Fuego con Fuego justo antes, todas las armas, al final de `order`); `src/rules/duel.lua`, si el blanco ya está quemado, el Fuego suma sus turnos a los que quedan, hasta 4. El bot junta Fuego con Fuego con su regla de parejas de siempre. Sin texto ni pantalla.
+- Curación (R6.4): `src/rules/run.lua`, tras ganar a un jefe la salud vuelve al máximo; tras los demás duelos, +12 como hoy.
+| Medida (revólver salvo que se diga) | Punto de partida | A: acumula hasta 4 | B: Brasa | Curación completa tras el jefe |
+| --- | --- | --- | --- | --- |
+| Relación de armas | 1,29 | 1,29 | 1,29 | 1,29 |
+| Pasa el jefe 1 (Chico / Tahúr / Viuda / Juana / Predicador) | 76,6 / 55,5 / 63,8 / 68,3 / 55,6 | 79,3 / 56,3 / 64,8 / 69,3 / 56,5 | 77,9 / 53,5 / 63,0 / 68,4 / 58,4 | sin cambio |
+| Llega al duelo 10 | 49,8 / 26,6 / 25,8 / 26,8 / 25,7 | 51,6 / 27,0 / 26,1 / 27,3 / 26,1 | 43,9 / 25,6 / 23,9 / 25,7 / 26,8 | 50,5 / 27,7 / 27,0 / 28,2 / 27,0 |
+| Pasa a El Juez | 19,6 / 8,6 / 10,8 / 5,3 / 5,5 | 20,6 / 9,0 / 11,1 / 5,4 / 5,7 | 15,3 / 6,9 / 8,8 / 4,1 / 5,4 | 20,0 / 8,9 / 11,5 / 5,5 / 5,9 |
+| Puntos de R5.2 fuera | los de la tarea 12 | los mismos | los mismos | los mismos |
+| Desbloqueo de la Trilladora | 10,0 % (fuera) | 10,4 % | 8,1 % (fuera) | 10,3 % |
+| Fuego frente al Plomo (daño por disparo) | 1,26 | 1,31 | 1,29 | 1,25 |
+| Mecha corta por 100 duelos (rev. / Recortada / Carabina / Trilladora) | 71,7 / 33,1 / 51,5 / 14,0 | 72,2 / 33,0 / 52,2 / 12,1 | 44,4 / 33,1 / 31,0 / 24,1 | 72,6 / 32,2 / 52,2 / 14,2 |
+| Dinamita con Mecha corta frente al Plomo (rev. / Trilladora) | 2,66 / 0,63 | 2,66 / 0,48 | 2,57 / 0,83 | 2,66 / 0,65 |
+| Brasa por 100 duelos (rev. / Recortada / Carabina / Trilladora) | - | - | 23,6 / 12,8 / 31,1 / 18,8 | - |
+| Trilladora, daño por turno frente al revólver | 1,55 | 1,54 | 1,57 | 1,54 |
+| Salud al empezar el duelo tras el jefe (revólver) | 16,2 a 17,8 de 19 a 21 | igual | igual | 19 a 21 de 19 a 21 (llena) |
+| Salud tras el jefe (Recortada / Carabina / Trilladora) | 15,9-17,3 / 15,9-17,0 / 15,4-17,0 | igual | igual | llena |
+Lectura:
+- A mueve poco: el Fuego pasa de 1,26 a 1,31 veces el Plomo y la curva del revólver sube 0,3 a 2,7 puntos. Con la Trilladora la Mecha corta salta menos (14,0 a 12,1) porque la quemadura ya suele tener 3 turnos o más. Se lee en una frase ("se suma, hasta 4") y responde a la nota "si se lanzan varias seguidas".
+- B, con el bot de hoy, empeora: Brasa le quita el Fuego a la Dinamita (Mecha corta del revólver de 71,7 a 44,4 y de la Carabina de 51,5 a 31,0) y la curva baja hasta 5,9 puntos (El Chico, duelo 10) y el desbloqueo de la Trilladora sale del rango (8,1 %). Es un combo nuevo que compite con uno que ya existe y pide texto, cordón y entrada en la intención.
+- La curación completa casi no mueve la curva (duelo 10, +0,7 a +1,4 puntos; jefe 1, igual, porque la curación llega después). Con +12 el bot ya empieza el duelo siguiente con 1 a 4 puntos menos que el máximo. La nota de juego sugiere que jugando se llega al jefe con menos salud que el bot.
+- Lo que la nota pide de "verse afectado por las balas que suman" (Rebote, cadena de El Predicador) no se ha medido: no está en R6.3.
+Recomendación para el usuario (sin decidir):
+- Fuego: si se quiere atender la nota, A antes que B. Es más simple, no compite con la Mecha corta y deja la curva y la relación de armas como están. Si entra, también cambiaría la bala del rival y el texto del Fuego ("renueva, no acumula" en DISENO.md).
+- Curación tras el jefe: tiene poco riesgo para la curva y da un respiro que se nota tras el jefe. Si entra, añadiría una línea en la pantalla de recompensa ("Curado del todo").
+| Comando | Resultado |
+| --- | --- |
+| `& "C:\Program Files\LOVE\lovec.exe" "$env:TEMP\rev13\base" --sim 2000` | 131 s; igual que el `--sim` final de la tarea 12 (relación 1,29, curva en la tabla) |
+| `lovec "$env:TEMP\rev13\A"`, `B` y `heal` con `--sim 2000` (en paralelo) | tabla de arriba; sin errores |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File D:\Clashes\Revolver\tools\check.ps1` | 1014 correctas, 0 fallidas, 78 archivos; TODO CORRECTO; los mismos avisos FUERA DE RANGO que la tarea 12 (curva del revólver de El Chico, La Viuda y Juana, desbloqueo de la Trilladora 10,0 % y El Predicador con Recortada 20,6 % en PvP) |
+Sin comprobar: las variantes jugando, ni con la bala de Fuego del rival valorada de otra forma por el bot (el bot no se tocó en A ni en la curación). Commit no hecho.
+
+## 2026-12-18 · Spec 013, tarea 14: prueba del usuario
+Qué se hizo: guía `docs/PRUEBA-013.md` con las tres partidas (El Chico con Trilladora, La Viuda con Carabina, Juana con Recortada y `--add fuego,dinamita`) y las preguntas del criterio de éxito; exe rehecho (`build\Revolver-windows.zip`). El usuario jugó y respondió. Sin código.
+Respuestas del usuario (tal cual, resumidas solo en la forma):
+- Partidas: sin datos de personaje, racha ni duelo.
+1. Trilladora fuerte: "sí, porque si llenas de balas estás disparando 3 balas cada vez hasta que te toca recargar". Pensó en limitarla: "que dispare 3 balas, pero que se caliente cada 3, o algo así".
+2. Turno caliente entendido sin leer el registro: no.
+3. Carabina distinta del revólver: sí, porque no gira, "pero queda un poco rara y sosa; ¿podemos darle alguna lógica?".
+4. Palanca usada a propósito: "¿Qué palanca?" (no la vio).
+5. Se entiende por qué la Mecha corta cambia con la Trilladora o la Recortada: no.
+6. El botón de recarga dice lo que cuesta: sí.
+7. Otras cosas: "de momento necesito probar más".
+Lectura frente al criterio de éxito:
+- Cumple: el botón de recarga (R2) y la Trilladora se siente fuerte.
+- No cumple: el turno caliente no se entiende (R1.11), la Mecha corta por arma no se entiende (R3.9) y la palanca no se descubre (R4.3, R4.8).
+- Duda: la frase de la pregunta 1 describe la Trilladora como si disparara sin pausa. Hoy ya se calienta tras cada ráfaga de 3 (6 recámaras: ráfaga, caliente, ráfaga, caliente o recarga). Junto con la respuesta 2, lo más probable es que el calentón no se haya notado, no que falte.
+Propuestas (sin decidir; las que cambian reglas piden aprobación):
+- Palanca: **se queda por ahora, sin poder decidir**. No se ha visto, así que no se sabe si divierte. Antes de limitarla o quitarla, hacerla visible: botón resaltado junto a "Disparar" y no debajo, y una línea la primera vez con la Carabina ("[G] Palanca: salta la bala que toca"). Solo pantalla. Repetir la pregunta en la próxima prueba.
+- Turno caliente: hacerlo más visible antes de tocar números. Sello "CALIENTE" más grande, cañones en rojo, el botón de disparar tachado con "Caliente: no dispara este turno" y una línea al empezar el turno. Solo pantalla. Si después sigue sintiéndose demasiado fuerte, las palancas son 2 balas por ráfaga en vez de 3 (regla y dato) o -1 de salud más (dato, medido con `--sim`). Su propuesta, "que se caliente cada 3", es lo que ya pasa: confirmar jugando con el calentón visible.
+- Mecha corta por arma: el texto ("la quemadura dura 3 turnos", "solo en descarga doble") no basta. Propuesta: al pasar el ratón por el cordón, una frase de por qué ("La Trilladora dispara demasiado rápido para encender la mecha: el Fuego quema 3 turnos"; "Con la Recortada, Fuego y Dinamita tienen que salir juntas"), y en el texto flotante del duelo el efecto, no solo el nombre. Solo pantalla. Si sigue sin entenderse, la alternativa es volver a un solo efecto de Mecha corta para todas las armas (cambia D-141: pide aprobación).
+- Carabina "sosa": la palanca es su lógica y no se vio; primero hacerla visible (arriba). Si después sigue sosa, ideas para una Spec, cada una pide aprobación: que la palanca sea gratis solo sobre huecos y gastadas y cueste 1 de salud sobre una bala, o que la Carabina vea siempre las dos recámaras siguientes ("Luego" ampliado).
+- "Necesito probar más": dejar el exe y la guía para otra sesión de juego con las mismas preguntas, apuntando datos de partida.
+| Comando | Resultado |
+| --- | --- |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File D:\Clashes\Revolver\tools\check.ps1` | TODO CORRECTO; los mismos avisos FUERA DE RANGO que la tarea 13 |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File Revolver\tools\build.ps1` | LISTO; zip de 35,6 MB; la versión fusionada arranca y llega a un duelo |
+| `lovec Revolver` con las órdenes de las tres partidas y `--frames 30` | RUN OK las tres; captura de la carga con la Recortada mirada |
+Sin comprobar: datos de partida (racha y duelo) y si la palanca divierte. Qué falta: decidir las propuestas; tarea 15 (pide datos). Commit no hecho.
+
+## 2026-12-18 · Spec 013, tarea 15: eventos que no salen
+Datos del usuario: El Camino ("modo historia") y desafío del día ("modo diario"), hasta el duelo 9, con el exe del zip (partida de un amigo), con todos los personajes. Nota: "no me han saltado el evento de indios o los otros".
+Qué se hizo: reproducir con las reglas de la partida en esos dos modos y explicar. No es un fallo: sin código, sin prueba nueva y sin `rules_version`.
+Por qué no salió:
+- El "evento de indios" no existe como evento del camino. Se renombró a **Emboscada** (D-033, propuesta 004: "Indios" como amenaza es un estereotipo) y es una **condición del duelo**, no un evento: sale en la carga ("EMBOSCADA, condición del duelo: una bala cargada de cada uno empieza gastada"). Desde el duelo 2, un duelo sin jefe trae condición 1 de cada 3 veces, y entonces una de las tres (Emboscada, Mediodía, Tormenta) sin repetir la anterior ni la del jefe siguiente. El jefe del duelo 5 trae Mediodía; la Emboscada fija es la de El Juez, en el duelo 10.
+- Medido en 4000 partidas por modo, ganando cada duelo, hasta el duelo 9 (solo las tiradas de la partida, que no dependen de cómo se juega el duelo): en El Camino, la Emboscada sale en el 58,9 % de las partidas (8,5 % de los duelos); en el desafío del día, en el 74,3 % (12,2 %), porque el duelo 1 trae condición de la semilla. Que no saliera en una partida al duelo 9 pasa en el 41 % de El Camino y el 26 % del desafío: es lo esperado.
+- "Los otros": los eventos del camino (Vendedor, Diligencia, Saloon, Enterrador) salen seguros tras cada 2 victorias contra no jefes y 1 de cada 4 en las demás. Hasta el duelo 9 salen siempre 3 como mínimo (tras los duelos 2, 4 y 7) y 4,01 de media, en los dos modos. Alguna condición sale en el 100 % (Mediodía del jefe 5). Lo más probable es que salieran y no se reconocieran como "eventos": la pantalla tiene título propio ("LA DILIGENCIA") pero nunca dice "evento". Sin verificar: qué zip tenía el amigo (los eventos están desde la Spec 004, así que cualquier exe del proyecto los trae).
+Propuestas para hacerlo más visible (sin decidir; solo pantalla salvo la última):
+- En la pantalla del evento, una línea "Evento del camino" sobre el título, y en la barra de El Camino un icono en los duelos tras los que el evento es seguro.
+- Al empezar un duelo con condición, el cartel de la condición en grande unos segundos (como el de "SUCESO"), además del recuadro de la carga.
+- Si se quiere que la Emboscada se vea en casi todas las partidas: que cada condición salga al menos una vez por tramo (cambia el azar de las condiciones: pide aprobación y `rules_version`).
+| Comando | Resultado |
+| --- | --- |
+| `lovec %TEMP%\t15_medida` (medida temporal con `Run` en modos `camino` y `daily`, 4000 semillas, fuera del repositorio) | camino: Emboscada 58,9 %, alguna condición 100 %, eventos 4,01 (mín. 3); daily: Emboscada 74,3 %, alguna condición 100 %, eventos 4,01 (mín. 3) |
+| `lovec Revolver --char chico --event diligencia --frames 30 --shot t15_evento.png` | RUN OK; captura mirada: título "LA DILIGENCIA", sin la palabra "evento" |
+| `lovec Revolver --char chico --duel 3 --cond emboscada --frames 30 --shot t15_carga_emboscada.png` | RUN OK; captura mirada: recuadro "EMBOSCADA, condición del duelo" en la carga |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File D:\Clashes\Revolver\tools\check.ps1` | 1014 correctas, 0 fallidas, 78 archivos; TODO CORRECTO; los mismos avisos FUERA DE RANGO que la tarea 14 |
+Sin comprobar: la partida concreta del amigo (sin semilla) ni la versión de su exe. Qué falta: decidir las propuestas. Commit no hecho.

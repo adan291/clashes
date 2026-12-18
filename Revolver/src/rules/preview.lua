@@ -131,6 +131,8 @@ end
 -- target_shield y salud de sobra.
 -- opts.cylinder (opcional): tambor de la carga (Cylinder) para que el tirador hipotético vea los
 -- combos como en el duelo (Combos.find en Duel.resolve_shot). Sin él no hay combos (D-134).
+-- opts.weapon (opcional): arma del tirador (id o tabla de src/data/weapons.lua) para los combos de
+-- ese arma (Spec 013 R3); sin ella, los de la base.
 -- fuse_turns: turnos de la mecha si un combo los cambia (Mecha corta, Spec 012 R3); nil si no.
 local BIG_HP = 1000
 
@@ -168,7 +170,7 @@ function M.plan(bullets, opts)
                 next_bonus = from[i] and BulletData.rebote.next_bonus or 0,
                 trait = opts.trait, chain_bonus = opts.chain_bonus, bonus = opts.bonus,
                 last_fired = prev == id and id or nil, dodge = false, lassoed = false,
-                cylinder = opts.cylinder,
+                cylinder = opts.cylinder, weapon_id = opts.weapon,
             }
             local target = {
                 side = "rival", hp = BIG_HP, max_hp = BIG_HP, shield = opts.target_shield or 0,

@@ -31,6 +31,9 @@ function R.run_all()
     love.filesystem.remove(net_tmp)
     Save.set_net_file(net_tmp)
     require("src.net.online").reset()
+    -- Y con el progreso (la selección guarda la última elección, Spec 013 R6.1): cada prueba
+    -- empieza con un guardado vacío propio, salvo que ella misma elija otro archivo.
+    local save_tmp = "best_test_run.txt"
 
     local passed, failed = 0, 0
     for _, file in ipairs(files) do
@@ -43,6 +46,8 @@ function R.run_all()
             -- Datos fijos de mecánica (tests/fixtures.lua): se aplican por archivo y se restauran.
             local restore = require("tests.fixtures").apply(suite.FIXTURE)
             for _, name in ipairs(sorted_keys(suite)) do
+                love.filesystem.remove(save_tmp)
+                Save.set_file(save_tmp)
                 local ok_case, err = pcall(suite[name])
                 if ok_case then
                     passed = passed + 1
@@ -60,6 +65,8 @@ function R.run_all()
     require("src.net.online").reset()
     Save.set_net_file()
     love.filesystem.remove(net_tmp)
+    Save.set_file()
+    love.filesystem.remove(save_tmp)
 
     print(string.format("Pruebas: %d correctas, %d fallidas, %d archivos", passed, failed, #files))
     return failed

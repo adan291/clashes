@@ -87,17 +87,20 @@ function resolvers.dinamita(ctx, events, d)
     -- La mecha vive en el tirador (cuenta sus turnos); al agotarse daña al rival.
     -- Tope de mechas activas (R6.1): con max_fuses encendidas, la nueva no prende (evento capped).
     -- ctx.fuse_turns: duración de la mecha si un combo la cambia (Mecha corta, Spec 012 R3).
+    -- El tope del arma del tirador (shooter.max_fuses, Spec 013 R1.6) manda sobre el de la bala.
     local fuses = ctx.shooter.fuses
     local turns = ctx.fuse_turns or d.fuse_turns
-    if d.max_fuses and #fuses >= d.max_fuses then
+    local max = ctx.shooter.max_fuses or d.max_fuses
+    if max and #fuses >= max then
         events[#events + 1] = { type = "fuse", target = ctx.target.side, turns = turns, amount = 0,
-            capped = true, max = d.max_fuses }
+            capped = true, max = max }
         return
     end
+    -- ctx.countdown (Cuenta atrás, Spec 013 R3.5): la mecha estalla cuando su tirador recarga.
     local amount = d.fuse_damage + extra(ctx)
-    fuses[#fuses + 1] = { turns = turns, damage = amount }
+    fuses[#fuses + 1] = { turns = turns, damage = amount, countdown = ctx.countdown or nil }
     events[#events + 1] = { type = "fuse", target = ctx.target.side, turns = turns, amount = amount,
-        parts = { base = d.fuse_damage, extra = extra(ctx) } }
+        parts = { base = d.fuse_damage, extra = extra(ctx) }, countdown = ctx.countdown or nil }
 end
 
 function resolvers.punta_hueca(ctx, events, d)

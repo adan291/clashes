@@ -11,7 +11,7 @@ return {
     -- Balas que ofrece la recompensa tras ganar a un jefe (Spec 004 R2.2).
     boss_reward_count = 4,
     -- Salud que se recupera al ganar un duelo, sin pasar del máximo (D-014; D-052: 4 -> 6 por R7;
-    -- D-100: 6 -> 9, Spec 009 tarea 8; con 9-11 de salud máxima casi equivale a curar del todo).
+    -- D-100: 6 -> 9, Spec 009 tarea 8; D-123: 9 -> 12, con la salud de los personajes +10).
     heal_between_duels = 12,
     -- El Camino (D-122): partida con final. duels: duelos que hay que ganar; el último es el del
     -- jefe final (con jefes cada 5, el duelo 10 es El Juez).
@@ -54,6 +54,6 @@ return {
         -- Curar 3, o pagar 2 para que una bala haga +1 el duelo siguiente. no_bonus: balas sin
         -- número al que sumar (no se pueden elegir).
         saloon = { heal = 3, cost = 2, bonus = 1, no_bonus = { "esquiva" } },
-        enterrador = { min = 4 },                   -- la cartuchera nunca baja de 6
+        enterrador = { min = 4 },                   -- la cartuchera nunca baja de 4 (D-123)
     },
 }

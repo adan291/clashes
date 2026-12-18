@@ -290,6 +290,10 @@ function S.test_rasgo_segun_arma()
     t.eq(Text.trait_text(Characters.viuda, nil), Characters.viuda.trait_text)
     t.eq(Text.trait_text(Characters.viuda, Weapons.revolver), Characters.viuda.trait_text)
     t.truthy(Text.trait_text(Characters.viuda, Weapons.shotgun):find('sin balas', 1, true), 'Recortada: umbral 0')
+    -- Spec 013 R5: el mismo texto con la Carabina (arma no circular).
+    t.eq(Text.trait_text(Characters.viuda, Weapons.carbine), "Recarga gratis sin balas; nunca por voluntad")
+    t.eq(Text.trait_text(Characters.viuda, Weapons.shotgun), "Recarga gratis sin balas; nunca por voluntad")
+    t.eq(Text.trait_text(Characters.viuda, Weapons.gatling), Characters.viuda.trait_text)
 end
 
 -- Spec 012 R1.7: cartel de recarga obligatoria diferenciado según balas que quedan.

@@ -101,19 +101,77 @@ function S.test_recortada_umbral_cero()
     t.truthy(d:must_reload(), "con 0 sigue siendo obligatoria")
 end
 
-function S.test_carabina_cuentan_las_balas_por_delante()
+-- Spec 013 R5 (D-143): con la Carabina el umbral es 0.
+function S.test_carabina_con_una_bala_por_delante_dispara()
     local d = viuda({ "plomo", "plomo", false, false, false, false, false, "plomo" }, Weapons.carbine)
     d.player.cylinder.pointer = 3
-    t.eq(d.player.cylinder:live_count(), 3)
+    t.eq(d:forced_reload_threshold(), 0, "arma no circular")
     t.eq(d.player.cylinder:live_ahead(), 1)
-    t.truthy(d:must_reload(), "1 por delante aunque haya 2 detrás")
-    local ev = assert(d:player_reload_close(d:player_reload_start()))
-    t.eq(ev[1].live_left, 1, "cuentan las de delante")
-    t.eq(d.player.cylinder.pointer, 1)
+    t.truthy(not d:must_reload() and not d:can_reload(), "no recarga con 1 por delante")
+    t.truthy(not pcall(function() d:player_reload_start() end), "las reglas la rechazan")
+    t.truthy(d:can_fire())
+    local ev = d:player_fire()
+    local shot = false
+    for _, e in ipairs(ev) do if e.type == "fire" and e.who == "player" then shot = true end end
+    t.truthy(shot, "dispara la última bala")
+end
 
-    d = viuda({ "plomo", false, false, false, false, false, "plomo", "plomo" }, Weapons.carbine)
+function S.test_carabina_sin_balas_por_delante_recarga_gratis()
+    local d = viuda({ "plomo", "plomo", false, false, false, false, false, "plomo" }, Weapons.carbine)
     d.player.cylinder.pointer = 3
-    t.truthy(not d:must_reload() and d:can_fire(), "2 por delante: dispara")
+    d.player.cylinder:spend(8)
+    t.eq(d.player.cylinder:live_ahead(), 0)
+    t.eq(d.player.cylinder:live_count(), 2, "las 2 de detrás no cuentan")
+    t.truthy(d:must_reload() and d:can_reload(), "recarga obligatoria")
+    t.eq(d:reload_cost().free, "trait")
+    local turn = d.turn
+    local ev = assert(d:player_reload_close(d:player_reload_start()))
+    t.eq(ev[1].type, "reload"); t.eq(ev[1].forced, true); t.eq(ev[1].live_left, nil)
+    local trait = false
+    for _, e in ipairs(ev) do if e.type == "trait" and e.trait == "free_forced_reload" then trait = true end end
+    t.truthy(trait, "recarga gratis por el rasgo")
+    t.eq(d.phase, "player", "sigue su turno"); t.eq(d.turn, turn)
+    t.eq(d.player.cylinder.pointer, 1)
+end
+
+function S.test_revolver_sigue_con_umbral_1()
+    local d = viuda(nil, Weapons.revolver)
+    t.eq(d:forced_reload_threshold(), Characters.viuda.forced_reload_at)
+    leave_live(d.player.cylinder, 1)
+    t.truthy(d:must_reload() and d:can_reload() and not d:can_fire())
+end
+
+-- Repetición de 200 partidas del bot (los personajes y armas de test_replay) con el umbral de antes
+-- (tope capacidad - 2 en todas las armas) y con el de ahora: solo cambian las de La Viuda con Carabina.
+function S.test_200_partidas_iguales_salvo_viuda_con_carabina()
+    local Replay = require("src.rules.replay")
+    local chars, weapons = Characters.sim_order, Weapons.order
+    local new = Duel.forced_reload_threshold
+    local function old(self)
+        local p = self.player
+        return math.min(p.forced_reload_at or 0, math.max(p.cylinder:size() - 2, 0))
+    end
+    local function play(i, cid, wid)
+        local _, run = Bot.play_run(cid, i, i % 4 == 1, wid)
+        return serial(Replay.summary(run)) .. "|" .. serial(run.actions)
+    end
+    local changed, viuda_carbine = 0, 0
+    for i = 1, 200 do
+        local cid = chars[(i - 1) % #chars + 1]
+        local wid = weapons[math.floor((i - 1) / #chars) % #weapons + 1]
+        Duel.forced_reload_threshold = old
+        local ok_a, a = pcall(play, i, cid, wid)
+        Duel.forced_reload_threshold = new
+        t.truthy(ok_a, tostring(a))
+        local b = play(i, cid, wid)
+        if cid == "viuda" and wid == "carbine" then
+            viuda_carbine = viuda_carbine + 1
+            if a ~= b then changed = changed + 1 end
+        else
+            t.eq(a, b, string.format("partida %d %s %s igual", i, cid, wid))
+        end
+    end
+    t.truthy(viuda_carbine > 0 and changed > 0, "La Viuda con Carabina cambia")
 end
 
 function S.test_la_bala_viva_vuelve_a_la_cartuchera()

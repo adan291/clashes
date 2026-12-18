@@ -7,16 +7,18 @@ local M = {}
 
 local cache = nil
 
--- Aspectos equipados ({ [capa] = id }), leídos del guardado la primera vez.
-function M.get()
+-- Aspectos equipados por un personaje ({ [capa] = id }), leídos del guardado la primera vez
+-- (Spec 013 R6.1: cada personaje lleva los suyos).
+function M.get(character)
     if not cache then
         local ok, p = pcall(function() return require("src.save").load_progress() end)
         cache = ok and p.equipped or {}
     end
-    return cache
+    return cache[character] or {}
 end
 
--- La pantalla de aspectos avisa al equipar (y las pruebas lo vacían con nil).
+-- La pantalla de aspectos avisa al equipar con todo lo equipado ({ [personaje] = { [capa] = id } });
+-- las pruebas lo vacían con nil.
 function M.set(equipped)
     cache = equipped
 end

@@ -118,21 +118,21 @@ function S.test_textos_de_giro_y_recarga_segun_el_arma()
     local g = Run.new("chico", "gatling", 3)
     local v2 = setmetatable({}, { __index = LoadView })
     v2:enter(g, 3)
-    t.eq(v2.hint_slots, "1-9", "la trilladora tiene 9 recámaras: todas con tecla")
-    -- con una bala elegida, Intro la deja en la recámara seleccionada (recámara 8 de la trilladora)
+    t.eq(v2.hint_slots, "1-6", "la trilladora tiene 6 recámaras (Spec 013): todas con tecla")
+    -- con una bala elegida, Intro la deja en la recámara seleccionada (recámara 6 de la trilladora)
     v2:take(v2:in_drum()[5]) -- la bala 5 sale del tambor
     v2.sel = 1
-    v2:keypressed("left") -- de la 1 a la 9
-    v2:keypressed("left") -- 8
+    v2:keypressed("left") -- de la 1 a la 6
     v2:keypressed("5") -- bala 5 de la cartuchera (fuera del tambor: no está en ninguna recámara)
     t.eq(v2.pick, 5)
     v2:keypressed("return")
     t.eq(v2.pick, nil)
-    t.truthy(v2.load:bullets()[8], "la bala entra en la recámara 8 con Intro")
+    t.truthy(v2.load:bullets()[6], "la bala entra en la recámara 6 con Intro")
 end
 
 function S.test_geometria_del_duelo_por_arma()
-    local expected = { revolver = "drum6", shotgun = "hrow", carbine = "col", gatling = "disk" }
+    -- La Trilladora de 6 (Spec 013) se dibuja con el tambor de 6; el disco queda para otras capacidades.
+    local expected = { revolver = "drum6", shotgun = "hrow", carbine = "col", gatling = "drum6" }
     for _, id in ipairs(Weapons.order) do
         t.eq(DuelView.drum_geo(Weapons[id]).kind, expected[id], id)
     end

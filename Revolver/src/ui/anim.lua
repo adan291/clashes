@@ -59,6 +59,7 @@ M.STEP = {
     combo = 0.45,       -- combo (Spec 012 R3.8): pausa para leer su nombre
     shield_break = 0.35,
     pointer_skip = 0.35,
+    lever = 0.45,       -- palanca (Spec 013 R4.8): pausa para ver la recámara saltada
 }
 M.BIG_HIT = 4
 M.ADVANCE = { delay = 0.15, dur = 0.25 } -- el tambor pasa a la recámara siguiente tras disparar
@@ -396,6 +397,15 @@ function M:apply(ev)
         -- Salto de plata: el tambor avanza hasta la recámara a la que salta el puntero.
         sh[ev.who].pointer = wrap(self, ev.to, ev.who)
         self:rotate(ev.who, wrap(self, ev.to, ev.who), M.ADVANCE.dur, 0, 0)
+    elseif t == "lever" then
+        -- Palanca (Spec 013 R4.8): la recámara saltada queda gastada (si tenía bala), parpadea como
+        -- la de un giro y el tambor pasa a la siguiente.
+        local f = sh[ev.who]
+        if ev.bullet then f.spent[ev.slot] = true end
+        f.pointer = wrap(self, ev.slot + 1, ev.who)
+        self.landed[ev.who] = { slot = ev.slot, t = 0 }
+        self:float(ev.who, "status", "palanca")
+        self:rotate(ev.who, wrap(self, ev.slot + 1, ev.who), M.ADVANCE.dur, 0, M.ADVANCE.delay)
     elseif t == "burn" then
         sh[ev.target].burn_turns = ev.turns
         self:float(ev.target, "status", "quemado")

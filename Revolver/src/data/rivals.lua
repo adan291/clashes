@@ -1,6 +1,6 @@
 -- Rivales por tramos (Spec 009). Números provisionales, ajustados con --sim 2000 en la tarea 8 (D-100):
--- los tramos 2 y 3 tienen menos salud que el 1 porque sus tambores y su IA pegan más; El Molinero
--- tiene 2 porque con 3 o más su andanada gana casi siempre. Escalado desde el duelo 11 (tras El Juez).
+-- los tramos 2 y 3 tienen menos salud que el 1 porque sus tambores y su IA pegan más; El Molinero,
+-- con la Trilladora de 6 y calentón (Spec 013), tiene 15 (D-151). Escalado desde el duelo 11 (tras El Juez).
 local function r(id, name, hp, weapon, behavior, figure, phrase, bullets, boss, condition)
     return { id=id, name=name, hp=hp, weapon=weapon, behavior=behavior, figure=figure, phrase=phrase, bullets=bullets, boss=boss, condition=condition }
 end
@@ -19,7 +19,7 @@ M.parejero=r("parejero","El Parejero",11,"revolver","steady","cuatrero","Te hace
 M.riflera=r("riflera","La Riflera",11,"carbine","steady","cazador","No gira el tambor: sabes qué viene, si sabes contar.",{"plomo","plomo","doble","rebote","plomo","plomo","fogueo","plomo"})
 M.ventajista=r("ventajista","El Ventajista",10,"revolver","tactical","tahur","Si tu escudo aguanta, espera una ocasión mejor.",{"fogueo","plata","plomo","rebote","punta_hueca","plomo"})
 M.correcaminos=r("correcaminos","La Correcaminos",10,"carbine","tactical","juana","Su carabina no perdona el orden de sus pasos.",{"rebote","punta_hueca","plomo","fuego","plomo","doble","fogueo","plomo"})
-M.molinero=r("molinero","El Molinero",8,"gatling","tactical","maton","Su rueda no tira una bala: tira una andanada.",{"fogueo","plomo","plomo","rebote","punta_hueca","plomo","fuego","plomo","doble"})
+M.molinero=r("molinero","El Molinero",15,"gatling","tactical","maton","Su rueda no tira una bala: tira una andanada.",{"plomo","rebote","punta_hueca","fuego","plomo","doble"}) -- Spec 013 R1.8: 6 recámaras; salud 15 medida en la tarea 12 (D-151)
 M.capitan=r("capitan","El Capitán del Riel",21,"revolver","steady","coronel","Con el sol arriba, cada tiro llega a su hora.",{"fogueo","rebote","punta_hueca","plomo","doble","plomo"},true,"mediodia")
 M.juez=r("juez","El Juez",19,"revolver","tactical","juez","No dicta sentencia de golpe: la prepara.",{"lazo","fuego","dinamita","rebote","punta_hueca","plata"},true,"emboscada")
 -- IDs históricos: práctica, trofeos y partidas guardadas pueden nombrarlos. No entran en los tramos nuevos.

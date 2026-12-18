@@ -4,17 +4,21 @@
 -- Fuera de src/rules/ porque usa love.filesystem. Las reglas del duelo no lo conocen.
 --
 -- Formato propio de texto, una clave por línea, sin ejecutar nada del archivo.
--- Versión 3 (la que se escribe, Spec 007):
---   version=3
+-- Versión 4 (la que se escribe, Spec 013 R6.1):
+--   version=4
 --   best.chico=5            mejor racha del personaje
 --   unlocked.hat_bombin=1   aspecto desbloqueado
---   equipped.hat=hat_bombin aspecto equipado en una capa
+--   equipped.chico.hat=hat_bombin  aspecto equipado por un personaje en una capa
+--   last.character=chico    último personaje elegido en la selección
+--   last.weapon=carbine     última arma elegida en la selección
 --   name=Billy el Rojo      nombre del jugador (Settings.valid_name)
 --   opt.scale=3             opción distinta de su valor por defecto (src/data/options.lua)
 --   stats.games=12          estadística (entero; las llena la tarea 6)
 --   pvp.best=4              mejor racha PvP (tarea 9)
 --   daily.date=20261209     desafío del día: fecha y resultado (enteros; tarea 6)
--- Versión 2 (solo se lee y se migra al guardar): best., unlocked. y equipped.
+-- Versión 3 (solo se lee y se migra al guardar): como la 4, con equipped.<capa> común a todos
+-- los personajes y sin last.; al leerla, lo equipado se copia a cada personaje.
+-- Versión 2 (solo se lee y se migra al guardar): best., unlocked. y equipped. (como en la 3).
 -- Versión 1 (solo se lee y se migra al guardar): personaje=racha.
 -- Un archivo inexistente, vacío, de otra versión o con cualquier línea no válida se ignora
 -- entero y se lee como vacío, sin error. Excepción: una opción desconocida o fuera de rango
@@ -22,10 +26,11 @@
 -- Las preferencias de silencio (M y N) siguen en su propio archivo (ver más abajo, D-070).
 local Settings = require("src.settings")
 local Options = require("src.data.options")
+local Characters = require("src.data.characters")
 
 local M = {}
 
-M.VERSION = 3
+M.VERSION = 4
 M.DEFAULT_FILE = "best.txt"
 
 local file = M.DEFAULT_FILE
@@ -50,10 +55,21 @@ local function valid_count(n)
 end
 
 local function empty_progress()
-    return { best = {}, unlocked = {}, equipped = {}, name = nil, options = Settings.defaults(),
+    return { best = {}, unlocked = {}, equipped = {}, last = {}, name = nil, options = Settings.defaults(),
         stats = {}, pvp_best = 0, daily = {} }
 end
 M.empty_progress = empty_progress
+
+-- Personajes a los que se copia lo equipado en común de las versiones 2 y 3.
+local function all_characters()
+    local out, seen = {}, {}
+    for _, list in ipairs({ Characters.order, Characters.sim_order or {} }) do
+        for _, id in ipairs(list) do
+            if not seen[id] then seen[id] = true; out[#out + 1] = id end
+        end
+    end
+    return out
+end
 
 local function parse_count(value)
     if not value:match("^%d+$") or #value > 9 then return nil end
@@ -85,10 +101,11 @@ local function parse(text)
     if type(text) ~= "string" or text == "" then return nil end
     local progress, version = empty_progress(), nil
     local seen = {}
+    local common = {} -- equipped.<capa> de las versiones 2 y 3
     for line in (text .. "\n"):gmatch("([^\n]*)\n") do
         line = line:gsub("\r$", "")
         if line ~= "" then
-            local name_value = version == 3 and line:match("^name=(.*)$")
+            local name_value = version and version >= 3 and line:match("^name=(.*)$")
             if name_value then
                 if seen.name or not Settings.valid_name(name_value) then return nil end
                 seen.name = true
@@ -99,13 +116,16 @@ local function parse(text)
                 if not version then
                     if key ~= "version" then return nil end
                     version = tonumber(value)
-                    if version ~= 1 and version ~= 2 and version ~= 3 then return nil end
+                    if version ~= 1 and version ~= 2 and version ~= 3 and version ~= 4 then return nil end
                 else
                     if key == "version" or seen[key] then return nil end
                     seen[key] = true
-                    local group, name
+                    local group, name, layer
                     if version == 1 then
                         group, name = "best", key
+                    elseif version >= 4 and key:match("^equipped%.") then
+                        group, name, layer = key:match("^(equipped)%.([%a_][%w_]*)%.([%a_][%w_]*)$")
+                        if not layer then return nil end
                     else
                         group, name = key:match("^(%a+)%.([%a_][%w_]*)$")
                     end
@@ -119,15 +139,23 @@ local function parse(text)
                         progress.unlocked[name] = true
                     elseif group == "equipped" and version >= 2 then
                         if not value:match(ID) then return nil end
-                        progress.equipped[name] = value
-                    elseif group == "opt" and version == 3 then
+                        if layer then
+                            progress.equipped[name] = progress.equipped[name] or {}
+                            progress.equipped[name][layer] = value
+                        else
+                            common[name] = value
+                        end
+                    elseif group == "last" and version >= 4 and (name == "character" or name == "weapon") then
+                        if not value:match(ID) then return nil end
+                        progress.last[name] = value
+                    elseif group == "opt" and version >= 3 then
                         local v = parse_option(name, value)
                         if v ~= nil then progress.options[name] = v end -- si no, por defecto
-                    elseif (group == "stats" or group == "daily") and version == 3 then
+                    elseif (group == "stats" or group == "daily") and version >= 3 then
                         local n = parse_count(value)
                         if not n then return nil end
                         progress[group][name] = n
-                    elseif group == "pvp" and name == "best" and version == 3 then
+                    elseif group == "pvp" and name == "best" and version >= 3 then
                         local n = parse_count(value)
                         if not n then return nil end
                         progress.pvp_best = n
@@ -139,6 +167,13 @@ local function parse(text)
         end
     end
     if not version then return nil end
+    if next(common) then
+        for _, id in ipairs(all_characters()) do
+            local t = {}
+            for layer, value in pairs(common) do t[layer] = value end
+            progress.equipped[id] = t
+        end
+    end
     return progress
 end
 
@@ -154,7 +189,12 @@ local function serialize(p)
     local function add(s) lines[#lines + 1] = s end
     for _, id in ipairs(sorted_keys(p.best)) do add("best." .. id .. "=" .. string.format("%d", p.best[id])) end
     for _, id in ipairs(sorted_keys(p.unlocked)) do add("unlocked." .. id .. "=1") end
-    for _, layer in ipairs(sorted_keys(p.equipped)) do add("equipped." .. layer .. "=" .. p.equipped[layer]) end
+    for _, id in ipairs(sorted_keys(p.equipped)) do
+        local layers = p.equipped[id]
+        for _, layer in ipairs(sorted_keys(layers)) do add("equipped." .. id .. "." .. layer .. "=" .. layers[layer]) end
+    end
+    if p.last.character then add("last.character=" .. p.last.character) end
+    if p.last.weapon then add("last.weapon=" .. p.last.weapon) end
     if p.name then add("name=" .. p.name) end
     local def = Settings.defaults()
     for _, id in ipairs(sorted_keys(p.options)) do
@@ -184,7 +224,7 @@ local function check_counts(t, what)
     return out
 end
 
--- Escribe el progreso completo en versión 3. Los campos que faltan en `progress` (nil) se toman
+-- Escribe el progreso completo en versión 4. Los campos que faltan en `progress` (nil) se toman
 -- del archivo actual, así que nadie borra sin querer el nombre o las opciones.
 -- true si escribió; en fallo, false y motivo.
 function M.save_progress(progress)
@@ -200,9 +240,19 @@ function M.save_progress(progress)
         assert(valid_id(id), "save_progress: aspecto no válido: " .. tostring(id))
         if on then p.unlocked[id] = true end
     end
-    for layer, id in pairs(progress.equipped or {}) do
-        assert(valid_id(layer) and valid_id(id), "save_progress: equipado no válido: " .. tostring(layer))
-        p.equipped[layer] = id
+    for char, layers in pairs(progress.equipped or {}) do
+        assert(valid_id(char) and type(layers) == "table", "save_progress: equipado no válido: " .. tostring(char))
+        local t = {}
+        for layer, id in pairs(layers) do
+            assert(valid_id(layer) and valid_id(id), "save_progress: equipado no válido: " .. tostring(layer))
+            t[layer] = id
+        end
+        p.equipped[char] = t
+    end
+    for field, id in pairs(from("last") or {}) do
+        assert((field == "character" or field == "weapon") and valid_id(id),
+            "save_progress: última elección no válida: " .. tostring(field))
+        p.last[field] = id
     end
     local name = from("name")
     assert(name == nil or Settings.valid_name(name), "save_progress: nombre no válido: " .. tostring(name))
@@ -233,6 +283,13 @@ function M.save_best(character, streak)
     if best[character] == nil and streak <= 0 then return false end
     best[character] = streak
     return M.save_progress(progress)
+end
+
+-- Guarda el último personaje y arma elegidos en la selección (R6.1), sin tocar el resto.
+function M.save_last(character, weapon)
+    local p = M.load_progress()
+    p.last = { character = character, weapon = weapon }
+    return M.save_progress(p)
 end
 
 -- Opciones guardadas (normalizadas).

@@ -141,7 +141,7 @@ function S.test_v3_ida_y_vuelta()
         local p = Save.empty_progress()
         p.best.chico = 5
         p.unlocked.hat_bombin = true
-        p.equipped.hat = "hat_bombin"
+        p.equipped.chico = { hat = "hat_bombin" }
         p.name = "Billy el Rojo"
         p.options.scale, p.options.vsync, p.options.anim = 3, false, "fast"
         p.stats.games = 12
@@ -149,12 +149,12 @@ function S.test_v3_ida_y_vuelta()
         p.daily.date = 20261209
         t.eq(Save.save_progress(p), true)
         local text = love.filesystem.read(TMP)
-        t.truthy(text:find("^version=3\n"), text)
+        t.truthy(text:find("^version=4\n"), text)
         t.truthy(text:find("\nname=Billy el Rojo\n", 1, true), "nombre")
         t.truthy(text:find("\nopt.scale=3\n", 1, true) and text:find("\nopt.vsync=0\n", 1, true), "opciones")
         t.eq(text:find("opt.hints", 1, true), nil, "lo que está por defecto no se escribe")
         local q = Save.load_progress()
-        t.eq(q.best.chico, 5); t.eq(q.unlocked.hat_bombin, true); t.eq(q.equipped.hat, "hat_bombin")
+        t.eq(q.best.chico, 5); t.eq(q.unlocked.hat_bombin, true); t.eq(q.equipped.chico.hat, "hat_bombin")
         t.eq(q.name, "Billy el Rojo")
         t.eq(q.options.scale, 3); t.eq(q.options.vsync, false); t.eq(q.options.anim, "fast")
         t.eq(q.options.hints, true)
@@ -167,18 +167,18 @@ function S.test_migracion_desde_v2()
     with_tmp(v2, function()
         local p = Save.load_progress()
         t.eq(p.best.chico, 7); t.eq(p.best.tahur, 3)
-        t.eq(p.unlocked.hat_bombin, true); t.eq(p.equipped.hat, "hat_bombin")
+        t.eq(p.unlocked.hat_bombin, true); t.eq(p.equipped.chico.hat, "hat_bombin")
         t.eq(p.name, nil, "sin nombre")
         t.eq(p.options.scale, Data.by_id.scale.default, "opciones por defecto")
         t.eq(p.pvp_best, 0); t.eq(next(p.stats), nil); t.eq(next(p.daily), nil)
         t.eq(love.filesystem.read(TMP), v2, "leer no reescribe")
-        -- el primer guardado (cambiar el nombre) migra a v3 sin perder nada
+        -- el primer guardado (cambiar el nombre) migra a v4 sin perder nada
         t.eq(Save.save_name("Billy"), true)
         local text = love.filesystem.read(TMP)
-        t.truthy(text:find("^version=3\n"), text)
+        t.truthy(text:find("^version=4\n"), text)
         local q = Save.load_progress()
         t.eq(q.best.chico, 7); t.eq(q.best.tahur, 3)
-        t.eq(q.unlocked.hat_bombin, true); t.eq(q.equipped.hat, "hat_bombin")
+        t.eq(q.unlocked.hat_bombin, true); t.eq(q.equipped.chico.hat, "hat_bombin")
         t.eq(q.name, "Billy")
     end)
 end

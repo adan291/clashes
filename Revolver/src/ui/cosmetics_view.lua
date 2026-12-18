@@ -37,7 +37,8 @@ function M:next_character(step)
     Sfx.play("ui")
 end
 
--- seed y weapon vuelven a la selección tal cual. character: el que se ve (por defecto el primero).
+-- seed y weapon vuelven a la selección tal cual. character: el que se ve (por defecto el último
+-- elegido en la selección y, si no hay, el primero). Lo equipado es de ese personaje (Spec 013 R6.1).
 -- from = "street": se ha abierto desde el letrero de la calle y se vuelve a ella (Spec 007 R1.3).
 -- mode: modo de la selección de la que viene (Spec 007 R3.1), para volver a la misma.
 function M:enter(seed, weapon, character, from, mode, photo, most_wanted)
@@ -47,15 +48,16 @@ function M:enter(seed, weapon, character, from, mode, photo, most_wanted)
     self.from = from
     self.mode = mode
     self.weapon = weapon
-    self.char_i = 1
-    for i, id in ipairs(Characters.order) do
-        if id == character then self.char_i = i end
-    end
     self.row, self.col = 1, 1
     self.mx, self.my = nil, nil
     self.t = 0
     self.msg = nil
     self.progress = Save.load_progress()
+    character = character or self.progress.last.character
+    self.char_i = 1
+    for i, id in ipairs(Characters.order) do
+        if id == character then self.char_i = i end
+    end
     -- Un guardado antiguo desbloquea con lo ya logrado (mismas mejores rachas).
     local new = Unlocks.check(self.progress).cosmetics
     if #new > 0 then
@@ -74,6 +76,11 @@ function M.options(layer)
     return list
 end
 
+-- Lo equipado por el personaje que se ve ({ [capa] = id }).
+function M:equipped()
+    return self.progress.equipped[Characters.order[self.char_i]] or {}
+end
+
 function M:is_unlocked(opt)
     return opt.id == nil or self.progress.unlocked[opt.id] == true
 end
@@ -85,7 +92,7 @@ function M:tiles()
         for c, opt in ipairs(M.options(layer)) do
             out[#out + 1] = { opt = opt, row = r, col = c, x = T.x0 + (c - 1) * (T.w + T.gap),
                 y = T.y0 + (r - 1) * T.row, w = T.w, h = T.h, locked = not self:is_unlocked(opt),
-                equipped = self.progress.equipped[layer] == opt.id }
+                equipped = self:equipped()[layer] == opt.id }
         end
     end
     return out
@@ -104,7 +111,9 @@ function M:equip(tile)
         self.msg = opt.name .. " sigue bloqueado."
         return false
     end
-    self.progress.equipped[opt.layer] = opt.id
+    local id = Characters.order[self.char_i]
+    self.progress.equipped[id] = self.progress.equipped[id] or {}
+    self.progress.equipped[id][opt.layer] = opt.id
     Save.save_progress(self.progress)
     Looks.set(self.progress.equipped)
     self.msg = nil
@@ -115,7 +124,7 @@ end
 -- Lo que se ve: lo equipado con la ficha señalada a prueba.
 function M:preview()
     local eq = {}
-    for k, v in pairs(self.progress.equipped) do eq[k] = v end
+    for k, v in pairs(self:equipped()) do eq[k] = v end
     local tile = self:current()
     if tile then eq[tile.opt.layer] = tile.opt.id end
     return Looks.dress(Characters.order[self.char_i], self.weapon, eq), tile

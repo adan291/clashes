@@ -1,6 +1,7 @@
 -- Pantalla de selección de personaje en el lienzo de 640x360. Empieza la partida: crea la Run
 -- y pasa a la carga. Tarjetas en rejilla 2x2 (D-045). Teclas 1-4 o clic en la tarjeta
--- (coordenadas del lienzo).
+-- (coordenadas del lienzo). Abre con el último personaje y arma elegidos (Spec 013 R6.1): la
+-- tarjeta del último va marcada e Intro lo vuelve a elegir.
 -- Por modo (Spec 007, R3.1): "pve" (barra del Polvorín, como siempre), "pvp" (igual, con su línea
 -- de racha), "practice" (además se elige el rival con Izquierda/Derecha) y "daily" (no se elige
 -- nada: muestra el reto de la fecha local e Intro lo empieza). Retroceso vuelve al Polvorín (a la
@@ -72,9 +73,17 @@ function M:enter(seed, weapon, mode, opts)
     -- Reto de La Horca (Spec 007 R4.6): foto del rival del duelo 1 (solo en el modo pvp).
     self.challenge = self.mode == "pvp" and opts.photo or nil
     self.challenge_mw = self.challenge ~= nil and opts.most_wanted == true -- está en el muro (R4.8)
-    self.best = Save.load_best()
+    local progress = Save.load_progress()
+    self.best = progress.best
+    -- Spec 013 R6.1: abre con el último personaje y arma elegidos. Un arma guardada que ya no
+    -- existe o está bloqueada vuelve a la de por defecto (el revólver).
+    weapon = weapon or progress.last.weapon
     self.weapon = Weapons.default
     if weapon and Weapons[weapon] and M.is_unlocked(weapon, self.best) then self.weapon = weapon end
+    self.character = nil
+    for _, id in ipairs(Characters.order) do
+        if id == progress.last.character then self.character = id end
+    end
     self.msg = nil
     self.rival_i = 1
     self.daily = nil
@@ -130,7 +139,7 @@ M.BACK = { x = 22, y = 9, w = 96, h = 16, label = "[Ret] Volver" }
 
 function M:open_looks()
     Sfx.play("ui")
-    Screens.switch(require("src.ui.cosmetics_view"), self.seed, self.weapon, nil, nil, self.mode, self.challenge,
+    Screens.switch(require("src.ui.cosmetics_view"), self.seed, self.weapon, self.character, nil, self.mode, self.challenge,
         self.challenge_mw)
 end
 
@@ -244,6 +253,9 @@ function M:set_weapon(id)
     return true
 end
 
+-- Marca de la tarjeta del último personaje elegido (Spec 013 R6.1); Intro lo vuelve a elegir.
+M.LAST_LABEL = "[Intro] El último"
+
 -- Mejor racha guardada de un personaje (R6.1), en una línea.
 function M.best_line(n)
     if not n or n <= 0 then return "Mejor racha: ninguna" end
@@ -262,6 +274,8 @@ end
 
 function M:choose(id)
     Sfx.play("ui")
+    self.character = id
+    Save.save_last(id, self.weapon)
     local run
     if self.mode == "pve" then
         run = Run.new(id, self.weapon, self.seed)
@@ -286,6 +300,7 @@ function M:keypressed(key)
         return self:move_rival(key == "left" and -1 or 1)
     end
     if key == "a" then return self:open_looks() end
+    if (key == "return" or key == "kpenter") and self.character then return self:choose(self.character) end
     for _, w in ipairs(self:tiles()) do
         if w.key == key then self:set_weapon(w.id) return end
     end
@@ -337,10 +352,11 @@ function M.bandolier_summary(list)
     return out
 end
 
-local function draw_card(c, F, hover, best, t, weapon)
+-- last: es el último personaje elegido (Spec 013 R6.1): borde marcado y "[Intro] Último".
+local function draw_card(c, F, hover, best, t, weapon, last)
     local ch = Characters[c.id]
     local L = Style.LINE
-    Style.card(c, hover and "sello" or "tinta", hover and 2 or 1)
+    Style.card(c, (hover or last) and "sello" or "tinta", (hover or last) and 2 or 1)
     local x0 = c.x + 8
 
     -- Tecla y nombre a la izquierda, salud a la derecha
@@ -356,6 +372,7 @@ local function draw_card(c, F, hover, best, t, weapon)
     love.graphics.setFont(F.body)
     Style.color("sello")
     love.graphics.printf("Salud " .. ch.hp, c.x, c.y + 8, c.w - 8, "right")
+
 
     -- Regla propia (hasta dos líneas)
     Style.color("tinta")
@@ -375,6 +392,10 @@ local function draw_card(c, F, hover, best, t, weapon)
     -- Mejor racha guardada, bajo la carga inicial
     Style.color(best and best > 0 and "sello" or "tinta_suave")
     love.graphics.print(M.best_line(best), cx, c.y + c.h - 17)
+    if last then -- último elegido: en la columna de la cartuchera, antes del pistolero
+        Style.color("sello")
+        love.graphics.print(M.LAST_LABEL, c.x + 156, c.y + c.h - 17)
+    end
 
     -- Cartuchera (derecha): cuántas de cada bala, con su icono
     local bx = c.x + 156
@@ -391,7 +412,7 @@ local function draw_card(c, F, hover, best, t, weapon)
 
     -- Pistolero en pequeño (x1) abajo a la derecha (Spec 006, R1.1); celebra con el ratón encima.
     local P = M.figure_rect(c)
-    Figure.draw(Looks.dress(c.id, weapon, Looks.get()), hover and "win" or "idle", t, P.x, P.y, 1)
+    Figure.draw(Looks.dress(c.id, weapon, Looks.get(c.id)), hover and "win" or "idle", t, P.x, P.y, 1)
 end
 
 -- Caja del pistolero x1 dentro de la tarjeta.
@@ -527,7 +548,8 @@ function M:draw()
         draw_tile(w, F, w.id == self.weapon, over)
     end
     for _, c in ipairs(self:cards()) do
-        draw_card(c, F, Style.inside(c, self.mx, self.my), (self.best or {})[c.id], self.t or 0, self.weapon)
+        draw_card(c, F, Style.inside(c, self.mx, self.my), (self.best or {})[c.id], self.t or 0, self.weapon,
+            c.id == self.character)
     end
 
     -- Ventaja e inconveniente del arma señalada (o de la elegida); aviso si está bloqueada.

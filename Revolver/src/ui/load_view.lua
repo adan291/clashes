@@ -516,6 +516,7 @@ function M:plan()
     end
     -- con el tambor, la mecha de la descripción sale ya con la Mecha corta (Spec 012 R3.8)
     opts.cylinder = Cylinder.new(self.load:bullets(), self.slots, self.weapon.circular)
+    opts.weapon = self.weapon -- combos de su arma (Spec 013 R3)
     return Preview.plan(self.load:bullets(), opts)
 end
 
@@ -543,7 +544,7 @@ function M:info_texts()
     local combo
     if slot then
         for _, l in ipairs(self:links()) do
-            if l.slot == slot or l.neighbor == slot then combo = Text.combo_line(l.combo) break end
+            if l.slot == slot or l.neighbor == slot then combo = Text.combo_line(l.combo, self.weapon) break end
         end
     end
     return { id = id, name = Text.bullet_name(id), desc = desc or Text.bullet_desc(id), hint = HINTS[where] or "",
@@ -551,10 +552,11 @@ function M:info_texts()
 end
 
 -- Parejas de combo de la carga en edición (Combos.links): el cordón entre recámaras y la línea de
--- la descripción. En la carga no hay gastadas: un hueco es una recámara vacía.
+-- la descripción. En la carga no hay gastadas: un hueco es una recámara vacía. Solo los combos de
+-- su arma (Spec 013 R3.9); la Cuenta atrás sale con neighbor nil (marca en la recámara).
 function M:links()
     local cyl = Cylinder.new(self.load:bullets(), self.slots, self.weapon.circular)
-    return Combos.links(cyl, self.weapon.independent_barrels)
+    return Combos.links(cyl, self.weapon.independent_barrels, self.weapon)
 end
 
 -- Marcas por recámara para el dibujo del tambor: tags[i] = "+2", "x2"... (Text.plan_tag). La "x2"
@@ -623,6 +625,10 @@ local function draw_drum(self, F)
     local sparks = {}
     love.graphics.setLineStyle("rough")
     for _, l in ipairs(self:links()) do
+      if not l.neighbor then
+        -- Cuenta atrás (Spec 013 R3.9): sin pareja, la chispa en la esquina de su recámara.
+        sparks[#sparks + 1] = { g.centers[l.slot][1] + half * 0.8, g.centers[l.slot][2] - half * 0.8 }
+      else
         local x1, y1 = g.centers[l.slot][1], g.centers[l.slot][2]
         local x2, y2 = g.centers[l.neighbor][1], g.centers[l.neighbor][2]
         local mx, my = (x1 + x2) / 2, (y1 + y2) / 2
@@ -641,6 +647,7 @@ local function draw_drum(self, F)
         love.graphics.line(x1, y1, mx, my, x2, y2)
         love.graphics.setLineWidth(1)
         sparks[#sparks + 1] = { mx, my }
+      end
     end
     for i = 1, self.slots do
         local cx, cy = g.centers[i][1], g.centers[i][2]
@@ -873,6 +880,8 @@ function M:rival_lines()
         intent = "? (" .. Text.condition_name(d.condition) .. ": " .. Text.condition_desc(d.condition) .. ")"
     elseif v.lassoed then
         intent = "clic por el lazo"
+    elseif v.hot then
+        intent = Text.hot_intent(v.intent, true)
     elseif v.intent == "reload" then
         intent = "Recarga: no dispara este turno"
     elseif v.intent == "unknown" then
@@ -1074,7 +1083,7 @@ function M:draw()
     draw_drum(self, F)
     -- Pistolero en pequeño (x1) junto al tambor, mirando a la cartuchera (Spec 006, R1.1).
     local P = M.L.figure
-    Figure.draw(Looks.dress(run.character.id, run.weapon_id, Looks.get()), "idle", self.t or 0, P.x, P.y, 1)
+    Figure.draw(Looks.dress(run.character.id, run.weapon_id, Looks.get(run.character.id)), "idle", self.t or 0, P.x, P.y, 1)
     draw_belt(self, F)
     draw_info(self, F)
 

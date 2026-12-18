@@ -154,6 +154,8 @@ function love.load(args)
         print(Sim.format_weapon_gates(report))
         -- Spec 012 R6.1: sucesos, combos, cierres sin girar, balas de arma y La Viuda.
         print(Sim.format_spec012(report))
+        -- Spec 013: armas, combos por arma y lado, palanca, giros (R6.2) y salud tras el jefe (R6.4).
+        print(Sim.format_spec013(report))
         print(Sim.format_bullets(Sim.run_bullets(mode.sims), mode.sims))
         -- Spec 007 R4.7: racha PvP con el bot contra los pistoleros del pueblo.
         print(Sim.format_pvp(Sim.run_pvp(mode.sims, order)))

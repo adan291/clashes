@@ -218,7 +218,7 @@ function S.test_foto_al_ganar_en_cada_modo()
     for _, mode in ipairs({ "pve", "pvp", "daily" }) do
         with_tmp(function()
             Save.save_name("Billy el Rojo")
-            Save.save_progress({ best = {}, unlocked = {}, equipped = { hat = "hat_bombin" } })
+            Save.save_progress({ best = {}, unlocked = {}, equipped = { chico = { hat = "hat_bombin" } } })
             local run = find_win(mode)
             DuelView.save_photo(run)
             local l = saved_only()

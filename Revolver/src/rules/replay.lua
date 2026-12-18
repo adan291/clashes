@@ -86,6 +86,8 @@ function apply.fire(run, a) duel_of(run):player_fire(a.n) end
 function apply.barrels(run, a) duel_of(run):player_fire_slots(a.slots) end
 function apply.rival(run) duel_of(run):rival_turn() end
 function apply.incident(run, a) duel_of(run):player_pay_incident(a.method) end
+function apply.wait(run) duel_of(run):player_wait() end -- turno caliente (Spec 013 R1.3)
+function apply.lever(run) duel_of(run):player_lever() end -- palanca (Spec 013 R4.7)
 
 function apply.reload(run, a)
     local d = duel_of(run)

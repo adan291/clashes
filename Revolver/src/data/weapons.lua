@@ -16,6 +16,13 @@
 --   independent_barrels (false) los caños no siguen el puntero: el jugador puede disparar cualquiera
 --                    que siga cargado, y ambos se resuelven en el orden de carga
 --   max_hp_mod       (0) suma a la salud máxima del jugador en la partida (negativo = menos)
+--   overheat         (false) calentón (Spec 013 R1.3): tras un disparo, el turno propio siguiente
+--                    de quien la lleva es caliente: no dispara; espera o recarga (la recarga usa
+--                    ese turno y no cuesta el siguiente)
+--   max_fuses        (nil) mechas activas por tirador con este arma; manda sobre el de la Dinamita
+--                    (Spec 013 R1.6). Sin él vale el de src/data/bullets.lua
+--   lever            (false) palanca (Spec 013 R4.1): una vez por turno el jugador puede saltar la
+--                    recámara actual sin dispararla (queda gastada) y el turno sigue
 --   layout           "circle" | "row": cómo se dibuja el tambor (solo presentación)
 --   unlock_streak    mejor racha necesaria para desbloquearla (0 = desde el principio)
 --   name, pro, con   textos de la selección (solo presentación): nombre, ventaja e inconveniente
@@ -69,6 +76,7 @@ M.carbine = {
     circular = false,
     shots_per_fire = 1,
     can_fire_all = false,
+    lever = true, -- Spec 013 R4 (D-144): hipótesis que se mide
     max_hp_mod = 0,
     layout = "row",
     unlock_streak = 6,
@@ -77,23 +85,25 @@ M.carbine = {
     con = "No vuelve a la primera: al llegar al final hay que recargar.",
 }
 
--- Trilladora: 9 recámaras (3 ráfagas), 3 por disparo, recarga de 3 turnos (D-103) y -9 de salud máxima
--- (D-140; antes -2).
+-- Trilladora (Spec 013 R1, D-142): 6 recámaras (2 ráfagas), 3 por disparo, recarga de 1 turno,
+-- calentón y 1 mecha a la vez. max_hp_mod -3, medido en la tarea 12 (D-151).
 M.gatling = {
-    capacity = 9,
+    capacity = 6,
     spin_on_start = false,
     spin_on_reload = false,
     voluntary_spins = 0,
-    reload_turns = 3,
+    reload_turns = 1,
     circular = true,
     shots_per_fire = 3,
     can_fire_all = false,
-    max_hp_mod = -9,
+    overheat = true,
+    max_fuses = 1,
+    max_hp_mod = -3,
     layout = "circle",
     unlock_streak = 10,
     name = "Trilladora",
-    pro = "9 recámaras y cada disparo resuelve 3 balas seguidas.",
-    con = "Recargar cuesta 3 turnos, no gira y tienes 9 de salud menos.",
+    pro = "6 recámaras y cada disparo resuelve 3 balas seguidas.",
+    con = "Se calienta: tras disparar, el turno siguiente esperas o recargas. 3 de salud menos.",
 }
 
 M.default = "revolver"

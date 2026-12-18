@@ -49,7 +49,7 @@ function M.test_200_partidas_del_bot_se_repiten_igual()
         verify_run(run, string.format("partida %d %s %s", i, cid, wid))
     end
     for _, t in ipairs({ "load", "fire", "rival", "finish", "reload", "spin", "choose",
-        "reward", "skip_reward", "event", "challenge", "incident" }) do
+        "reward", "skip_reward", "event", "challenge", "incident", "wait" }) do
         T.truthy(kinds[t], "las 200 partidas incluyen la acción " .. t)
     end
 end

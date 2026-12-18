@@ -150,6 +150,13 @@ function M:names()
         sizes = { player = d.player.cylinder:size(), rival = d.rival.cylinder:size() } }
 end
 
+-- Marca "CALIENTE" (Spec 013 R1.11): { player, rival } con true en el lado cuyo turno propio
+-- siguiente (o el de ahora) es caliente, según las reglas (Duel:is_hot). Durante la animación no se
+-- marca: el estado de las reglas va por delante de lo mostrado. Sin love.*: se prueba.
+function M.hot_marks(duel, busy)
+    if busy or duel:is_over() then return { player = false, rival = false } end
+    return { player = duel:is_hot("player"), rival = duel:is_hot("rival") }
+end
 -- Intención del rival que se muestra (R3.4): con Tormenta, una sola entrada { intent = "hidden" }
 -- en lugar de la lista de Duel:visible; las reglas no cambian. Sin love.*: se prueba.
 function M.shown_rival(duel, list)
@@ -284,6 +291,20 @@ function M:spin()
     if d:can_spin() then self:absorb(d:player_spin()) end
 end
 
+-- Palanca (Spec 013 R4): salta la recámara actual; el turno sigue.
+function M:lever()
+    local d = self.run.duel
+    if d:can_lever() then self:absorb(d:player_lever()) end
+end
+
+-- Esperar en el turno caliente (Spec 013 R1.3): pasa el turno al rival.
+function M:wait()
+    local d = self.run.duel
+    if not d:can_wait() then return end
+    self:absorb(d:player_wait())
+    if d.phase == "rival" then self:absorb(d:rival_turn()) end
+end
+
 -- Recargar (Spec 003 R10.5): abre la pantalla de carga en modo recarga encima del duelo. Esta
 -- pantalla sigue en la pila con su cola de animación, registro y modelo mostrado; al cerrar la
 -- carga, after_reload anima la recarga y el giro de ruleta.
@@ -388,17 +409,21 @@ function M:buttons()
             end
         elseif d:can_fire() then
             add("[Espacio] Disparar", "space", function() self:fire() end)
+        elseif d:can_wait() then
+            -- Turno caliente (Spec 013 R1.11): esperar o recargar (el botón de recarga, abajo).
+            add(Text.WAIT_BUTTON, "space", function() self:wait() end)
         end
         if d:can_spin() then
             local n = d.spins_left
             add("[G] Girar (" .. n .. (n == 1 and " giro" or " giros") .. ")", "g", function() self:spin() end)
+        elseif d:can_lever() then
+            -- Palanca (Spec 013 R4.3): la Carabina no gira, así que G queda libre para ella.
+            add(Text.lever_button(M.shot_names(d, 1)), "g", function() self:lever() end)
         end
         -- La Viuda no tiene recarga voluntaria: el botón solo sale cuando es obligatoria (R7.1).
         if d:can_reload() then
-            local keeps = d.player.trait == "free_forced_reload"
-            local label = keeps and "[R] Recargar (sigue tu turno)" or "[R] Recargar (pierdes el turno)"
-            if multi then label = "[R] Recargar" end -- con los botones de disparo largos no cabe el resto
-            add(label, "r", function() self:reload() end)
+            -- El coste sale de las reglas (Spec 013 R2); con los botones de disparo largos no cabe el resto.
+            add(Text.reload_button(d:reload_cost(), multi), "r", function() self:reload() end)
         end
     elseif d:can_pay_incident() then
         -- Suceso (Spec 012 R2.10): [1] con las recámaras que se gastarían (Duel:incident_slots) y
@@ -538,11 +563,12 @@ local function chamber_center(D, slot, rot, n, geo)
     return D.x + (DRUM_C + ox) * S + S / 2, D.y + (DRUM_C + oy) * S + S / 2
 end
 -- Parejas de combo del modelo mostrado f (slots y spent) de un arma (Combos.links, Spec 012 R3.8),
--- para el cordón entre recámaras. Sin love.*: se prueba sin ventana.
+-- para el cordón entre recámaras. Solo los combos de ese arma (Spec 013 R3.9). Sin love.*: se
+-- prueba sin ventana.
 function M.drum_links(f, weapon)
     local cyl = Cylinder.new(f.slots, #f.slots, weapon.circular)
     for i = 1, #f.slots do cyl.spent[i] = f.spent[i] and true or false end
-    return Combos.links(cyl, weapon.independent_barrels)
+    return Combos.links(cyl, weapon.independent_barrels, weapon)
 end
 
 -- Cabecera de un lado: nombre, barra de salud, escudo y estados.
@@ -724,7 +750,13 @@ local function draw_drum(f, D, rot, seen, marks, show_x2, muzzle, kick, geo, lin
     -- Combos (Spec 012 R3.8): cordón entre las dos recámaras, por debajo de ellas; la chispa, después.
     local sparks = {}
     for _, l in ipairs(links or {}) do
-        if seen[l.slot] and seen[l.neighbor] then
+        if not l.neighbor then
+            -- Cuenta atrás (Spec 013 R3.9): sin pareja, la chispa en la esquina de su recámara.
+            if seen[l.slot] then
+                local x, y = chamber_center(D, l.slot, rot, n, geo)
+                sparks[#sparks + 1] = { x + h * 0.8, y - h * 0.8 }
+            end
+        elseif seen[l.slot] and seen[l.neighbor] then
             local x1, y1 = chamber_center(D, l.slot, rot, n, geo)
             local x2, y2 = chamber_center(D, l.neighbor, rot, n, geo)
             local mx, my = (x1 + x2) / 2, (y1 + y2) / 2
@@ -1018,7 +1050,9 @@ end
 
 -- Texto de una entrada de visible: nombre y efecto según su intención.
 local function item_text(v, with_desc)
-    if v.intent == "reload" then
+    if v.hot then
+        return Text.hot_intent(v.intent, with_desc) -- turno caliente del rival (Spec 013 R1.11)
+    elseif v.intent == "reload" then
         return with_desc and "Recarga: no dispara este turno" or "Recarga"
     elseif v.intent == "spin" then
         return with_desc and "Gira: la bala siguiente no se conoce" or "Gira"
@@ -1186,6 +1220,9 @@ local function bullet_item(x, y, w, label, v, with_desc, text)
         sprite("icon_reload", ix, y + 4)
     elseif v.intent == "spin" then
         love.graphics.print("G", ix + 2, y)
+    elseif v.intent == "wait" then
+        color("sello")
+        love.graphics.print("-", ix + 2, y)
     elseif v.intent == "unknown" or v.intent == "hidden" then
         color(v.intent == "hidden" and "sello" or "tinta_suave")
         love.graphics.print("?", ix + 2, y)
@@ -1305,8 +1342,24 @@ function M:draw()
         M.drum_links(ps, d.player_weapon))
     draw_drum(rs, L.rival.drum, a.rot.rival, rseen, rmarks, false, a.muzzle.rival, a.kick.rival, geo.rival,
         M.drum_links(rs, d.rival_weapon))
+    -- Calentón (Spec 013 R1.11): sello "CALIENTE" sobre el tambor de quien tiene el turno caliente.
+    local hot = M.hot_marks(d, a:busy())
+    for _, side in ipairs({ "player", "rival" }) do
+        if hot[side] then
+            local D = L[side].drum
+            love.graphics.setFont(F.body)
+            local tw = F.body:getWidth(Text.HOT_MARK)
+            -- En la esquina de arriba hacia fuera, donde no tapa recámaras ni el puntero.
+            local hx = side == "player" and math.floor(D.x + 4) or math.floor(D.x + 2 * DRUM_HALF - tw - 4)
+            local hy = math.floor(D.y + 2)
+            color("sello")
+            love.graphics.rectangle("fill", hx - 4, hy - 1, tw + 8, 15)
+            color("papel_claro")
+            love.graphics.print(Text.HOT_MARK, hx, hy)
+        end
+    end
     -- Pistoleros mirándose, con la pose que pone la animación según los eventos (R1.3, R1.4).
-    local figs = M.figure_ids(run, Looks.get())
+    local figs = M.figure_ids(run, Looks.get(run.character.id))
     for _, side in ipairs({ "player", "rival" }) do
         local P, p = L[side].fig, a.pose[side]
         local x, y = P.x, P.y
@@ -1440,11 +1493,15 @@ function M:draw()
         headline = Text.INCIDENT_HEADLINE
         forced_flag = true
         sub = Text.incident_warn(iv.id) .. " " .. Text.INCIDENT_BOTH
+    elseif d:can_wait() then
+        headline = "TU TURNO"
+        sub = Text.hot_keys(d:can_reload())
     else
         headline = "TU TURNO"
         local keys = { d.weapon.independent_barrels and "Espacio o D dispara un caño, F ambos"
             or (d:can_fire_all() and "Espacio dispara uno, D los dos" or "Espacio dispara") }
-        if d:can_spin() then keys[#keys + 1] = "G gira" end
+        if d:can_spin() then keys[#keys + 1] = "G gira"
+        elseif d:can_lever() then keys[#keys + 1] = "G salta" end
         if d:can_reload() then keys[#keys + 1] = "R recarga" end
         sub = table.concat(keys, ", ") .. "."
     end

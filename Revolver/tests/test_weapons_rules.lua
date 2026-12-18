@@ -55,8 +55,13 @@ function S.test_datos_de_las_cuatro_armas()
     end
     t.eq(Weapons.shotgun.capacity, 2); t.eq(Weapons.shotgun.can_fire_all, true); t.eq(Weapons.shotgun.independent_barrels, true); t.eq(Weapons.shotgun.voluntary_spins, 0)
     t.eq(Weapons.carbine.capacity, 8); t.eq(Weapons.carbine.circular, false); t.eq(Weapons.carbine.layout, "row")
-    t.eq(Weapons.gatling.capacity, 9); t.eq(Weapons.gatling.shots_per_fire, 3)
-    t.eq(Weapons.gatling.reload_turns, 3); t.eq(Weapons.gatling.max_hp_mod, -9)
+    -- Spec 013 R1 (D-142): 6 recámaras, recarga de 1 turno, calentón, 1 mecha; salud -3 provisional.
+    t.eq(Weapons.gatling.capacity, 6); t.eq(Weapons.gatling.shots_per_fire, 3)
+    t.eq(Weapons.gatling.reload_turns, 1); t.eq(Weapons.gatling.max_hp_mod, -3)
+    t.eq(Weapons.gatling.overheat, true); t.eq(Weapons.gatling.max_fuses, 1)
+    for _, id in ipairs({ "revolver", "shotgun", "carbine" }) do
+        t.truthy(not Weapons[id].overheat, id .. " sin calentón"); t.eq(Weapons[id].max_fuses, nil, id)
+    end
     t.eq(Weapons.revolver.unlock_streak, 0)
     for _, id in ipairs({ "shotgun", "carbine", "gatling" }) do t.eq(Weapons[id].voluntary_spins, 0) end
 end
@@ -178,7 +183,7 @@ function S.test_recortada_numero_de_caños_no_valido()
 end
 
 function S.test_trilladora_tres_por_disparo()
-    local d, ev = Duel.new(def(10, rep("plomo", 9)), dummy(), 4, Weapons.gatling)
+    local d, ev = Duel.new(def(10, rep("plomo", 6)), dummy(), 4, Weapons.gatling)
     t.eq(count(ev, "spin"), 0)
     local fev = d:player_fire()
     local slots = {}
@@ -188,22 +193,31 @@ function S.test_trilladora_tres_por_disparo()
     t.eq(d.player.cylinder.pointer, 4)
     t.eq(d:max_shots(), 3)
     d:rival_turn()
+    raises(function() d:player_fire(3) end, "turno caliente")
+    d:player_wait(); d:rival_turn()
     raises(function() d:player_fire(1) end, "n distinto de shots_per_fire")
     t.eq(count(d:player_fire(3), "fire"), 3)
-    d:rival_turn()
-    d:player_fire()
-    t.eq(d.player.cylinder.pointer, 1, "da la vuelta tras 9")
+    t.eq(d.player.cylinder.pointer, 1, "da la vuelta tras 6")
 end
 
 function S.test_trilladora_se_corta_si_el_rival_cae()
-    local d = Duel.new(def(10, rep("plomo", 9)), dummy(1), 4, Weapons.gatling)
+    local d = Duel.new(def(10, rep("plomo", 6)), dummy(1), 4, Weapons.gatling)
     local ev = d:player_fire()
     t.eq(count(ev, "fire"), 1, "la primera lo deja a 0")
     t.truthy(d:is_over()); t.eq(d.winner, "player")
     t.eq(ev[#ev].type, "win")
 end
 
-function S.test_trilladora_recarga_de_tres_turnos()
+-- Arma de prueba con 9 recámaras y recarga de 3 turnos (la Trilladora de antes de la Spec 013): la
+-- regla genérica de espera se conserva aunque ningún arma de hoy la use (design.md de la Spec 013).
+local function long_weapon()
+    local w = {}
+    for k, v in pairs(Weapons.gatling) do w[k] = v end
+    w.capacity, w.reload_turns, w.overheat, w.max_fuses = 9, 3, nil, nil
+    return w
+end
+
+function S.test_recarga_de_varios_turnos()
     local function after_reload(weapon, bullets)
         local d = Duel.new(def(50, bullets), def(50, rep("plomo", 9)), 6, weapon)
         if d.phase ~= "player" then error("fase " .. d.phase) end
@@ -212,7 +226,10 @@ function S.test_trilladora_recarga_de_tres_turnos()
         local ev = d:rival_turn()
         return d, ev
     end
-    local d, ev = after_reload(Weapons.gatling, rep("plomo", 9))
+    local dg, evg = after_reload(Weapons.gatling, rep("plomo", 6))
+    t.eq(count(evg, "turn", "rival"), 1, "la Trilladora recarga en 1 turno")
+    t.eq(count(evg, "reload_wait"), 0); t.eq(dg.phase, "player")
+    local d, ev = after_reload(long_weapon(), rep("plomo", 9))
     t.eq(count(ev, "turn", "rival"), 3, "el rival juega tres turnos")
     t.eq(count(ev, "reload_wait", "player"), 2)
     t.eq(d.phase, "player"); t.eq(d.player.reload_wait, 0)
@@ -225,7 +242,7 @@ end
 
 function S.test_recarga_larga_del_rival_cede_turnos_al_jugador()
     -- Rival sin balas vivas (todas gastadas) recarga y pierde el turno siguiente.
-    local d = Duel.new(def(100, rep("plomo", 9)), def(100, { "plomo", "plomo", "plomo" }), 5, Weapons.gatling)
+    local d = Duel.new(def(100, rep("plomo", 9)), def(100, { "plomo", "plomo", "plomo" }), 5, long_weapon())
     local waits, reloads, player_turns = 0, 0, 0
     for _ = 1, 3 do -- 3 ráfagas: las 9 recámaras de la trilladora
         d:player_fire()
@@ -256,13 +273,14 @@ end
 
 function S.test_salud_maxima_y_arma_en_la_partida()
     local g = Run.new("chico", "gatling", 7)
-    -- Salud 10 de la carga de antes del bloque D con -9 (D-140): 1, el mínimo.
-    t.eq(Health.max(g), 1); t.eq(g.hp, 1); t.eq(g.weapon, Weapons.gatling); t.eq(g.weapon_id, "gatling")
-    t.eq(g:loadout():size(), 9)
+    -- Salud 10 de la carga de antes del bloque D con el max_hp_mod de la Trilladora (Spec 013: -3).
+    local hp = 10 + Weapons.gatling.max_hp_mod
+    t.eq(Health.max(g), hp); t.eq(g.hp, hp); t.eq(g.weapon, Weapons.gatling); t.eq(g.weapon_id, "gatling")
+    t.eq(g:loadout():size(), 6)
     g:close_and_spin()
-    t.eq(g.duel.player.max_hp, 1); t.eq(g.duel.player.hp, 1)
+    t.eq(g.duel.player.max_hp, hp); t.eq(g.duel.player.hp, hp)
     t.eq(g.duel.weapon, Weapons.gatling)
-    t.eq(g:to_data().weapon, "gatling"); t.eq(#g:to_data().load, 9)
+    t.eq(g:to_data().weapon, "gatling"); t.eq(#g:to_data().load, 6)
     local r = Run.new("chico", "revolver", 7)
     t.eq(Health.max(r), 10); t.eq(r:to_data().weapon, "revolver")
     t.eq(Run.new("chico", "carbine", 1):loadout():size(), 8)

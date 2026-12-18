@@ -39,11 +39,12 @@ function S.test_salud_subida_10()
     for id, hp in pairs(base) do t.eq(Characters[id].hp, hp + 10, id) end
 end
 function S.test_salud_real_con_la_trilladora()
-    -- D-140: Trilladora -9 de salud máxima; con los personajes de hoy (19 a 21), de 10 a 12.
-    local want = { chico = 11, tahur = 12, viuda = 10, juana = 10, predicador = 10 }
+    -- Spec 013 R1.7: Trilladora con max_hp_mod (-3 provisional, antes -9 por D-140).
+    local Weapons = require("src.data.weapons")
     for _, id in ipairs(Characters.sim_order) do
         local g = Run.new(id, "gatling", 1)
-        t.eq(Health.max(g), want[id], id); t.eq(g.hp, want[id], id .. " empieza llena")
+        local want = Characters[id].hp + Weapons.gatling.max_hp_mod
+        t.eq(Health.max(g), want, id); t.eq(g.hp, want, id .. " empieza llena")
     end
 end
 

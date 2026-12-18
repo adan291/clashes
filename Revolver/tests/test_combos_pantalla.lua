@@ -175,6 +175,79 @@ function S.test_registro_del_combo_al_activarse()
     t.eq(Text.describe(salto, NAMES)[2], "Salto de plata: el puntero salta los huecos y pasa del final.")
 end
 
+-- Spec 013 R3.9 (tarea 7): combos por arma en pantalla.
+local function weapon_load_view(weapon, bullets, sel)
+    local v = load_view(bullets, sel)
+    v.weapon, v.slots = Weapons[weapon], Weapons[weapon].capacity
+    return v
+end
+
+function S.test_lineas_de_las_variantes_por_arma()
+    local width = LoadView.L.info.w - 16
+    t.eq(Text.combo_line("mecha_corta", "gatling"), "Mecha corta: la quemadura dura 3 turnos.")
+    t.eq(Text.combo_line("mecha_corta", "shotgun"), "Mecha corta: solo en descarga doble.")
+    t.eq(Text.combo_line("mecha_corta", "carbine"), Text.combo_line("mecha_corta"))
+    t.eq(Text.combo_line("salto_plata", "shotgun"), nil, "la Recortada quita el Salto de plata")
+    t.eq(Text.combo_line("cuenta_atras", "carbine"), "Cuenta atrás: estalla al recargar.")
+    t.eq(Text.combo_line("cuenta_atras"), nil, "solo con la Carabina")
+    t.eq(Text.combo_line("cuenta_atras", "gatling"), nil)
+    for _, line in ipairs({ Text.combo_line("mecha_corta", "gatling"), Text.combo_line("mecha_corta", "shotgun"),
+        Text.combo_line("cuenta_atras", "carbine") }) do
+        t.truthy(ulen(line) * DuelView.CHAR_W <= width, "cabe en una línea: " .. line)
+    end
+end
+
+function S.test_la_descripcion_de_la_carga_dice_la_variante_del_arma()
+    local fd = { "fuego", "dinamita", "plomo", "plomo", "plomo", "plomo" }
+    local d = require("src.data.bullets").dinamita
+    local info = weapon_load_view("gatling", fd, 2):info_texts()
+    t.eq(info.combo, "Mecha corta: la quemadura dura 3 turnos.")
+    t.eq(info.desc, Text.bullet_desc("dinamita"), "la Trilladora no acorta la mecha")
+    info = weapon_load_view("shotgun", { "fuego", "dinamita" }, 2):info_texts()
+    t.eq(info.combo, "Mecha corta: solo en descarga doble.")
+    t.eq(#weapon_load_view("shotgun", { "plata", false }, 1):links(), 0, "sin Salto de plata en la Recortada")
+    -- Carabina: la Dinamita de la última recámara cargada, marca sin pareja.
+    local row = { "plomo", "plomo", "dinamita", false, false, false, false, false }
+    local v = weapon_load_view("carbine", row, 3)
+    local links = v:links()
+    t.eq(#links, 1)
+    t.eq(links[1].combo, "cuenta_atras"); t.eq(links[1].slot, 3); t.eq(links[1].neighbor, nil)
+    info = v:info_texts()
+    t.eq(info.combo, "Cuenta atrás: estalla al recargar.")
+    t.eq(info.desc, "mecha: " .. d.fuse_damage .. " de daño en " .. d.fuse_turns .. " turnos", "la mecha no cambia")
+    t.eq(weapon_load_view("carbine", { "dinamita", "plomo", false, false, false, false, false, false }, 1)
+        :info_texts().combo, nil, "no es la última cargada")
+    t.eq(weapon_load_view("revolver", { "plomo", "plomo", "plomo", "plomo", "plomo", "dinamita" }, 6)
+        :info_texts().combo, nil, "con el revólver no hay Cuenta atrás")
+    -- El duelo dibuja lo mismo.
+    local f = { slots = row, spent = {} }
+    t.eq(DuelView.drum_links(f, Weapons.carbine)[1].combo, "cuenta_atras")
+    t.eq(#DuelView.drum_links(f, Weapons[Weapons.default]), 0)
+end
+
+function S.test_registro_de_las_variantes_por_arma()
+    local trilla = {
+        { type = "fire", who = "player", slot = 2, bullet = "dinamita" },
+        { type = "combo", who = "player", combo = "mecha_corta", slot = 2, neighbor_slot = 1 },
+        { type = "burn", target = "rival", turns = 3, amount = 1, source = "player", bullet = "fuego", combo = "mecha_corta" },
+        { type = "fuse", target = "rival", source = "player", bullet = "dinamita", amount = 4, turns = 2 },
+    }
+    local lines = Text.describe(trilla, NAMES)
+    t.eq(#lines, 2, table.concat(lines, " | "))
+    t.eq(lines[1]:find("quema", 1, true), nil, "la quemadura del combo no va en la línea del disparo: " .. lines[1])
+    t.eq(lines[2], "Mecha corta: la quemadura dura 3 turnos.")
+    local cuenta = {
+        { type = "fire", who = "rival", slot = 3, bullet = "dinamita" },
+        { type = "combo", who = "rival", combo = "cuenta_atras", slot = 3 },
+        { type = "fuse", target = "player", source = "rival", bullet = "dinamita", amount = 4, turns = 2 },
+    }
+    lines = Text.describe(cuenta, NAMES)
+    t.eq(lines[2], "Cuenta atrás (El Forastero): estalla al recargar.")
+    local burst = { { type = "damage", target = "rival", source = "player", amount = 4, absorbed = 0, cause = "fuse",
+        combo = "cuenta_atras" } }
+    t.eq(Text.describe(burst, NAMES)[1], "Cuenta atrás: tu Dinamita estalla al recargar, 4 de daño al Forastero.")
+end
+
 function S.test_texto_flotante_y_modelo_mostrado()
     local d = Duel.new({ name = "P", hp = 30, bullets = { "plomo" } }, { name = "R", hp = 30, bullets = { "plomo" } }, 1)
     local a = Anim.new()

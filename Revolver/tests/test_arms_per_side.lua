@@ -20,12 +20,12 @@ end
 function S.test_duel_usa_capacidades_distintas_sin_recortar_al_rival()
     local p = def("P", 10, { "plomo", "plomo", "plomo", "plomo", "plomo", "plomo", "plomo", "plomo", "plomo", "plomo", "plomo", "plomo" })
     local r = def("R", 10, { "plomo", "fogueo", "plomo", "rebote", "plomo", "fuego" })
-    local d, ev = Duel.new(p, r, 44, Weapons.gatling, nil, Weapons.revolver)
-    T.eq(d.player.cylinder:size(), 9)
+    local d, ev = Duel.new(p, r, 44, Weapons.carbine, nil, Weapons.revolver)
+    T.eq(d.player.cylinder:size(), 8)
     T.eq(d.rival.cylinder:size(), 6)
-    T.eq(d.player_weapon, Weapons.gatling)
+    T.eq(d.player_weapon, Weapons.carbine)
     T.eq(d.rival_weapon, Weapons.revolver)
-    T.eq(d.weapon, Weapons.gatling, "compatibilidad del arma del jugador")
+    T.eq(d.weapon, Weapons.carbine, "compatibilidad del arma del jugador")
     T.truthy(#ev > 0)
 end
 

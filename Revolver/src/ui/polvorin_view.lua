@@ -354,7 +354,7 @@ end
 local DRAW = { barra = draw_bar, ruleta = draw_roulette, piano = draw_piano, tablon = draw_board, mesa = draw_table, pared = draw_wall }
 
 local function look()
-    return Looks.dress(Characters.order[1], Weapons.default, Looks.get())
+    return Looks.dress(Characters.order[1], Weapons.default, Looks.get(Characters.order[1]))
 end
 
 function M:draw()

@@ -83,7 +83,7 @@ end
 
 -- Pistolero: el primero de la lista con el arma por defecto y los aspectos equipados.
 local function look()
-    return Looks.dress(Characters.order[1], Weapons.default, Looks.get())
+    return Looks.dress(Characters.order[1], Weapons.default, Looks.get(Characters.order[1]))
 end
 
 function M:enter(seed)

@@ -136,15 +136,15 @@ end
 function S.test_guardado_v2_ida_y_vuelta()
     with_tmp(nil, function()
         local p = { best = { chico = 5, tahur = 2 }, unlocked = { hat_bombin = true, weapon_laton = true },
-            equipped = { hat = "hat_bombin", weapon = "weapon_laton" } }
+            equipped = { chico = { hat = "hat_bombin", weapon = "weapon_laton" } } }
         T.eq(Save.save_progress(p), true)
         local text = love.filesystem.read(TMP)
-        T.eq(text:sub(1, 10), "version=3\n", "versión")
+        T.eq(text:sub(1, 10), "version=4\n", "versión")
         local q = Save.load_progress()
         T.eq(q.best.chico, 5); T.eq(q.best.tahur, 2)
         T.eq(q.unlocked.hat_bombin, true); T.eq(q.unlocked.weapon_laton, true)
-        T.eq(q.equipped.hat, "hat_bombin"); T.eq(q.equipped.weapon, "weapon_laton")
-        T.eq(q.equipped.outfit, nil, "capa sin equipar = base")
+        T.eq(q.equipped.chico.hat, "hat_bombin"); T.eq(q.equipped.chico.weapon, "weapon_laton")
+        T.eq(q.equipped.chico.outfit, nil, "capa sin equipar = base")
     end)
 end
 
@@ -153,10 +153,10 @@ function S.test_migracion_de_v1_conserva_la_mejor_racha()
         local best = Save.load_best()
         T.eq(best.chico, 7, "lee la v1"); T.eq(best.tahur, 3)
         T.eq(love.filesystem.read(TMP), "version=1\nchico=7\ntahur=3\n", "leer no reescribe")
-        -- guardar una racha nueva migra el archivo a la versión actual (3) sin perder nada
+        -- guardar una racha nueva migra el archivo a la versión actual (4) sin perder nada
         T.eq(Save.save_best("viuda", 2), true)
         local text = love.filesystem.read(TMP)
-        T.truthy(text:find("^version=3\n"), "ahora es v3: " .. text)
+        T.truthy(text:find("^version=4\n"), "ahora es v4: " .. text)
         local after = Save.load_best()
         T.eq(after.chico, 7); T.eq(after.tahur, 3); T.eq(after.viuda, 2)
     end)
@@ -165,13 +165,13 @@ end
 function S.test_save_best_conserva_desbloqueos_y_equipado()
     with_tmp(nil, function()
         Save.save_progress({ best = { chico = 4 }, unlocked = { hat_bombin = true },
-            equipped = { hat = "hat_bombin" } })
+            equipped = { chico = { hat = "hat_bombin" } } })
         T.eq(Save.save_best("chico", 6), true)
         T.eq(Save.save_best("chico", 5), false, "menor no escribe")
         local p = Save.load_progress()
         T.eq(p.best.chico, 6)
         T.eq(p.unlocked.hat_bombin, true, "sigue desbloqueado")
-        T.eq(p.equipped.hat, "hat_bombin", "sigue equipado")
+        T.eq(p.equipped.chico.hat, "hat_bombin", "sigue equipado")
     end)
 end
 

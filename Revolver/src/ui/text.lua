@@ -294,6 +294,42 @@ M.LAST_BULLET_HEADLINE = "ÚLTIMA BALA: RECARGA"
 M.VIUDA_RELOAD_LOG = "La Viuda recarga con su última bala sin perder el turno."
 M.FREE_RELOAD_LOG = "Recargas el tambor sin perder el turno (Cierre)." -- reload con free (Spec 012 R5)
 
+-- Botón de recarga (Spec 013 R2.2) con el coste de Duel:reload_cost(). short: con los botones de
+-- disparo largos de la Recortada solo cabe "[R] Recargar" (R2.3).
+function M.reload_button(cost, short)
+    if short then return "[R] Recargar" end
+    if cost.hot then return "[R] Recargar (usa este turno)" end
+    if cost.free then return "[R] Recargar (sigue tu turno)" end
+    local n = cost.turns or 1
+    return n > 1 and ("[R] Recargar (pierdes " .. n .. " turnos)") or "[R] Recargar (pierdes el turno)"
+end
+-- Calentón (Spec 013 R1.11): marca junto al tambor, botón de esperar, intención del rival en su
+-- turno caliente y líneas de registro de los eventos hot, wait y reload con hot.
+M.HOT_MARK = "CALIENTE"
+M.WAIT_BUTTON = "[Espacio] Esperar (se enfría)"
+function M.hot_keys(can_reload) -- ayuda bajo "TU TURNO" (La Viuda no recarga por voluntad)
+    return can_reload and "Caliente: Espacio espera, R recarga." or "Caliente: Espacio espera."
+end
+M.HOT_LOG = "La Trilladora se calienta: el turno que viene no dispara."
+M.WAIT_LOG = "Esperas a que se enfríe."
+M.HOT_RELOAD_LOG = "Recargas el tambor en el turno caliente: el que viene disparas."
+
+-- Intención del rival en su turno caliente: intent "wait" o "reload" de Duel:visible.
+function M.hot_intent(intent, with_desc)
+    local s = intent == "reload" and "Caliente: recarga" or "Caliente: espera"
+    return with_desc and (s .. ", no dispara este turno") or s
+end
+
+function M.hot_log(who, names)
+    if who == "player" then return M.HOT_LOG end
+    return "La Trilladora de " .. names.rival .. " se calienta: su turno que viene no dispara."
+end
+
+function M.wait_log(who, names)
+    if who == "player" then return M.WAIT_LOG end
+    return names.rival .. " espera a que se enfríe."
+end
+
 -- Cerrar sin girar (Spec 012 R4.1): los dos botones de la recarga y la línea de registro.
 M.CLOSE_SPIN_BUTTON = "[Espacio] Cerrar y girar"
 
@@ -350,6 +386,20 @@ local FEMININE = { dinamita = true, punta_hueca = true, plata = true, esquiva = 
 local function article(id, definite)
     if FEMININE[id] then return definite and "la " or "una " end
     return definite and "el " or "un "
+end
+
+-- Palanca de la Carabina (Spec 013 R4.8): botón con lo que salta (bala, "vacía" o "gastada") y
+-- línea de registro del evento lever { slot, bullet } (bullet nil si era un hueco o estaba gastada).
+function M.lever_button(name)
+    return "[G] Palanca: saltar " .. name
+end
+
+function M.lever_log(ev)
+    if ev.bullet then
+        return "Saltas " .. article(ev.bullet, true) .. M.bullet_name(ev.bullet) .. " de la recámara " .. ev.slot
+            .. " con la palanca."
+    end
+    return "Saltas la recámara " .. ev.slot .. ", sin bala, con la palanca."
 end
 
 local function incident_data(id)
@@ -424,6 +474,7 @@ local COMBO_TEXT = {
     mecha_corta = { name = "Mecha corta", tag = "Mecha corta" },
     nudo = { name = "Nudo", tag = "Nudo" },
     salto_plata = { name = "Salto de plata", tag = "Salto" },
+    cuenta_atras = { name = "Cuenta atrás", tag = "Cuenta atrás" }, -- Spec 013 R3.5
 }
 
 local function combo_data(id)
@@ -439,14 +490,24 @@ function M.combo_tag(id)
     return COMBO_TEXT[id] and ("(" .. COMBO_TEXT[id].tag .. ")")
 end
 
-function M.combo_line(id)
+-- weapon (opcional, id o tabla de src/data/weapons.lua): la variante de ese arma (Spec 013 R3.9).
+-- nil si el arma quita el combo.
+function M.combo_line(id, weapon)
     local name = M.combo_name(id)
-    if id == "mecha_corta" then
-        return name .. ": la Dinamita estalla en " .. plural_turns(combo_data(id).fuse_turns) .. "."
-    elseif id == "nudo" then
+    local c = name and require("src.rules.combos").spec(id, weapon)
+    if not c then return nil end
+    if c.effect == "burn_turns" then
+        return name .. ": la quemadura dura " .. plural_turns(c.burn_turns) .. "."
+    elseif c.volley_only then
+        return name .. ": solo en descarga doble."
+    elseif c.effect == "fuse_turns" then
+        return name .. ": la Dinamita estalla en " .. plural_turns(c.fuse_turns) .. "."
+    elseif c.effect == "shield_break" then
         return name .. ": quita el escudo del rival antes del impacto."
-    elseif id == "salto_plata" then
+    elseif c.effect == "pointer_skip" then
         return name .. ": el puntero salta los huecos."
+    elseif c.effect == "on_reload" then
+        return name .. ": estalla al recargar."
     end
     return nil
 end
@@ -454,10 +515,12 @@ end
 function M.trait_text(character, weapon)
     local text = character.trait_text
     if not weapon then return text end
-    -- Mismo tope que Duel:forced_reload_threshold (capacidad - 2): con la Recortada el umbral es 0.
+    -- Mismo umbral que Duel:forced_reload_threshold: 0 sin tambor circular (Spec 013 R5) o por el
+    -- tope capacidad - 2.
     if character.trait == "free_forced_reload" and weapon.capacity
-        and math.min(character.forced_reload_at or 0, math.max(weapon.capacity - 2, 0)) < 1 then
-        return "Recarga gratis cuando se queda sin balas; nunca por voluntad"
+        and (weapon.circular == false
+            or math.min(character.forced_reload_at or 0, math.max(weapon.capacity - 2, 0)) < 1) then
+        return "Recarga gratis sin balas; nunca por voluntad"
     end
     if character.trait == "double_first_slot" and weapon.independent_barrels then
         return "El caño izquierdo dispara dos veces seguidas"
@@ -528,8 +591,8 @@ local function fire_line(g, names)
             target = ev.target
         elseif ev.type == "shield" then
             shield = shield + ev.amount
-        elseif ev.type == "burn" then
-            burn = ev
+        elseif ev.type == "burn" and not ev.combo then
+            burn = ev -- la del combo (Mecha corta de la Trilladora) la dice la línea del combo
         elseif ev.type == "fuse" then
             fuse = ev
         elseif ev.type == "click" then
@@ -674,6 +737,10 @@ local function combo_line_log(events, i, names)
         local turns = combo_data(ev.combo).fuse_turns
         for j = i + 1, #events do
             local e = events[j]
+            -- Trilladora (Spec 013 R3.3): la quemadura del blanco se fija en lugar de la mecha.
+            if e.type == "burn" and e.combo == ev.combo then
+                return head .. "la quemadura dura " .. plural_turns(e.turns) .. "."
+            end
             if e.type == "fuse" and e.capped then return head .. "la mecha no prende (tope de mechas)." end
             if e.type == "fuse" then turns = e.turns break end
             if e.type == "fire" or e.type == "turn" then break end
@@ -688,6 +755,8 @@ local function combo_line_log(events, i, names)
         end
         return head .. (mine and "el Lazo le quita el escudo" or "su Lazo te quita el escudo")
             .. (amount and (" (" .. amount .. ")") or "") .. " antes del impacto."
+    elseif ev.combo == "cuenta_atras" then
+        return head .. "estalla al recargar."
     end
     local skip
     for j = i + 1, #events do
@@ -782,6 +851,11 @@ function M.describe(events, names)
                 end
             elseif ev.type == "damage" and ev.cause == "burn" then
                 add("Quemadura: " .. ev.amount .. " de daño " .. to_whom(ev.target, names) .. absorbed_note(ev) .. ".", i)
+            elseif ev.type == "damage" and ev.cause == "fuse" and ev.combo == "cuenta_atras" then
+                -- Cuenta atrás (Spec 013 R3.5): la mecha estalla al recargar su tirador.
+                add(M.combo_name(ev.combo) .. ": " .. (ev.source == "player" and "tu" or "su")
+                    .. " Dinamita estalla al recargar, " .. ev.amount .. " de daño " .. to_whom(ev.target, names)
+                    .. absorbed_note(ev) .. ".", i)
             elseif ev.type == "damage" and ev.cause == "fuse" then
                 add("Estalla la Dinamita: " .. ev.amount .. " de daño " .. to_whom(ev.target, names) .. absorbed_note(ev) .. ".", i)
             elseif ev.type == "spin" and ev.who == "rival" and ev.voluntary then
@@ -816,6 +890,16 @@ function M.describe(events, names)
                 local left = ev.turns_left > 0 and (" (" .. (ev.who == "player" and "te" or "le") .. " queda "
                     .. plural(ev.turns_left, "turno", "turnos") .. ")") or " (último turno)"
                 add((ev.who == "player" and "Sigues recargando" or (names.rival .. " sigue recargando")) .. left .. ".", i)
+            elseif ev.type == "hot" then
+                add(M.hot_log(ev.who, names), i)
+            elseif ev.type == "wait" then
+                add(M.wait_log(ev.who, names), i)
+            elseif ev.type == "lever" then
+                add(M.lever_log(ev), i)
+            elseif ev.type == "reload" and ev.hot then
+                -- Turno caliente (Spec 013 R1.3): la recarga usa este turno y no cuesta el siguiente.
+                add(ev.who == "player" and M.HOT_RELOAD_LOG
+                    or (names.rival .. " recarga el tambor en su turno caliente."), i)
             elseif ev.type == "reload" then
                 if ev.who == "player" then
                     -- La Viuda: el evento trait de la misma recarga dice que sigue el turno.

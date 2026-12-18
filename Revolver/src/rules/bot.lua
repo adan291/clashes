@@ -17,12 +17,14 @@
 --     que no sea Plomo ni Fogueo.
 --   * M.random: bot aleatorio para comparar (play_run(id, seed, true)).
 local Run = require("src.rules.run")
+local Duel = require("src.rules.duel")
 local Bandolier = require("src.rules.bandolier")
 local Weapons = require("src.data.weapons")
 local BulletData = require("src.data.bullets")
 local EventData = require("src.data.run").events
 local Incidents = require("src.data.incidents")
 local ComboData = require("src.data.combos")
+local Combos = require("src.rules.combos")
 local Rng = require("src.rules.rng")
 local Matchmaking = require("src.rules.matchmaking")
 local Health = require("src.rules.health")
@@ -126,7 +128,7 @@ function M.reload(duel)
     local n = lo:size()
     local cyl, w = duel.player.cylinder, duel.weapon
     local start = (cyl.circular and not w.spin_on_reload) and cyl.pointer or 1
-    local want = M.load(duel.player.bandolier, nil, n, w.shots_per_fire, start, cyl.circular)
+    local want = M.load(duel.player.bandolier, nil, n, w.shots_per_fire, start, cyl.circular, w)
     for slot = 1, n do lo:clear(slot) end
     for slot = 1, n do
         if want[slot] then assert(lo:place(slot, want[slot]), "recarga del bot no válida") end
@@ -159,6 +161,49 @@ function M.incident_method(duel)
     return "penalty"
 end
 
+-- Palanca (Spec 013 R4.9, heurística del bot, no regla): la usa si la recámara actual es un hueco
+-- (vacía o gastada) o si la siguiente vale al menos LEVER_GAIN más que la actual con el estado del
+-- duelo. Una bala de solo daño directo que el escudo del rival absorbería entera vale 0 (Punta
+-- hueca con escudo, por ejemplo). No toca el duelo.
+M.LEVER_GAIN = 2
+local function value_now(duel, bullet)
+    if not bullet then return 0 end
+    local dmg = direct_damage(duel, bullet)
+    if dmg and dmg <= duel.rival.shield then return 0 end
+    return M.value(bullet)
+end
+
+function M.want_lever(duel)
+    if not duel:can_lever() then return false end
+    local cyl = duel.player.cylinder
+    local now = cyl:peek(0)
+    if not now then return true end
+    return value_now(duel, cyl:peek(1)) - value_now(duel, now) >= M.LEVER_GAIN
+end
+
+-- Medida del giro voluntario (Spec 013 R6.2), solo durante play_run: suma en spin_probe si el giro
+-- deja la misma recámara y una bala del mismo tipo (hueco = tipo propio), con lo esperado y su
+-- varianza según la carga. Solo lee el tambor: no cambia decisiones ni el generador. El giro de
+-- El Tahúr (elige entre dos) no cuenta.
+local spin_probe = nil
+local function spin(duel)
+    local p, cyl = spin_probe, duel.player.cylinder
+    if not p or duel.player.trait == "choose_spin" then return duel:player_spin() end
+    local from, before, cap = cyl.pointer, cyl:current() or false, cyl:size()
+    local same = 0
+    for i = 1, cap do
+        if (cyl:live(i) or false) == before then same = same + 1 end
+    end
+    local events = duel:player_spin()
+    local ps, pb = 1 / cap, same / cap
+    p.n = p.n + 1
+    p.exp_slot, p.var_slot = p.exp_slot + ps, p.var_slot + ps * (1 - ps)
+    p.exp_bullet, p.var_bullet = p.exp_bullet + pb, p.var_bullet + pb * (1 - pb)
+    if cyl.pointer == from then p.same_slot = p.same_slot + 1 end
+    if (cyl:current() or false) == before then p.same_bullet = p.same_bullet + 1 end
+    return events
+end
+
 -- Juega una acción del jugador en el duelo. Devuelve la lista de eventos.
 function M.player_step(duel)
     local events = {}
@@ -172,13 +217,22 @@ function M.player_step(duel)
         add(M.choose_spin(duel))
         if duel.phase ~= "player" then return events end
     end
+    -- Turno caliente (Spec 013 R1.12): la misma decisión que el rival (Duel.hot_choice). Con 0 balas
+    -- (must_reload) no puede esperar y recarga abajo.
+    if duel:can_wait() then
+        if Duel.hot_choice(duel.player, duel.weapon, duel:can_reload()) == "reload" then
+            return M.reload(duel)
+        end
+        return duel:player_wait()
+    end
+    if M.want_lever(duel) then add(duel:player_lever()) end -- el turno sigue (Spec 013 R4.1)
     if M.want_reload(duel) then
         add(M.reload(duel))
         if duel:can_choose_spin() then add(M.choose_spin(duel)) end
         return events -- La Viuda sigue en su turno: play_duel vuelve a llamar
     end
     if duel:can_spin() and current_value(duel) < M.SPIN_BELOW then
-        add(duel:player_spin())
+        add(spin(duel))
         if duel:can_choose_spin() then add(M.choose_spin(duel)) end
         if duel:is_over() then return events end
     end
@@ -396,7 +450,13 @@ function R.player_step(duel, rng)
     end
     choose()
     if duel.phase ~= "player" then return events end
-    if duel:must_reload() then
+    -- Turno caliente (Spec 013): espera o, si puede, recarga al azar (misma probabilidad).
+    if duel:can_wait() and not (duel:can_reload() and rng:random(2) == 1) then
+        return duel:player_wait()
+    end
+    -- Palanca (Spec 013 R4.9): la mitad de las veces que puede.
+    if duel:can_lever() and rng:random(2) == 1 then add(duel:player_lever()) end
+    if duel:must_reload() or duel:can_wait() then
         local lo = duel:player_reload_start()
         place_all(lo, R.load(duel.player.bandolier, lo:size(), rng))
         add(assert(duel:player_reload_close(lo)))
@@ -404,7 +464,7 @@ function R.player_step(duel, rng)
         return events
     end
     if duel:can_spin() and rng:random(2) == 1 then
-        add(duel:player_spin())
+        add(spin(duel))
         choose()
         if duel:is_over() then return events end
     end
@@ -477,9 +537,10 @@ end
 -- - Salto de plata: si sobran recámaras, una Plata pasa a ser la última bala, delante de un hueco.
 -- - En un tambor circular, si la pareja queda la primera y la segunda en disparar, la vecina pasa a
 --   la última (que va justo antes de la primera): la mejor sigue disparando primero.
-local function pair_up(seq, capacity)
-    for _, id in ipairs(ComboData.order) do
-        local c = ComboData[id]
+-- weapon (opcional, Spec 013 R3.8): solo las parejas de los combos que valen con ese arma.
+local function pair_up(seq, capacity, weapon)
+    for _, id in ipairs(Combos.list(weapon)) do
+        local c = Combos.spec(id, weapon)
         if c.neighbor and c.side == "before" then
             local i = 1
             while i <= #seq do
@@ -509,10 +570,10 @@ end
 
 -- seq: lista de `capacity` en orden de disparo (false = vacía) de un tambor circular. Si empieza por
 -- una pareja de vecina, la vecina pasa al final (justo antes de la primera).
-local function wrap_pair(seq)
+local function wrap_pair(seq, weapon)
     if #seq <= 2 then return end
-    for _, id in ipairs(ComboData.order) do
-        local c = ComboData[id]
+    for _, id in ipairs(Combos.list(weapon)) do
+        local c = Combos.spec(id, weapon)
         if c.neighbor and seq[1] == c.neighbor and seq[2] == c.bullet then
             table.insert(seq, table.remove(seq, 1))
             return
@@ -520,7 +581,36 @@ local function wrap_pair(seq)
     end
 end
 
-function M.load(bandolier, character, capacity, per, start, circular)
+-- Cuenta atrás (Spec 013 R3.8): con un combo propio de posición "last_loaded" (Carabina), la última
+-- de esas balas de seq pasa a ser la última bala de la carga; si lleva delante la vecina de su
+-- pareja (Fuego para la Dinamita), las dos se mueven juntas.
+local function last_loaded_up(seq, weapon)
+    for _, id in ipairs(Combos.list(weapon)) do
+        local c = Combos.spec(id, weapon)
+        if c.position == "last_loaded" then
+            local k
+            for i = #seq, 1, -1 do
+                if seq[i] == c.bullet then k = i break end
+            end
+            if k and k < #seq then
+                local moved = { table.remove(seq, k) }
+                local before = seq[k - 1]
+                for _, pid in ipairs(Combos.list(weapon)) do
+                    local p = Combos.spec(pid, weapon)
+                    if before and p.bullet == c.bullet and p.neighbor == before and p.side == "before" then
+                        table.insert(moved, 1, table.remove(seq, k - 1))
+                        break
+                    end
+                end
+                for _, b in ipairs(moved) do seq[#seq + 1] = b end
+            end
+        end
+    end
+end
+
+-- weapon (opcional, id o tabla de src/data/weapons.lua): arma del bot, para juntar solo las parejas
+-- de los combos que valen con ella y poner la Dinamita de la Cuenta atrás (Spec 013 R3.8).
+function M.load(bandolier, character, capacity, per, start, circular, weapon)
     local _ = character -- la regla vale igual para todos; con El Chico importa la recámara 1
     capacity = capacity or Weapons[Weapons.default].capacity
     local list = bandolier:list()
@@ -540,9 +630,10 @@ function M.load(bandolier, character, capacity, per, start, circular)
     if per <= 1 then
         local seq = {}
         for slot = 1, capacity do if out[slot] then seq[#seq + 1] = out[slot] end end
-        pair_up(seq, capacity)
+        pair_up(seq, capacity, weapon)
+        if circular == false then last_loaded_up(seq, weapon) end
         for slot = 1, capacity do out[slot] = seq[slot] or false end
-        if circular ~= false then wrap_pair(out) end
+        if circular ~= false then wrap_pair(out, weapon) end
         return out
     end
     -- Spec 006 R3.4: con varias recámaras por disparo, las balas cargadas se reparten entre las
@@ -561,10 +652,10 @@ function M.load(bandolier, character, capacity, per, start, circular)
             if pos <= n then spread[pos] = live[k]; k = k + 1 end
         end
     end
-    pair_up(spread, capacity)
+    pair_up(spread, capacity, weapon)
     local seq = {}
     for i = 1, capacity do seq[i] = spread[i] or false end
-    if circular ~= false then wrap_pair(seq) end
+    if circular ~= false then wrap_pair(seq, weapon) end
     start = start or 1
     for i = 1, capacity do out[(start - 1 + i - 1) % capacity + 1] = seq[i] end
     return out
@@ -575,7 +666,7 @@ end
 function M.load_and_spin(run, rng)
     local lo = run:loadout()
     local n = lo:size()
-    local want = rng and M.random.load(run.bandolier, n, rng) or M.load(run.bandolier, run.character, n, run.weapon.shots_per_fire, nil, run.weapon.circular)
+    local want = rng and M.random.load(run.bandolier, n, rng) or M.load(run.bandolier, run.character, n, run.weapon.shots_per_fire, nil, run.weapon.circular, run.weapon)
     for slot = 1, n do lo:clear(slot) end
     for slot = 1, n do
         if want[slot] then
@@ -638,11 +729,26 @@ function M.play_run(character_id, seed, random, weapon_id, photos, max_streak)
         reloads = 0, max_shot = 0, max_shot_bullet = nil, wanted_fought = 0, wanted_won = 0,
         bullets = {}, -- por bala: shots (disparos), damage (al rival), offered y picked (recompensas)
         incidents = { warned = 0, by = {}, state = { warned = 0, player = inc0(), rival = inc0() } },
-        combos = {}, holds = 0, live1_reloads = 0, free_reloads = 0, effects = {} }
+        combos = {}, holds = 0, live1_reloads = 0, free_reloads = 0, effects = {},
+        -- Spec 013 (informe de --sim): hot = turnos calientes del jugador (veces que se calentó),
+        -- waits y hot_reloads (lo que hizo en ellos), levers (palancas), spins (giros voluntarios,
+        -- ver spin), combos_by = { player|rival = { [arma] = { [combo] = n } } } por arma de cada
+        -- lado, rival_duels = { [arma] = duelos } y after_boss = { n, hp, max } (salud al empezar
+        -- el duelo que sigue a un jefe).
+        hot = 0, waits = 0, hot_reloads = 0, levers = 0,
+        spins = { n = 0, same_slot = 0, exp_slot = 0, var_slot = 0, same_bullet = 0, exp_bullet = 0, var_bullet = 0 },
+        combos_by = { player = {}, rival = {} }, rival_duels = {}, after_boss = { n = 0, hp = 0, max = 0 } }
+    local pw = Combos.weapon_id(run.weapon) or "?"
+    local rw -- arma del rival del duelo en curso
+    local function new_duel()
+        rw = Combos.weapon_id(run.duel.rival_weapon) or "?"
+        stats.rival_duels[rw] = (stats.rival_duels[rw] or 0) + 1
+    end
+    new_duel()
     for _, id in ipairs(Incidents.list) do
         stats.incidents.by[id] = { warned = 0, player = inc0(), rival = inc0(), hp_lost = { player = 0, rival = 0 } }
     end
-    for _, id in ipairs(ComboData.order) do stats.combos[id] = { player = 0, rival = 0 } end
+    for _, id in ipairs(Combos.all()) do stats.combos[id] = { player = 0, rival = 0 } end
     local function per(id)
         local b = stats.bullets[id]
         if not b then
@@ -679,9 +785,17 @@ function M.play_run(character_id, seed, random, weapon_id, photos, max_streak)
                 shot_combo = false
                 if shot and e.bullet then per(e.bullet).shots = per(e.bullet).shots + 1 end
             end
+            if e.type == "hot" and e.who == "player" then stats.hot = stats.hot + 1 end
+            if e.type == "wait" and e.who == "player" then stats.waits = stats.waits + 1 end
+            if e.type == "reload" and e.who == "player" and e.hot then stats.hot_reloads = stats.hot_reloads + 1 end
+            if e.type == "lever" and e.who == "player" then stats.levers = stats.levers + 1 end
             if e.type == "combo" then
                 local c = stats.combos[e.combo]
                 c[e.who] = c[e.who] + 1
+                local w = e.who == "player" and pw or rw
+                local by = stats.combos_by[e.who]
+                by[w] = by[w] or {}
+                by[w][e.combo] = (by[w][e.combo] or 0) + 1
                 -- El doble de El Chico puede activar dos veces en un disparo: cuenta una aparición.
                 if e.who == "player" and shot and shot_bullet and not shot_combo then
                     per(shot_bullet).shots_combo = per(shot_bullet).shots_combo + 1
@@ -689,7 +803,7 @@ function M.play_run(character_id, seed, random, weapon_id, photos, max_streak)
                 if e.who == "player" and shot then shot_combo = true end
             end
             if e.type == "fuse" and e.target == "rival" and not e.capped then
-                fuses[#fuses + 1] = { turns = e.turns, combo = shot_combo }
+                fuses[#fuses + 1] = { turns = e.turns, combo = shot_combo, countdown = e.countdown }
             end
             if e.type == "burn" and e.target == "rival" then
                 rival_burn = (not e.incident) and (e.bullet or "fuego") or nil
@@ -718,7 +832,14 @@ function M.play_run(character_id, seed, random, weapon_id, photos, max_streak)
                     local owner = (e.cause == "fuse" and "dinamita") or (e.cause == "burn" and rival_burn)
                         or (not e.cause and shot and shot_bullet) or nil
                     local combo = (not e.cause and shot and shot_combo) or false
-                    if e.cause == "fuse" then
+                    if e.cause == "fuse" and e.combo == "cuenta_atras" then
+                        -- Cuenta atrás (Spec 013 R3.5): estalla al recargar, fuera de su cuenta.
+                        local f
+                        for k, x in ipairs(fuses) do
+                            if x.countdown then f = table.remove(fuses, k) break end
+                        end
+                        combo = f and f.combo or false
+                    elseif e.cause == "fuse" then
                         local f = table.remove(due, 1)
                         combo = f and f.combo or false
                     end
@@ -748,6 +869,7 @@ function M.play_run(character_id, seed, random, weapon_id, photos, max_streak)
         end
     end
     count(events)
+    spin_probe = stats.spins
     local guard = 0
     while run.phase ~= "over" do
         if max_streak and run.streak >= max_streak then -- tope de la simulación PvP
@@ -761,6 +883,7 @@ function M.play_run(character_id, seed, random, weapon_id, photos, max_streak)
         count_state(duel)
         -- play_duel devuelve eventos de las acciones; los de Duel.new ya se contaron.
         local wanted = run.opponent.most_wanted
+        local boss = run.opponent.boss
         run:finish_duel()
         if wanted then
             stats.wanted_fought = stats.wanted_fought + 1
@@ -781,9 +904,16 @@ function M.play_run(character_id, seed, random, weapon_id, photos, max_streak)
             end
             stats.duels = stats.duels + 1
             fuses, due, rival_burn = {}, {}, nil -- duelo nuevo: sin mechas ni quemaduras
-            count(M.load_and_spin(run, rng))
+            local loaded = M.load_and_spin(run, rng)
+            new_duel()
+            if boss then
+                local a, pl = stats.after_boss, run.duel.player
+                a.n, a.hp, a.max = a.n + 1, a.hp + pl.hp, a.max + pl.max_hp
+            end
+            count(loaded)
         end
     end
+    spin_probe = nil
     -- La racha no tiene fin fijo (Spec 004 R1.1): la partida siempre acaba en derrota.
     stats.duels_won = run.streak
     stats.result = run.result

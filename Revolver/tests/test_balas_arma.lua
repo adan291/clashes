@@ -156,13 +156,18 @@ function S.test_cierre_con_la_viuda_no_anade_nada()
 end
 
 function S.test_cierre_en_otro_tambor_y_para_el_rival()
-    -- Trilladora: la recarga gratis no pierde los turnos de espera.
+    -- Trilladora (Spec 013 R1.5): tras la ráfaga del Cierre el turno es caliente; la recarga gratis
+    -- se gasta, no cuesta el siguiente turno y el turno termina (no se puede disparar).
     local d = duel({ "plomo", "plomo", "cierre" }, "gatling")
     local ev = d:player_fire()
     t.eq(#effects(ev, "free_reload"), 1)
     d:rival_turn()
+    t.eq(d:reload_cost().hot, true)
     ev = assert(d:player_reload_close(d:player_reload_start()))
-    t.eq(ev[1].free, true); t.eq(d.player.reload_wait, 0); t.eq(d.phase, "player")
+    t.eq(ev[1].hot, true); t.eq(ev[1].free, nil); t.eq(d.player.free_reload, false)
+    t.eq(d.player.reload_wait, 0); t.eq(d.phase, "rival")
+    d:rival_turn()
+    t.eq(d.phase, "player"); t.truthy(d:can_fire(), "el turno siguiente dispara")
     -- Rival con Carabina: tras su Cierre recarga gratis y dispara en el mismo turno.
     d = duel({ "plomo", "plomo", "plomo", "plomo", "plomo", "plomo", "plomo", "plomo" }, "carbine",
         { rival = fill({ "cierre" }, 8) })
@@ -302,6 +307,8 @@ local function play(weapon, bullets, seed)
         if d.phase == "player" then
             if d:must_reload() then
                 assert(d:player_reload_close(d:player_reload_start()))
+            elseif d:can_wait() then -- turno caliente de la Trilladora (Spec 013)
+                d:player_wait()
             elseif d:can_spin() and d.turn % 3 == 1 then
                 d:player_spin()
             elseif Weapons[weapon].independent_barrels then
