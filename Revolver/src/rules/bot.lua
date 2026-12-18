@@ -5,6 +5,7 @@
 --   * Con el rasgo choose_spin elige la opción cuya bala viva vale más (también al empezar y tras recargar).
 --   * Recarga si es obligatorio o si el escudo del rival absorbería la bala actual (M.want_reload),
 --     con la misma regla que la carga (M.load). La Viuda solo recarga cuando es obligatorio.
+--     Cierra sin girar si puede y su recámara 1 tiene su mejor bala (M.want_hold, Spec 012 R4.1).
 --   * Carga: tantas mejores balas como recámaras tenga el arma de la cartuchera, de más a menos valor,
 --     con las parejas de combo juntas (M.load).
 --   * Recompensa: coge la mejor bala ofrecida; con la cartuchera llena descarta la peor si la
@@ -124,7 +125,15 @@ function M.reload(duel)
     for slot = 1, n do
         if want[slot] then assert(lo:place(slot, want[slot]), "recarga del bot no válida") end
     end
-    return assert(duel:player_reload_close(lo))
+    return assert(duel:player_reload_close(lo, M.want_hold(duel, want) and { hold = true } or nil))
+end
+-- Cerrar sin girar (Spec 012 R4.1): si puede (le quedan giros, sin Mediodía y con un arma que gira)
+-- y la recámara 1 de su carga tiene su mejor bala.
+function M.want_hold(duel, load)
+    if not duel:can_hold_spin() then return false end
+    local best = 0
+    for slot = 1, #load do best = math.max(best, M.value(load[slot] or nil)) end
+    return best > 0 and M.value(load[1] or nil) >= best
 end
 
 -- Pago del suceso (Spec 012 R2.8): castigo solo si la salud es mayor que PENALTY_TIMES veces el

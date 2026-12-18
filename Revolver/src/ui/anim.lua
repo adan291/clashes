@@ -182,7 +182,7 @@ function M.step_duration(ev)
     local S = M.STEP
     local t = ev.type
     if t == "spin" then
-        if ev.chosen then return S.spin_chosen end
+        if ev.chosen or ev.held then return S.spin_chosen end
         return ev.spins_left and S.spin or S.spin_start
     elseif t == "turn" then
         return ev.who == "rival" and S.turn_rival or S.turn_player
@@ -285,7 +285,7 @@ function M:apply(ev)
     local sh = self.shown
     if t == "spin" then
         sh[ev.who].pointer = ev.slot
-        if ev.chosen then
+        if ev.chosen or ev.held then -- elegido o sin girar (Spec 012 R4.1): no hay ruleta
             self:roulette(ev.who, ev.slot, "chosen")
         else
             self:roulette(ev.who, ev.slot, ev.spins_left and "voluntary" or "start")

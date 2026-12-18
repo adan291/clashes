@@ -589,7 +589,7 @@ function S.test_mismo_duelo_con_suceso_mismos_eventos()
         for _, act in ipairs(a.actions) do
             if act.t == "fire" then c:player_fire(act.n)
             elseif act.t == "spin" then c:player_spin()
-            elseif act.t == "reload" then c:player_reload_start(); assert(c:player_reload_close(act.bullets))
+            elseif act.t == "reload" then c:player_reload_start(); assert(c:player_reload_close(act.bullets, act.hold and { hold = true } or nil))
             elseif act.t == "incident" then c:player_pay_incident(act.method)
             elseif act.t == "rival" then c:rival_turn()
             else error("acción " .. act.t) end

@@ -86,7 +86,7 @@ Si una tarea en Auto falla dos veces en lo mismo, repetirla en Opus.
   - Comprobación: `check.ps1` y capturas de la carga con una pareja montada (`--add fuego,dinamita`) y del duelo cuando salta la Mecha corta.
   - _R3.8_
 
-- [ ] 10. Cerrar sin girar
+- [x] 10. Cerrar sin girar
   - `hold_spin_cost` en `src/data/weapons.lua`; `player_reload_close(carga, { hold = true })`; evento `spin` con `held = true`. Tecla G en la recarga, textos y registro. Regla del bot de R4.1.
   - Pruebas: deja el puntero en la 1 y gasta 1 giro; sin giros, con Mediodía o con un arma que no gira se rechaza sin cambiar nada; vale en la recarga gratis de La Viuda; con El Tahúr no hay elección de giro.
   - Comprobación: `check.ps1`, captura de la pantalla de recarga con las dos opciones y `--sim 2000` anotado frente a R4.3.

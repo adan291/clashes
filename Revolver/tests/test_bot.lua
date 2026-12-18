@@ -213,6 +213,7 @@ end
 function S.test_bot_tahur_elige_tras_recargar()
     local d = plain_duel("choose_spin")
     d.rival.shield = 3
+    d.spins_left = 0 -- con giros cerraría sin girar (Spec 012 R4.1, test_cerrar_sin_girar.lua)
     local ev = Bot.player_step(d)
     local kinds = {}
     for _, e in ipairs(ev) do kinds[#kinds + 1] = e.type end

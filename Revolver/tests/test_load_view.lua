@@ -312,6 +312,22 @@ function S.test_recarga_abre_la_carga_con_la_ultima_cerrada()
     t.eq(#lv:out_positions(), run.bandolier:size() - 6, "fuera del tambor solo la reserva")
 end
 
+-- Spec 012 R4.1: G cierra sin girar; sin giros avisa y no cierra.
+function S.test_g_cierra_sin_girar()
+    local _, lv, run = open_reload("chico", 3)
+    t.truthy(lv:shows_hold())
+    t.truthy(press(lv, "g"), "G cierra la recarga")
+    t.eq(run.duel.player.cylinder.pointer, 1)
+    t.eq(run.duel.spins_left, 1)
+end
+
+function S.test_g_sin_giros_avisa_y_no_cierra()
+    local _, lv, run = open_reload("chico", 3, function(r) r.duel.spins_left = 0 end)
+    t.truthy(not press(lv, "g"), "no cierra")
+    t.eq(run.duel.phase, "reload")
+    t.eq(lv.msg, "No puedes cerrar sin girar: no te quedan giros.")
+end
+
 function S.test_espacio_cierra_y_gira_sin_cambiar_nada()
     local dv, lv, run = open_reload("chico", 3)
     local load = table.concat(run.duel.player.last_load, ",")

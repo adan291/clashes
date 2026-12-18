@@ -280,6 +280,20 @@ M.FORCED_HEADLINE = "SIN BALAS: RECARGA"
 M.LAST_BULLET_HEADLINE = "ÚLTIMA BALA: RECARGA"
 M.VIUDA_RELOAD_LOG = "La Viuda recarga con su última bala sin perder el turno."
 
+-- Cerrar sin girar (Spec 012 R4.1): los dos botones de la recarga y la línea de registro.
+M.CLOSE_SPIN_BUTTON = "[Espacio] Cerrar y girar"
+
+function M.hold_button(cost)
+    return "[G] Cerrar sin girar (gasta " .. cost .. (cost == 1 and " giro" or " giros")
+        .. "): empiezas en la recámara 1"
+end
+
+function M.hold_log(spins_left)
+    local left = spins_left == 0 and "no te quedan giros"
+        or ((spins_left == 1 and "te queda " or "te quedan ") .. spins_left .. (spins_left == 1 and " giro" or " giros"))
+    return "Cierras sin girar: empiezas en la recámara 1 (" .. left .. ")."
+end
+
 function M.forced_headline(live_left)
     return (live_left or 0) > 0 and M.LAST_BULLET_HEADLINE or M.FORCED_HEADLINE
 end
@@ -723,6 +737,8 @@ function M.describe(events, names)
             elseif ev.type == "spin" and ev.who == "rival" and ev.voluntary then
                 add(names.rival .. " gira el tambor: se para en la recámara " .. ev.slot
                     .. (ev.spins_left == 1 and " (queda " or " (quedan ") .. plural(ev.spins_left, "giro", "giros") .. ").", i)
+            elseif ev.type == "spin" and ev.held then
+                add(M.hold_log(ev.spins_left), i)
             elseif ev.type == "spin" and ev.who == "player" and ev.spins_left then
                 local verb = ev.chosen and "Eliges" or "Giras el tambor:"
                 add(capital(verb .. " recámara " .. ev.slot .. (ev.spins_left == 1 and " (queda " or " (quedan ") .. plural(ev.spins_left, "giro", "giros") .. ")."), i)

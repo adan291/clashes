@@ -4,6 +4,8 @@
 --   spin_on_start    el tambor gira solo al empezar el duelo
 --   spin_on_reload   el tambor gira solo tras recargar; si no, el puntero vuelve a la recámara 1
 --   voluntary_spins  giros que el jugador puede gastar por duelo
+--   hold_spin_cost   (nil) giros que cuesta cerrar la recarga sin girar (Spec 012 R4.1); solo en
+--                    armas con spin_on_reload; sin él no se puede
 --   reload_turns     turnos que cuesta recargar (el turno de recargar y los siguientes en que el
 --                    otro lado dispara sin que el recargador actúe)
 --   circular         (true) tras la última recámara el puntero vuelve a la primera; si es false,
@@ -24,6 +26,7 @@ M.revolver = {
     spin_on_start = true,
     spin_on_reload = true,
     voluntary_spins = 2,
+    hold_spin_cost = 1,
     reload_turns = 1,
     circular = true,
     shots_per_fire = 1,

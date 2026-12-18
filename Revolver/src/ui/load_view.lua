@@ -53,6 +53,7 @@ M.L = {
     loop = { x0 = 307, dx = 31, y = 98, w = 18, h = 40 }, -- hueco de cada cartucho (x2)
     info = { x = 300, y = 196, w = 322, h = 56 },
     button = { x = 432, y = 312, w = 190, h = 26 },
+    hold_button = { x = 202, y = 312, w = 224, h = 26 }, -- recarga: [G] Cerrar sin girar (Spec 012 R4.1)
     health = { y = 45, w = 140, h = 15 },    -- barra de salud tras "Duelo N contra ..."
     rival = { x = 300, y = 256, w = 322, h = 50 }, -- panel del rival en la recarga (R10.5)
     help_y = 320, -- ayuda de abajo a la izquierda: más baja que el número de la recámara 4 (M1)
@@ -287,9 +288,25 @@ end
 -- El resultado final se guarda al terminar. Lo decide src/session.lua.
 M.spend_daily = Session.first_load
 
-function M:close()
+-- Cerrar sin girar (Spec 012 R4.1): el botón sale en la recarga si el arma gira al recargar y tiene
+-- hold_spin_cost; si las reglas no lo dejan ahora (sin giros, Mediodía) sale apagado.
+function M:shows_hold()
+    return self.reload and self.weapon.spin_on_reload and self.weapon.hold_spin_cost ~= nil or false
+end
+
+function M:hold()
+    if not self:shows_hold() then return end
+    local why = self.run.duel:hold_spin_refusal()
+    if why then
+        self:say("No puedes cerrar sin girar: " .. why .. ".")
+        return
+    end
+    return self:close(true)
+end
+
+function M:close(hold)
     if self.reload then
-        local events, why = self.run.duel:player_reload_close(self.load)
+        local events, why = self.run.duel:player_reload_close(self.load, hold and { hold = true } or nil)
         if not events then
             self:say("No se puede cerrar: " .. tostring(why) .. ".")
             return
@@ -318,6 +335,7 @@ function M:pointer_down(x, y)
         return
     end
     if M.on_button(x, y) then return self:close() end
+    if self:shows_hold() and inside(M.L.hold_button, x, y) then return self:hold() end
     local slot = M.slot_at(x, y, self.drum_g)
     if slot then
         self.kb = false
@@ -377,6 +395,7 @@ function M:keypressed(key)
         return
     end
     if key == "space" or key == "return" or key == "kpenter" then return self:close() end
+    if key == "g" and self:shows_hold() then return self:hold() end
     if key == "backspace" then
         self.kb = true
         if self.pick then
@@ -903,6 +922,18 @@ function M:reload_note()
     return "Al cerrar " .. spins .. " y pierdes " .. turns .. "."
 end
 
+-- Con el botón de cerrar sin girar la ayuda deja sitio: sin la del teclado y en dos líneas cortas
+-- (el giro ya lo dicen los botones).
+function M:reload_note_short()
+    local p = self.run.duel.player
+    if self.run.duel.reload_forced and p.trait == "free_forced_reload" then
+        return { "Al cerrar sigue tu turno.", "El orden se conserva." }
+    end
+    local w = self.weapon
+    local turns = (w.reload_turns or 1) > 1 and (w.reload_turns .. " turnos") or "el turno"
+    return { "Al cerrar pierdes " .. turns .. ".", "El orden se conserva." }
+end
+
 local function draw_rival(self, F)
     local R = M.L.rival
     local d = self.run.duel
@@ -1051,9 +1082,16 @@ function M:draw()
     if self.reload then
         -- En la recarga, el panel del rival ocupa el sitio de la ayuda larga.
         draw_rival(self, F)
-        love.graphics.print("Teclado: 1-9/0 bala, " .. self.hint_slots .. " recámara, Retroceso vacía.", 20, M.L.help_y)
-        color("tinta")
-        love.graphics.print(self:reload_note() .. " El orden se conserva.", 20, M.L.help_y + 12)
+        if self:shows_hold() then
+            local note = self:reload_note_short()
+            color("tinta")
+            love.graphics.print(note[1], 20, M.L.help_y)
+            love.graphics.print(note[2], 20, M.L.help_y + 12)
+        else
+            love.graphics.print("Teclado: 1-9/0 bala, " .. self.hint_slots .. " recámara, Retroceso vacía.", 20, M.L.help_y)
+            color("tinta")
+            love.graphics.print(self:reload_note() .. " El orden se conserva.", 20, M.L.help_y + 12)
+        end
     else
         local c = self:condition_info()
         if c then
@@ -1082,7 +1120,19 @@ function M:draw()
     love.graphics.rectangle("fill", Bt.x, Bt.y, Bt.w, Bt.h)
     love.graphics.setFont(F.body)
     color("papel_claro")
-    love.graphics.printf("[Espacio] Cerrar y girar", Bt.x, Bt.y + 5, Bt.w, "center")
+    love.graphics.printf(Text.CLOSE_SPIN_BUTTON, Bt.x, Bt.y + 5, Bt.w, "center")
+    if self:shows_hold() then
+        -- [G] Cerrar sin girar: apagado si las reglas no lo dejan ahora (sin giros, Mediodía).
+        local H = M.L.hold_button
+        local ok = self.run.duel:can_hold_spin()
+        local hover = ok and self.mx and inside(H, self.mx, self.my)
+        color("sombra")
+        love.graphics.rectangle("fill", H.x + 2, H.y + 2, H.w, H.h)
+        color(not ok and "papel_osc" or (hover and "sello_claro" or "sello"))
+        love.graphics.rectangle("fill", H.x, H.y, H.w, H.h)
+        color(ok and "papel_claro" or "tinta_suave")
+        love.graphics.printf(Text.hold_button(self.weapon.hold_spin_cost), H.x + 4, H.y + 2, H.w - 8, "center")
+    end
 
     -- cartucho arrastrado, siguiendo al ratón
     if self.drag and self.drag.moved then

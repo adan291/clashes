@@ -2411,3 +2411,30 @@ Solo pantalla (D-136): `rules_version` sigue en 6; registro y repetición no cam
 | `& "C:\Program Files\LOVE\lovec.exe" Revolver --char chico --seed 1 --add fuego,dinamita --keys "6,6,7,1,space,wait,space" --frames 36 --shot t9_duelo_mecha.png` | salta la Mecha corta: "Mecha corta" flotando bajo "DINAMITA" y registro "Mecha corta: la Dinamita estalla en 1 turno."; no pisa titular ni botones |
 Capturas en `%APPDATA%\LOVE\revolver\`.
 Sin comprobar: Nudo y Salto de plata en el duelo solo por pruebas, sin captura; el cordón del revólver es corto (las recámaras casi se tocan) y la chispa es pequeña: mirarlo al jugar. "Luego" del jugador sigue mostrando la recámara de al lado tras una Plata con Salto (D-135); "Ahora" lleva "(Salto)". En la carga, la descripción de la Dinamita sigue diciendo "en 2 turnos" (`Preview.plan` no ve combos, D-134) con la línea de la Mecha corta debajo. Falta: tarea 10. Commit no hecho.
+## Spec 012, tarea 10: Cerrar sin girar
+Reglas, bot y pantalla de R4.1 (D-137). `rules_version` 6 -> 7.
+- `src/data/weapons.lua`: `hold_spin_cost = 1` en el revólver; las otras armas no lo llevan (no giran al recargar).
+- `src/rules/duel.lua`: `Duel:hold_spin_refusal()` y `Duel:can_hold_spin()`; `player_reload_close(carga, { hold = true })` gasta el giro, deja el puntero en la 1 y emite `spin` { who, slot = 1, reload = true, held = true, spins_left } sin sacar números del generador. Con El Tahúr no hay `spin_options`. En la recarga gratis de La Viuda sigue su turno. Rechazo sin giros, con Mediodía o con un arma que no gira: nil y motivo, nada cambia. Acción `{ t = "reload", bullets, hold = true }`.
+- `src/rules/replay.lua`: `apply.reload` pasa `hold`. `src/net/verify.lua` repite con `Replay`, sin cambios. `src/net/live.lua` no lo ofrece (el directo sigue sin la opción; sin cambios).
+- `src/rules/bot.lua`: `Bot.want_hold` (R4.1): cierra sin girar si puede y la recámara 1 de su carga tiene su mejor bala; `Bot.reload` lo usa.
+- `src/ui/text.lua`: `CLOSE_SPIN_BUTTON`, `hold_button(cost)` y `hold_log(spins_left)`; línea de registro "Cierras sin girar: empiezas en la recámara 1 (te queda 1 giro)." tras "Recargas el tambor y pierdes el turno.".
+- `src/ui/anim.lua`: el `spin` con `held` no hace ruleta (como el elegido del Tahúr).
+- `src/ui/load_view.lua`: tecla G y botón "[G] Cerrar sin girar (gasta 1 giro): empiezas en la recámara 1" a la izquierda de "[Espacio] Cerrar y girar", apagado si no se puede (G avisa del motivo); con el botón, la ayuda de abajo pasa a dos líneas cortas.
+- Pruebas: `tests/test_cerrar_sin_girar.lua` (14 nuevas): puntero en la 1 y 1 giro con los 6 giros iniciales; sin girar el generador no avanza; rechazo sin giros, con Mediodía, con Carabina y Trilladora y con un arma que gira sin `hold_spin_cost`, sin cambiar nada; error fuera de la recarga; recarga gratis de La Viuda; El Tahúr sin elección; repetición de la partida con `hold`; regla del bot; textos; determinismo. `tests/test_load_view.lua` (2 nuevas): G cierra sin girar; sin giros avisa y no cierra. Ajustadas: `test_bot.lua` (el Tahúr elige tras recargar, ahora con 0 giros para que no cierre sin girar) y `test_sucesos.lua` (su repetidor pasa `hold`).
+| Comando | Resultado |
+| --- | --- |
+| `& "C:\Program Files\LOVE\lovec.exe" Revolver --test` | 900 correctas, 0 fallidas, 68 archivos (antes 884) |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File Revolver\tools\check.ps1` | TODO CORRECTO; avisos FUERA DE RANGO de siempre (curva, relación de armas 2,71, tope PvP de El Predicador con Recortada y La Viuda con Trilladora) |
+| `& "C:\Program Files\LOVE\lovec.exe" Revolver --sim 2000` | frente a R4.3, abajo |
+| `& "C:\Program Files\LOVE\lovec.exe" Revolver --char chico --seed 1 --keys "space,wait,r" --frames 20 --shot t10_recarga.png` | recarga con las dos opciones: "[G] Cerrar sin girar (gasta 1 giro): / empiezas en la recámara 1" y "[Espacio] Cerrar y girar"; ayuda "Al cerrar pierdes el turno. / El orden se conserva." a la izquierda; no pisa el número 4 del tambor, el panel del rival ni el titular |
+| `& "C:\Program Files\LOVE\lovec.exe" Revolver --char chico --seed 1 --keys "space,wait,r,g,wait" --frames 20 --shot t10_registro.png` | duelo tras G: registro "Recargas el tambor y pierdes el turno." / "Cierras sin girar: empiezas en la recámara 1 (te queda 1 giro)."; "Ahora" es la recámara 1 y el botón dice "[G] Girar (1 giro)" |
+`--sim 2000` frente a R4.3 (base: HEAD de la tarea 9 con la misma orden, copia en `%TEMP%`), revólver, gana duelo 1 / pasa el jefe 1 / llega al duelo 10 / pasa a El Juez:
+- El Chico 92,3 / 76,0 / 57,4 / 19,9 -> 93,4 / 78,8 / 60,4 / 21,3.
+- El Tahúr 87,4 / 52,9 / 37,8 / 8,3 -> 87,8 / 56,7 / 40,4 / 9,7 (duelo 3 de 72,3 a 75,1: entra en rango).
+- La Viuda 90,8 / 61,9 / 25,7 / 10,8 -> 92,3 / 65,9 / 27,4 / 11,4.
+- Juana 97,3 / 70,7 / 28,4 / 5,9 -> 98,2 / 71,6 / 28,9 / 6,2.
+- El Predicador 87,2 / 56,0 / 23,5 / 5,9 -> 89,3 / 58,4 / 24,7 / 6,6 (sigue todo en rango).
+- Medianas del revólver sin cambio (9, 7, 7, 7, 7); las otras armas no cambian (no giran). Relación de armas 2,71 sin cambio: R4.3 "no empeora" se cumple. La curva sube 1 a 4 puntos en todos: El Predicador sigue dentro y El Tahúr mejora, pero El Chico y La Viuda, ya fuera por arriba, se alejan algo más (jefe 1 de El Chico 78,8, máx. 60). Para la tarea 15.
+- El informe de cierres sin girar por duelo (R4.3) es de la tarea 14.
+Capturas en `%APPDATA%\LOVE\revolver\`.
+Sin comprobar: el botón apagado (sin giros o con Mediodía) solo por pruebas, sin captura; el clic en el botón [G] solo por código (la prueba usa la tecla). El directo no ofrece cerrar sin girar. Falta: tarea 12 (la 11 no se hace en esta serie). Commit no hecho.

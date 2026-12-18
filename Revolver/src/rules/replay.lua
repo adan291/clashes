@@ -90,7 +90,7 @@ function apply.incident(run, a) duel_of(run):player_pay_incident(a.method) end
 function apply.reload(run, a)
     local d = duel_of(run)
     d:player_reload_start()
-    check(d:player_reload_close(a.bullets))
+    check(d:player_reload_close(a.bullets, a.hold == true and { hold = true } or nil))
 end
 
 function apply.finish(run) run:finish_duel() end

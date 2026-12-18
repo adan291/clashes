@@ -8,13 +8,14 @@
 --   d:player_fire()      -- dispara la recámara actual; pasa el turno al rival
 --   local lo = d:player_reload_start()  -- en lugar de disparar: fase "reload"; carga editable
 --   d:player_reload_close(lo)           -- valida, recarga, gira (spin_on_reload) y pasa el turno
+--   d:player_reload_close(lo, { hold = true })  -- igual pero sin girar: gasta hold_spin_cost giros
 --   d:rival_turn()       -- inicio de turno del rival, su disparo (o recarga) e inicio del jugador
 -- Cada acción devuelve la lista ordenada de eventos que produjo; d.history guarda todos.
 -- Una acción no permitida en la fase actual lanza un error (la UI y el bot consultan can_*).
 --
 -- Registro de acciones (Spec 011 R1.1): d.actions es la lista de acciones aplicadas, en orden, solo
 -- las válidas: { t = "spin" }, { t = "choose", i }, { t = "fire", n } (n puede faltar),
--- { t = "barrels", slots } (dos caños), { t = "reload", bullets }, { t = "incident", method }
+-- { t = "barrels", slots } (dos caños), { t = "reload", bullets, hold } (hold = true: cerrar sin girar), { t = "incident", method }
 -- (pago del suceso) y { t = "rival" } (rival_turn).
 -- Con la semilla, las definiciones y este registro el duelo se repite igual (src/rules/replay.lua).
 -- Run sustituye d.actions por su propio registro para que el de la partida lo tenga todo.
@@ -643,13 +644,39 @@ local function check_reload(self, load)
     return out
 end
 
+-- Cerrar sin girar (Spec 012 R4.1): en la recarga, con un arma que gira al recargar y tiene
+-- hold_spin_cost, con giros suficientes y si la condición del duelo deja girar. Devuelve nil si se
+-- puede o el motivo si no. No cambia nada.
+function M:hold_spin_refusal()
+    if not self:is_reloading() then return "no se está recargando" end
+    local cost = self.player_weapon.hold_spin_cost
+    if not self.player_weapon.spin_on_reload or not cost then return "este arma no gira al recargar" end
+    if not Conditions.spins_allowed(self) then return "la condición del duelo no deja girar" end
+    if self.spins_left < cost then return "no te quedan giros" end
+    return nil
+end
+
+function M:can_hold_spin()
+    return self:hold_spin_refusal() == nil
+end
+
 -- Cierra la recarga con `load` (la carga de player_reload_start o una lista de recámaras).
 -- Si no es válida devuelve nil y el motivo sin cambiar nada (ni fase ni generador).
 -- Si lo es: recarga el tambor, emite { type = "reload", who, bullets, forced }, gira si el arma
 -- gira tras recargar ({ type = "spin", who, slot, reload = true }, sin gastar giros) y el turno
 -- pasa al rival. Devuelve los eventos.
-function M:player_reload_close(load)
+-- opts.hold = true (Spec 012 R4.1): cierra sin girar. Gasta hold_spin_cost giros, el puntero queda
+-- en la recámara 1 y emite { type = "spin", who, slot = 1, reload = true, held = true, spins_left }
+-- sin sacar números del generador; también con El Tahúr (sustituye a su elección). Si no se puede
+-- (hold_spin_refusal), devuelve nil y el motivo sin cambiar nada. Se apunta { t = "reload", bullets,
+-- hold = true }.
+function M:player_reload_close(load, opts)
     if not self:is_reloading() then error("no se está recargando (fase " .. self.phase .. ")", 2) end
+    local hold = opts and opts.hold == true
+    if hold then
+        local refusal = self:hold_spin_refusal()
+        if refusal then return nil, refusal end
+    end
     local list, why = check_reload(self, load)
     if not list then return nil, why end
     local p = self.player
@@ -659,7 +686,7 @@ function M:player_reload_close(load)
     p.cylinder:reload(list)
     local copy, logged = {}, {}
     for i, id in ipairs(list) do copy[i] = id; logged[i] = id end
-    record(self, { t = "reload", bullets = logged })
+    record(self, { t = "reload", bullets = logged, hold = hold or nil })
     p.last_load = list
     p.last_fired = nil -- la recarga rompe la cadena de El Predicador (R7.2)
     -- La Viuda (R7.1): con recarga obligatoria sigue su turno tras recargar y girar.
@@ -674,7 +701,12 @@ function M:player_reload_close(load)
         live_left = live_left > 0 and live_left or nil })
     self.reload_forced = nil
     self.phase = next_phase
-    if self.player_weapon.spin_on_reload then
+    if hold then
+        self.spins_left = self.spins_left - self.player_weapon.hold_spin_cost
+        p.cylinder.pointer = 1
+        push(self, events, { type = "spin", who = "player", slot = 1, reload = true, held = true,
+            spins_left = self.spins_left })
+    elseif self.player_weapon.spin_on_reload then
         if p.trait == "choose_spin" then
             -- El Tahúr elige el giro tras recargar; después pasa el turno al rival.
             offer_spin(self, events, "reload", next_phase)
