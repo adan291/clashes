@@ -415,6 +415,9 @@ local function figure_of(photo)
     return Looks.dress(photo.character, photo.weapon, photo.look)
 end
 
+-- Los retratos de La Horca son fotos: siempre en el mismo instante de la pose, sin moverse.
+local STILL = 0
+
 -- Cartel "Se busca" con la foto, para la fachada de la calle (compact) y el muro. compact: cartel
 -- pequeño sin texto, con el retrato recortado de medio cuerpo y la racha debajo.
 function M.draw_poster(photo, r, t, F, compact, rank)
@@ -426,7 +429,7 @@ function M.draw_poster(photo, r, t, F, compact, rank)
         local py, ph = r.y + 8, 30
         rect("papel_quemado", r.x + 2, py, r.w - 4, ph)
         love.graphics.setScissor(r.x + 2, py, r.w - 4, ph)
-        Figure.draw(figure_of(photo), "idle", t, fx, py, 1)
+        Figure.draw(figure_of(photo), "idle", STILL, fx, py, 1)
         love.graphics.setScissor()
         rect("laton_claro", r.x + 2, py, r.w - 4, ph, 0.18)
         local text = tostring(photo.streak)
@@ -444,7 +447,7 @@ function M.draw_poster(photo, r, t, F, compact, rank)
     end
     local py = r.y + 18
     rect("papel_quemado", r.x + 28, py, r.w - 56, 58)
-    Figure.draw(figure_of(photo), "idle", t, fx, py + 1, 1)
+    Figure.draw(figure_of(photo), "idle", STILL, fx, py + 1, 1)
     rect("laton_claro", r.x + 28, py, r.w - 56, 58, 0.15)
     Style.color("tinta")
     love.graphics.setFont(F.body)
@@ -503,7 +506,7 @@ local function draw_table_card(self, i, photo, F)
     -- mesita bajo el pistolero
     rect("madera", r.x + 6, r.y + 74, 46, 8)
     rect("madera_osc", r.x + 6, r.y + 82, 46, 2)
-    Figure.draw(figure_of(photo), "idle", self.t, r.x + 9, r.y + 20, 1)
+    Figure.draw(figure_of(photo), "idle", STILL, r.x + 9, r.y + 20, 1)
     local tx = r.x + 58
     Style.color("tinta")
     love.graphics.print(fit(Characters[photo.character].name, r.w - 64), tx, r.y + 22)
@@ -524,7 +527,7 @@ local function draw_sheet(self, F)
     Style.color("sello")
     love.graphics.printf(fit(photo.name:upper(), S.w - 24), S.x + 12, S.y + 10, S.w - 24, "center")
     rect("papel_quemado", S.x + 16, S.y + 40, 88, 118)
-    Figure.draw(figure_of(photo), "idle", self.t, S.x + 20, S.y + 43, 2)
+    Figure.draw(figure_of(photo), "idle", STILL, S.x + 20, S.y + 43, 2)
     rect("laton_claro", S.x + 16, S.y + 40, 88, 118, 0.12)
     love.graphics.setFont(F.body)
     local tx, y = S.x + 120, S.y + 44

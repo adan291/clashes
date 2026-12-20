@@ -5591,3 +5591,9 @@ Qué no se comprobó: jugar una partida completa con el exe del zip. Eso lo hace
 Sin cambios de código ni `rules_version`.
 
 Commit propuesto (sin ejecutar): `build: Spec 015 tarea 19, zip de prueba Revolver-windows.zip (35,7 MB) comprobado con --frames 5`
+
+## Arreglo: retratos estáticos en La Horca (2026-12-20)
+
+- Qué: los retratos de La Horca (carteles de la fachada en la calle, muro, mesas y ficha) son fotos y ya no se animan; se dibujan siempre con t = 0 (`STILL`). El jugador de la calle sigue animado.
+- Archivo: `src/ui/horca_view.lua`. Sin reglas ni rules_version.
+- Comprobación: `check.ps1` TODO CORRECTO (avisos de balance ya conocidos). Capturas de la calle en los fotogramas 60 y 97: 0 píxeles distintos en la zona de carteles.
