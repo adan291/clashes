@@ -16,6 +16,10 @@ function love.conf(t)
     t.window.width = 1280
     t.window.height = 720
     t.window.vsync = 1
+    -- Spec 015 R9.2: redimensionable y maximizable; no baja del lienzo de 640x360.
+    t.window.resizable = true
+    t.window.minwidth = 640
+    t.window.minheight = 360
 
     if headless then
         t.window = false

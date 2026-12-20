@@ -28,7 +28,9 @@ local function duel(pw, bullets, opts)
     opts = opts or {}
     local p = { name = "P", hp = opts.hp or 60, bullets = bullets }
     local r = { name = "R", hp = opts.rhp or 60, bullets = opts.rival or {} }
-    return Duel.new(p, r, opts.seed or 1, pw, nil, opts.rw or Weapons.revolver)
+    local d, ev = Duel.new(p, r, opts.seed or 1, pw, nil, opts.rw or Weapons.revolver)
+    d.first = nil -- sin el primer turno de un solo disparo (Spec 015 R2.3; test_primer_turno.lua)
+    return d, ev
 end
 local function rival_duel(rw, rbullets, opts)
     opts = opts or {}
@@ -70,7 +72,7 @@ function S.test_datos_limite_d141()
     t.eq(Combos.spec("salto_plata", "shotgun"), nil, "Salto de plata quitado en la Recortada")
     t.eq(Combos.spec("cuenta_atras", "revolver"), nil, "la Cuenta atrás solo vale con la Carabina")
     t.eq(Combos.spec("mecha_corta", "gatling").effect, "burn_turns")
-    t.eq(Combos.spec("mecha_corta", "gatling").burn_turns, 3)
+    t.eq(Combos.spec("mecha_corta", "gatling").burn_turns, 4)
     t.eq(Combos.spec("mecha_corta", "shotgun").volley_only, true)
     t.eq(Combos.spec("mecha_corta", "revolver").fuse_turns, 1, "el revólver tiene la base")
     t.eq(Combos.spec("mecha_corta", Weapons.carbine).effect, "fuse_turns", "también con la tabla del arma")
@@ -92,7 +94,7 @@ function S.test_datos_ninguna_variante_suma_dano()
     end
 end
 
--- Trilladora: Fuego justo antes de Dinamita en la ráfaga. La quemadura pasa a 3 (no 2 + 3) y la
+-- Trilladora: Fuego justo antes de Dinamita en la ráfaga. La quemadura pasa a 4 (no 3 + 4) y la
 -- mecha dura lo de siempre. El daño del disparo es el mismo que sin combo.
 function S.test_trilladora_mecha_corta_alarga_la_quemadura()
     local d = duel(Weapons.gatling, { "fuego", "dinamita", "plomo", "plomo", "plomo", "plomo" })
@@ -101,9 +103,9 @@ function S.test_trilladora_mecha_corta_alarga_la_quemadura()
     t.truthy(c, "sale el combo"); t.eq(c.slot, 2); t.eq(c.neighbor_slot, 1)
     local burns = of_type(ev, "burn")
     t.eq(#burns, 2, "la del Fuego y la del combo")
-    t.eq(burns[2].combo, "mecha_corta"); t.eq(burns[2].turns, 3)
+    t.eq(burns[2].combo, "mecha_corta"); t.eq(burns[2].turns, 4)
     t.eq(burns[2].amount, BulletData.fuego.burn_damage, "la quemadura hace lo de siempre")
-    t.eq(d.rival.burn_turns, 3, "se fija en 3, no se suma")
+    t.eq(d.rival.burn_turns, 4, "se fija en 4, no se suma")
     local fuse = of_type(ev, "fuse")[1]
     t.eq(fuse.turns, BulletData.dinamita.fuse_turns, "no acelera la mecha")
     t.eq(fuse.amount, BulletData.dinamita.fuse_damage)
@@ -126,18 +128,18 @@ function S.test_trilladora_sin_quemadura_no_hay_combo()
     t.eq(of_type(ev, "fuse")[1].turns, BulletData.dinamita.fuse_turns)
 end
 
--- Con el blanco ya quemado (Fuego vecino de una ráfaga anterior), la quemadura pasa a 3; con 3 o
+-- Con el blanco ya quemado (Fuego vecino de una ráfaga anterior), la quemadura pasa a 4; con 4 o
 -- más no cambia ni sale el combo (no la acorta ni la suma).
-function S.test_trilladora_quemadura_se_fija_en_3()
+function S.test_trilladora_quemadura_se_fija_en_4()
     local d = duel(Weapons.gatling, { "dinamita", "plomo", "plomo", "plomo", "plomo", "plomo", "plomo", "plomo", "fuego" })
     d.rival.burn_turns = 1
     local ev = d:player_fire()
     t.truthy(combo_ev(ev, "mecha_corta"))
-    t.eq(d.rival.burn_turns, 3, "de 1 a 3, no 1 + 3")
+    t.eq(d.rival.burn_turns, 4, "de 1 a 4, no 1 + 4")
     local e = duel(Weapons.gatling, { "dinamita", "plomo", "plomo", "plomo", "plomo", "plomo", "plomo", "plomo", "fuego" })
-    e.rival.burn_turns = 3
-    t.eq(combo_ev(e:player_fire()), nil, "ya en 3: sin combo")
-    t.eq(e.rival.burn_turns, 3)
+    e.rival.burn_turns = 4
+    t.eq(combo_ev(e:player_fire()), nil, "ya en 4: sin combo")
+    t.eq(e.rival.burn_turns, 4)
 end
 
 -- Con otra arma (Carabina, sin variante) la Mecha corta sigue acelerando la mecha.
@@ -257,7 +259,7 @@ function S.test_rival_trilladora_alarga_la_quemadura()
     t.truthy(combo_ev(ev, "mecha_corta"))
     t.eq(d.player.burn_turns >= 2, true)
     local b = of_type(ev, "burn")
-    t.eq(b[#b].combo, "mecha_corta"); t.eq(b[#b].turns, 3)
+    t.eq(b[#b].combo, "mecha_corta"); t.eq(b[#b].turns, 4)
 end
 
 function S.test_rival_carabina_cuenta_atras()

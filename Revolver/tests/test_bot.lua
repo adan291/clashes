@@ -476,6 +476,7 @@ S_extend("test_bot_dispara_los_dos_canos", function()
     local seen2 = false
     for seed = 1, 20 do
         local d = Duel.new(def, { name = "r", hp = 100, bullets = {} }, seed, Weapons.shotgun)
+        d.first = nil -- sin el primer turno de un solo disparo (Spec 015 R2.3)
         local ahead = d.player.cylinder:live_ahead()
         local ev = Bot.player_step(d)
         local fires = 0

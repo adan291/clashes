@@ -24,6 +24,7 @@ local Preview = require("src.rules.preview")
 local Cylinder = require("src.rules.cylinder")
 local Combos = require("src.rules.combos")
 local Traits = require("src.rules.traits")
+local Duel = require("src.rules.duel")
 local Rivals = require("src.data.rivals")
 local Opponents = require("src.rules.opponents")
 local Balance = require("src.data.run")
@@ -58,6 +59,7 @@ M.L = {
     hold_button = { x = 202, y = 312, w = 224, h = 26 }, -- recarga: [G] Cerrar sin girar (Spec 012 R4.1)
     health = { y = 45, w = 140, h = 15 },    -- barra de salud tras "Duelo N contra ..."
     rival = { x = 300, y = 256, w = 322, h = 50 }, -- panel del rival en la recarga (R10.5)
+    first_note_y = 60, -- "Primer turno: un solo disparo" (Spec 015 R2.3), entre la salud y el tambor
     help_y = 320, -- ayuda de abajo a la izquierda: más baja que el número de la recámara 4 (M1)
     figure = { x = 252, y = 62 },                   -- pistolero x1 (40x56), arriba a la derecha del tambor
 }
@@ -307,8 +309,20 @@ M.spend_daily = Session.first_load
 
 -- Cerrar sin girar (Spec 012 R4.1): el botón sale en la recarga si el arma gira al recargar y tiene
 -- hold_spin_cost; si las reglas no lo dejan ahora (sin giros, Mediodía) sale apagado.
+-- No sale en la recarga gratis de La Viuda (Spec 015 R5.2): esa ya cierra sin girar (holds_close).
 function M:shows_hold()
-    return self.reload and self.weapon.spin_on_reload and self.weapon.hold_spin_cost ~= nil or false
+    return self.reload and self.weapon.spin_on_reload and self.weapon.hold_spin_cost ~= nil
+        and not self:holds_close() or false
+end
+-- La recarga en curso es la gratis de La Viuda, que cierra sin girar y sin gastar giros (D-169).
+function M:holds_close()
+    return self.reload and self.run.duel and self.run.duel:trait_holds_reload() or false
+end
+-- Primer turno (Spec 015 R2.3, D-167): en la primera carga, si el arma dispara varias recámaras a la
+-- vez y empieza el jugador, el aviso antes de cerrar. nil en la recarga y con armas de un disparo.
+function M:first_turn_note()
+    if self.reload or Duel.FIRST ~= "player" or not Duel.first_turn_applies(self.weapon) then return nil end
+    return Text.FIRST_TURN_NOTICE
 end
 
 function M:hold()
@@ -529,7 +543,7 @@ function M:plan()
         opts = { trait = f.trait_def, chain_bonus = f.chain_bonus, bonus = f.bonus, spent = {} }
     else
         local ch = self.run.character
-        opts = { trait = ch.trait, chain_bonus = ch.chain_bonus, bonus = self.run.bonus_next_duel }
+        opts = { trait = ch.trait, chain_bonus = ch.chain_bonus, bonus = self.run.bonus_next_duel, upgrades = self.run.upgrades }
     end
     -- con el tambor, la mecha de la descripción sale ya con la Mecha corta (Spec 012 R3.8)
     opts.cylinder = Cylinder.new(self.load:bullets(), self.slots, self.weapon.circular)
@@ -796,6 +810,28 @@ local function draw_drum(self, F)
         Sprites.draw_number(tag, x, y, 2, Palette.sello)
       end
     end
+    -- Mejora del Armero (Spec 015 R13): marca de mejora junto al número de la recámara
+    local upgrades = self.run.upgrades or (self.run.duel and self.run.duel.player.upgrades)
+    if upgrades then
+        for i, id in pairs(bullets) do
+            local mark = Text.upgrade_mark(id, upgrades)
+            if mark then
+                local w = M.number_width(mark, 2)
+                local x, y
+                local tag_offset = self:drum_tags()[i] and (M.number_width(self:drum_tags()[i], 2) + 6) or 0
+                if g.kind == "row" then
+                    x, y = g.centers[i][1] - w / 2, g.centers[i][2] + half + 3 + (tag_offset > 0 and 12 or 0)
+                elseif g.side[i] < 0 then
+                    x = g.num[i].x - M.number_width(tostring(i), 2) / 2 - 6 - w - tag_offset
+                    y = g.num[i].y
+                else
+                    local chico_offset = (chico and i == 1) and (M.number_width("x2", 2) + 6) or 0
+                    x, y = num_right(i) + chico_offset + tag_offset, g.num[i].y
+                end
+                Sprites.draw_number(mark, x, y, 2, Palette.sello)
+            end
+        end
+    end
 end
 local function draw_belt(self, F)
     local B = M.L.belt
@@ -813,6 +849,8 @@ local function draw_belt(self, F)
     love.graphics.rectangle("fill", B.x, B.y, B.w, B.h)
     local in_drum = self:in_drum()
     local hover = self.mx and not self.drag and self:bullet_at(self.mx, self.my)
+    -- Mejoras del Armero (Spec 015 R13): desde la partida o desde el duelo (recarga).
+    local upgrades = self.run.upgrades or (self.run.duel and self.run.duel.player.upgrades)
     for p = 1, max do
         local r = M.loop_rect(p)
         color("madera_osc")
@@ -835,6 +873,13 @@ local function draw_belt(self, F)
             love.graphics.setFont(F.body)
             color(self.pick == p and "sello" or (in_drum[p] and "papel_quemado" or "tinta"))
             love.graphics.printf(tostring(p % 10), r.x - 6, B.y + B.h + 2, r.w + 12, "center")
+            -- Mejora del Armero (Spec 015 R13): marca de mejora debajo del número
+            local mark = Text.upgrade_mark(id, upgrades)
+            if mark then
+                love.graphics.setFont(F.body)
+                color("sello")
+                love.graphics.printf(mark, r.x - 6, B.y + B.h + 14, r.w + 12, "center")
+            end
         end
     end
 
@@ -939,6 +984,9 @@ function M:rival_lines()
         st[#st + 1] = "tu Dinamita: " .. f.damage .. " a él en " .. plural(f.turns, "turno", "turnos")
     end
     if r.lassoed then st[#st + 1] = "enlazado: su siguiente disparo será clic" end
+    -- Respiro del Lazo (Spec 015 R1.3): el siguiente Lazo que le llegue solo hace su daño.
+    if r.lasso_free then st[#st + 1] = Text.lasso_free_status(false):lower() end
+    if p.lasso_free then st[#st + 1] = "tú: " .. Text.lasso_free_status(true):lower() end
     if p.dodge then st[#st + 1] = "tienes una Esquiva lista" end
     local v = DuelView().shown_rival(d, d:visible("rival"))[1]
     local intent
@@ -994,6 +1042,7 @@ function M:reload_note()
     local keeps = self.run.duel.reload_forced and Traits.free_forced_reload(p)
     local w = self.weapon
     local spins = w.spin_on_reload ~= false and "gira al azar" or "no gira"
+    if self:holds_close() then spins = "no gira" end -- La Viuda (Spec 015 R5.2): empieza en la recámara 1
     if keeps then return "Al cerrar " .. spins .. " y sigue tu turno." end
     local turns = (w.reload_turns or 1) > 1 and (w.reload_turns .. " turnos") or "el turno"
     return "Al cerrar " .. spins .. " y pierdes " .. turns .. "."
@@ -1146,6 +1195,13 @@ function M:draw()
     color("tinta_suave")
     love.graphics.printf(Text.trait_text(run.character, self.weapon) .. ".", head_x, 34, head_w, "right")
 
+    -- Primer turno de un solo disparo (Spec 015 R2.3): a la izquierda, bajo "Duelo N contra ...", sobre el tambor.
+    local first_note = self:first_turn_note()
+    if first_note then
+        love.graphics.setFont(F.body)
+        color("sello")
+        love.graphics.print(first_note, 20, M.L.first_note_y)
+    end
     draw_drum(self, F)
     -- Pistolero en pequeño (x1) junto al tambor, mirando a la cartuchera (Spec 006, R1.1).
     local P = M.L.figure
@@ -1182,7 +1238,7 @@ function M:draw()
             love.graphics.printf("Teclado: 1-9/0 bala, " .. self.hint_slots .. " recámara, Retroceso vacía.", 304, 290, 318, "left")
         end
         color("tinta_suave")
-        local help = self.weapon.independent_barrels and "Dos caños independientes: eliges uno o ambos; ambos salen en orden de carga."
+        local help = self.weapon.independent_barrels and "Dos caños independientes: uno o ambos, en orden de carga."
             or (self.weapon.spin_on_start and "Al empezar gira al azar; el orden se conserva."
                 or "Este arma no gira: dispara en el orden que cargues.")
         love.graphics.print(help, 20, M.L.help_y + 12)
@@ -1197,7 +1253,8 @@ function M:draw()
     love.graphics.rectangle("fill", Bt.x, Bt.y, Bt.w, Bt.h)
     love.graphics.setFont(F.body)
     color("papel_claro")
-    love.graphics.printf(Text.CLOSE_SPIN_BUTTON, Bt.x, Bt.y + 5, Bt.w, "center")
+    love.graphics.printf(self:holds_close() and Text.CLOSE_HOLD_BUTTON or Text.CLOSE_SPIN_BUTTON,
+        Bt.x, Bt.y + 5, Bt.w, "center")
     if self:shows_hold() then
         -- [G] Cerrar sin girar: apagado si las reglas no lo dejan ahora (sin giros, Mediodía).
         local H = M.L.hold_button

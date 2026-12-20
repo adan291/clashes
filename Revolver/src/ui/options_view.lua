@@ -18,9 +18,9 @@ local M = {}
 
 M.music_key = "select"
 
-M.LIST = { x = 24, y = 62, w = 300, row = 13, value_x = 210 }
-M.KEYS = { x = 344, y = 68, w = 272, col = 134 }
-M.BACK = { x = 476, y = 318, w = 140, h = 22, label = "[O] Volver" }
+M.LIST = { x = 24, y = 62, w = 300, row = 12, value_x = 210 } -- row: 12 con la fila de Píxel exacto (Spec 015)
+M.KEYS = { x = 344, y = 62, w = 272, col = 134, h = 264 } -- h: alto de la tarjeta (Spec 015: filas del Corte y de F11)
+M.BACK = { x = 476, y = 322, w = 140, h = 22, label = "[O] Volver" }
 
 -- Filas: cabeceras de grupo (sin id) y opciones; al final el nombre.
 function M.rows()
@@ -28,7 +28,7 @@ function M.rows()
     for _, g in ipairs(Data.GROUPS) do
         rows[#rows + 1] = { header = g.name }
         for _, o in ipairs(Data.list) do
-            if o.group == g.id then rows[#rows + 1] = { id = o.id, label = o.label } end
+            if o.group == g.id and not o.hidden then rows[#rows + 1] = { id = o.id, label = o.label } end
         end
     end
     rows[#rows + 1] = { header = "Jugador" }
@@ -76,8 +76,8 @@ end
 -- Cambia una opción, la aplica y la guarda.
 function M:change(id, dir)
     self.opts[id] = Settings.step(id, self.opts[id], dir)
-    Settings.apply(self.opts)
-    Save.save_options(self.opts)
+    -- Se guarda lo aplicado: trae también el estado de la ventana que Opciones no conoce (Spec 015 R9.5).
+    Save.save_options(Settings.apply(self.opts))
     Sfx.play("ui")
 end
 
@@ -233,7 +233,7 @@ end
 
 local function draw_keys(F)
     local K = M.KEYS
-    Style.card({ x = K.x - 8, y = K.y - 6, w = K.w + 8, h = 238 }, "papel_osc", 1)
+    Style.card({ x = K.x - 8, y = K.y - 6, w = K.w + 8, h = K.h }, "papel_osc", 1)
     love.graphics.setFont(F.body)
     Style.color("sello")
     love.graphics.print("TECLAS", K.x, K.y)
@@ -254,6 +254,8 @@ end
 
 function M:update(dt)
     self.t = (self.t or 0) + dt
+    -- F11 cambia la pantalla completa fuera de esta pantalla.
+    if Settings.current then self.opts.fullscreen = Settings.current.fullscreen end
 end
 
 function M:draw()

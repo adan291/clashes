@@ -20,6 +20,8 @@
 -- cuánto; D-014), rival del duelo siguiente (run.next_rival_id), evento del camino si sale (fase
 -- "event", R4; src/rules/events.lua) y recompensa (fase "reward"). Sin evento, tras finish_duel
 -- la fase ya es "reward". run.last_event es el último evento salido (no se repite seguido).
+-- El Armero deja run.upgrades (bala -> suma) toda la partida (Duel.new la pasa al combatiente y la foto
+-- la guarda) y, si se paga con salud, run.max_hp_lost (lo resta Health.max).
 -- El Saloon deja run.bonus_next_duel = { bullet_id, amount }: entra en el duelo siguiente
 -- (Duel.new) y se borra al cerrar su carga.
 -- Rival de cada duelo: src/rules/opponents.lua (tramos, jefe cada 5 y salud escalada; R2).
@@ -44,7 +46,7 @@
 --                                                  run.normal_wins múltiplo de events.every; si no,
 --                                                  1 tirada de probabilidad y otra si sale evento)
 --        y su oferta                              (Events.open: vendedor 4 tiradas, diligencia 3,
---                                                  saloon y enterrador 0)
+--                                                  saloon, enterrador y armero 0)
 --     7. ofertas de la recompensa                 (Events.draw con pesos de rareza: 3 tiradas, 4 tras jefe;
 --                                                  jefe y Most Wanted con Rarities.boss_weights)
 --        sobre reward_pool y, al final, weapon_pool[arma de la partida] (Spec 012 R5.1). La bala
@@ -147,7 +149,8 @@ local function open_event_and_reward(self, count)
     if id then self.last_event = id end
     -- Recompensa de jefe y botín de Most Wanted con sus pesos de rareza (Spec 014 R4.6).
     local weights = (self.opponent.boss or self.opponent.most_wanted) and Rarities.boss_weights or nil
-    self.reward = Events.draw(count, self.rng, Balance.weapon_pool[self.weapon_id], weights)
+    self.reward = Events.draw(count, self.rng, Balance.weapon_pool[self.weapon_id], weights,
+        weights and "rara" or nil) -- jefe y Most Wanted: al menos una Rara o mejor (R14, D-172)
     self.phase = self.event and "event" or "reward"
 end
 
@@ -208,6 +211,8 @@ function M.new(character_id, weapon_id, seed, mode, extra)
     self.last_condition = nil
     self.condition_state = { gap = 0, seen = {} } -- variedad de condiciones (D-154)
     self.bonus_next_duel = nil
+    self.upgrades = {} -- mejoras del Armero (Spec 015 R13): bala -> suma a su daño o escudo, toda la partida
+    self.max_hp_lost = 0 -- salud máxima pagada al Armero (Health.max la resta)
     self.mode = mode
     self.records = mode ~= "practice"
     if mode == "practice" then
@@ -270,6 +275,7 @@ function M:close_and_spin()
         bandolier = self.bandolier:list(),
         trait = c.trait, -- con sus números (src/rules/traits.lua)
         bonus = self.bonus_next_duel, -- Saloon: { bullet_id, amount } solo en este duelo
+        upgrades = copy(self.upgrades), -- Armero: toda la partida
     }
     self.bonus_next_duel = nil
     -- Paso 3 del orden del azar.
@@ -437,6 +443,7 @@ function M:to_data()
         name = self.player_name,
         look = look,
         streak = self.streak,
+        upgrades = copy(self.upgrades), -- Armero (Spec 015 R13); las fotos sin el campo no tienen mejora
     }
 end
 

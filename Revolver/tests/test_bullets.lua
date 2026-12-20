@@ -51,9 +51,9 @@ function S.test_rebote_2_de_dano_y_bonus_al_siguiente()
     local ctx, s, tg = setup()
     Bullets.resolve("rebote", ctx)
     t.eq(tg.hp, 18)
-    t.eq(s.next_bonus, 4)
+    t.eq(s.next_bonus, 2)
     Bullets.resolve("plomo", ctx)
-    t.eq(tg.hp, 18 - 8, "plomo con bonus hace 4+4")
+    t.eq(tg.hp, 18 - 6, "plomo con bonus hace 4+2")
     t.eq(s.next_bonus, 0, "el bonus se consume")
 end
 
@@ -61,8 +61,8 @@ function S.test_rebote_encadenado_usa_bonus_y_deja_otro()
     local ctx, s, tg = setup()
     Bullets.resolve("rebote", ctx)
     Bullets.resolve("rebote", ctx)
-    t.eq(tg.hp, 20 - 2 - 6, "segundo rebote: 2+4")
-    t.eq(s.next_bonus, 4)
+    t.eq(tg.hp, 20 - 2 - 4, "segundo rebote: 2+2")
+    t.eq(s.next_bonus, 2)
 end
 
 function S.test_bonus_no_se_consume_con_fogueo_clic_ni_dinamita()
@@ -103,23 +103,23 @@ function S.test_doble_con_bonus_suma_al_primer_impacto()
     t.eq(s.next_bonus, 0)
 end
 
-function S.test_fuego_2_de_dano_y_quemadura_2_turnos()
+function S.test_fuego_2_de_dano_y_quemadura_3_turnos()
     local ctx, _, tg = setup()
     local ev = Bullets.resolve("fuego", ctx)
     t.eq(tg.hp, 18)
-    t.eq(tg.burn_turns, 2)
+    t.eq(tg.burn_turns, 3)
     t.eq(ev[1].type, "damage")
     t.eq(ev[2].type, "burn")
     t.eq(ev[2].target, "rival")
-    t.eq(ev[2].turns, 2)
+    t.eq(ev[2].turns, 3)
 end
 
 function S.test_fuego_suma_la_quemadura_hasta_el_tope()
     -- D-152: antes se renovaba; ahora suma burn_turns hasta burn_max (4).
     local ctx, _, tg = setup()
     Bullets.resolve("fuego", ctx)
-    t.eq(tg.burn_turns, 2)
-    tg.burn_turns = 1
+    t.eq(tg.burn_turns, 3)
+    tg.burn_turns = 0
     local ev = Bullets.resolve("fuego", ctx)
     t.eq(tg.burn_turns, 3)
     t.eq(ev[2].turns, 3) -- el evento dice el total, no lo que suma
@@ -135,7 +135,7 @@ function S.test_dinamita_enciende_mecha_sin_dano()
     t.eq(tg.hp, 20)
     t.eq(#s.fuses, 1)
     t.eq(s.fuses[1].turns, 2)
-    t.eq(s.fuses[1].damage, 10)
+    t.eq(s.fuses[1].damage, 8)
     t.eq(ev[1].type, "fuse")
 end
 
@@ -158,13 +158,13 @@ function S.test_dinamita_respeta_tope_de_mechas()
     t.eq(#s.fuses, max)
 end
 
-function S.test_punta_hueca_8_sin_escudo_2_con_escudo()
+function S.test_punta_hueca_6_sin_escudo_2_con_escudo()
     local ctx, _, tg = setup()
     Bullets.resolve("punta_hueca", ctx)
-    t.eq(tg.hp, 12)
+    t.eq(tg.hp, 14)
     tg.shield = 6
     local ev = Bullets.resolve("punta_hueca", ctx)
-    t.eq(tg.hp, 12, "2 de daño absorbido por el escudo")
+    t.eq(tg.hp, 14, "2 de daño absorbido por el escudo")
     t.eq(tg.shield, 4)
     t.eq(ev[1].absorbed, 2)
 end

@@ -27,15 +27,15 @@ return {
     fogueo = { name = "Fogueo", letter = "F", color = { 0.35, 0.6, 0.95 },
         effects = { { kind = "shield", amount = 6 } } },
     rebote = { name = "Rebote", rarity = "comun", letter = "R", color = { 0.4, 0.85, 0.5 },
-        effects = { { kind = "damage", amount = 2 }, { kind = "next_bonus", amount = 4 } } },
+        effects = { { kind = "damage", amount = 2 }, { kind = "next_bonus", amount = 2 } } },
     doble = { name = "Doble", rarity = "comun", letter = "D", color = { 0.95, 0.8, 0.3 },
         effects = { { kind = "damage", amount = 2, hits = 2 } } },
     fuego = { name = "Fuego", rarity = "comun", letter = "U", color = { 0.95, 0.45, 0.2 },
-        effects = { { kind = "damage", amount = 2 }, { kind = "burn", turns = 2, amount = 2, max = 4 } } }, -- max: D-152
+        effects = { { kind = "damage", amount = 2 }, { kind = "burn", turns = 3, amount = 2, max = 4 } } }, -- max: D-152
     dinamita = { name = "Dinamita", rarity = "legendaria", letter = "N", color = { 0.85, 0.2, 0.25 },
-        effects = { { kind = "fuse", turns = 2, amount = 10, max = 2 } } }, -- max: Spec 009 R6.1
+        effects = { { kind = "fuse", turns = 2, amount = 8, max = 2 } } }, -- max: Spec 009 R6.1
     punta_hueca = { name = "Punta hueca", rarity = "rara", letter = "H", color = { 0.7, 0.45, 0.85 },
-        effects = { { kind = "damage", amount = 2, no_shield = 8 } } },
+        effects = { { kind = "damage", amount = 2, no_shield = 6 } } },
     plata = { name = "Plata", rarity = "poco_comun", letter = "A", color = { 0.9, 0.92, 1.0 },
         effects = { { kind = "damage", amount = 2, per_dead = 2, max_bonus = 6 } } }, -- tope D-030
     esquiva = { name = "Esquiva", rarity = "comun", letter = "E", color = { 0.85, 0.85, 0.6 },
@@ -47,7 +47,7 @@ return {
     -- Balas de arma (Spec 012 R5, D-130): solo salen en las recompensas de su arma (weapon_pool),
     -- pero las reglas las resuelven igual en cualquier tambor.
     postas = { name = "Postas", rarity = "rara", letter = "S", color = { 0.55, 0.5, 0.45 },
-        effects = { { kind = "damage", amount = 2, volley_hits = 3 } } },
+        effects = { { kind = "damage", amount = 2, volley_hits = 2 } } },
     cierre = { name = "Cierre", rarity = "rara", letter = "C", color = { 0.5, 0.6, 0.7 },
         effects = { { kind = "damage", amount = 2 }, { kind = "free_reload_if_last" } } },
     metralla = { name = "Metralla", rarity = "rara", letter = "M", color = { 0.6, 0.55, 0.35 },

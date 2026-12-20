@@ -252,15 +252,20 @@ function M.run_bullets(n, weapon_id)
     local Bot = require("src.rules.bot")
     local V = Curve.variable_values
     local total = {}
-    for bullet in pairs(Bot.VALUE) do -- todas salen en el informe, aunque no se disparen
+    -- Spec 015 R3.2 (b): claves ordenadas, no pairs, para que el factor de cada bala no dependa
+    -- del orden interno de la tabla.
+    local keys = {}
+    for bullet in pairs(Bot.VALUE) do keys[#keys + 1] = bullet end
+    table.sort(keys)
+    for _, bullet in ipairs(keys) do -- todas salen en el informe, aunque no se disparen
         total[bullet] = { id = bullet, shots = 0, damage = 0, offered = 0, picked = 0 }
     end
     for _, id in ipairs(Characters.sim_order) do
         for seed = 1, n do
             local rng = Rng.new(seed + 7919)
             local values = {}
-            for bullet, v in pairs(Bot.VALUE) do
-                values[bullet] = v * (V.min + (V.max - V.min) * (rng:random(1001) - 1) / 1000)
+            for _, bullet in ipairs(keys) do
+                values[bullet] = Bot.VALUE[bullet] * (V.min + (V.max - V.min) * (rng:random(1001) - 1) / 1000)
             end
             local s = Bot.with_values(values, function() return Bot.play_run(id, seed, false, weapon_id) end)
             for bullet, b in pairs(s.bullets) do

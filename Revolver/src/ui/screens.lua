@@ -4,6 +4,7 @@
 -- Solo la pantalla de arriba recibe update y entrada; se dibuja solo la de arriba.
 -- `M.on_change(pantalla)` (opcional) avisa de la pantalla activa tras cada cambio (la música).
 local Confirm = require("src.ui.confirm")
+local Canvas = require("src.ui.canvas")
 
 local M = {}
 
@@ -79,6 +80,9 @@ function M.keypressed(key)
     forward("keypressed", key)
 end
 function M.mousepressed(x, y, button)
+    -- Las bandas negras de la ventana no hacen nada (Spec 015 R9.6).
+    local _, _, inside = Canvas.point(x, y)
+    if not inside then return end
     if Confirm.mousepressed(x, y, button) then return end
     forward("mousepressed", x, y, button)
 end

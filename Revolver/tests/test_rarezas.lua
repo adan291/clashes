@@ -38,7 +38,7 @@ end
 function S.test_datos_de_las_rarezas()
     t.eq(table.concat(Rarities.order, ","), "comun,poco_comun,rara,legendaria")
     local names = { comun = "Común", poco_comun = "Poco común", rara = "Rara", legendaria = "Legendaria" }
-    local weights = { comun = 30, poco_comun = 25, rara = 25, legendaria = 20 } -- D-164
+    local weights = { comun = 40, poco_comun = 30, rara = 20, legendaria = 10 } -- D-177
     for _, r in ipairs(Rarities.order) do
         t.eq(Rarities[r].name, names[r], "nombre de " .. r)
         t.eq(Rarities[r].weight, weights[r], "peso de " .. r)
@@ -253,4 +253,74 @@ function S.test_validacion_de_rarezas()
     t.truthy(errs:find("bullets.lua, doble: sale en reward_pool y le falta 'rarity'", 1, true), errs)
 end
 
+-- Spec 015 R14, D-172: garantía de una Rara o mejor en la recompensa de jefe y Most Wanted.
+local function rara_o_mejor(id)
+    local r = BulletData[id] and BulletData[id].rarity
+    return r == "rara" or r == "legendaria"
+end
+function S.test_garantia_de_rara_en_el_jefe()
+    local weights = Rarities.boss_weights
+    local triggered = 0
+    for seed = 1, 1500 do
+        local plain = Events.draw(Balance.boss_reward_count, Rng.new(seed), nil, weights)
+        local picks = Events.draw(Balance.boss_reward_count, Rng.new(seed), nil, weights, "rara")
+        t.eq(#picks, #plain, "mismo tamaño, semilla " .. seed)
+        local any = false
+        for _, id in ipairs(picks) do if rara_o_mejor(id) then any = true end end
+        t.truthy(any, "al menos una Rara o mejor, semilla " .. seed)
+        for i = 1, #plain - 1 do t.eq(picks[i], plain[i], "mismas tiradas, semilla " .. seed) end
+        if picks[#picks] ~= plain[#plain] then triggered = triggered + 1 end
+        local seen = {}
+        for _, id in ipairs(picks) do t.truthy(not seen[id], "sin repetidas, semilla " .. seed); seen[id] = true end
+    end
+    t.truthy(triggered > 0, "la garantía llega a actuar con estos pesos")
+end
+-- Sin Rara ni mejor en el grupo, el sorteo es el normal (y no gasta tiradas de más).
+function S.test_garantia_sin_rara_en_el_grupo_es_sorteo_normal()
+    local weights = { comun = 5, poco_comun = 5, rara = 0, legendaria = 0 }
+    for seed = 1, 200 do
+        local a, b = counting(seed), counting(seed)
+        local plain = Events.draw(3, a, nil, weights)
+        local picks = Events.draw(3, b, nil, weights, "rara")
+        t.eq(table.concat(picks, ","), table.concat(plain, ","), "mismo grupo, semilla " .. seed)
+        t.eq(b.calls, a.calls, "mismas tiradas, semilla " .. seed)
+    end
+end
+-- Si ya sale una Rara, no hay tirada de más.
+function S.test_garantia_no_gasta_tirada_si_ya_hay_rara()
+    local weights = { comun = 0, poco_comun = 0, rara = 5, legendaria = 5 }
+    local a, b = counting(7), counting(7)
+    local plain = Events.draw(3, a, nil, weights)
+    local picks = Events.draw(3, b, nil, weights, "rara")
+    t.eq(table.concat(picks, ","), table.concat(plain, ","))
+    t.eq(b.calls, a.calls, "mismas tiradas")
+end
+-- La partida pide la garantía solo en jefe y Most Wanted (los pesos de jefe van con ella).
+function S.test_la_partida_pide_garantia_con_los_pesos_de_jefe()
+    local original = Events.draw
+    local calls = {}
+    Events.draw = function(count, rng, extra, weights, min_rarity)
+        if extra ~= nil then calls[#calls + 1] = { weights = weights, min = min_rarity } end
+        return original(count, rng, extra, weights, min_rarity)
+    end
+    local ok, err = pcall(function()
+        local run = Run.new("chico", "revolver", 3)
+        local c = {}
+        for k, v in pairs(run.character) do c[k] = v end
+        c.hp = 400
+        run.character, run.hp = c, 400
+        for n = 1, 6 do
+            Bot.load_and_spin(run)
+            Bot.play_duel(run.duel)
+            run:finish_duel()
+            local call = calls[#calls]
+            if call.weights == Rarities.boss_weights then t.eq(call.min, "rara", "jefe con garantía, duelo " .. n)
+            else t.eq(call.min, nil, "sin garantía, duelo " .. n) end
+            Bot.pass_event(run)
+            run:skip_reward()
+        end
+    end)
+    Events.draw = original
+    t.truthy(ok, tostring(err))
+end
 return S

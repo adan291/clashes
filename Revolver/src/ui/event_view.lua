@@ -74,10 +74,23 @@ M.TEXT = {
                 .. Cfg.enterrador.min .. "."
         end,
     },
+    armero = {
+        title = "EL ARMERO",
+        phrase = "El armero te ofrece mejorar tus balas hasta el final de la partida.",
+        rule = function()
+            local names = {}
+            for _, id in ipairs(Cfg.armero.order) do
+                local up = Cfg.armero.upgrades[id]
+                names[#names + 1] = Text.bullet_name(id) .. " +" .. up.amount
+            end
+            return "Mejora todos tus " .. table.concat(names, " o tus ") .. ". Pagas 1 bala o "
+                .. Cfg.armero.max_hp_cost .. " de salud máxima."
+        end,
+    },
 }
 
 -- Modos en los que 1-9/0 marcan la cartuchera (y no las tarjetas).
-local BELT_MODES = { give = true, discard = true, rob = true, bonus = true, remove = true }
+local BELT_MODES = { give = true, discard = true, rob = true, bonus = true, remove = true, pay_bullet = true }
 
 function M:enter(run, seed)
     self.run = run
@@ -155,6 +168,15 @@ local function bonus_sample(self)
     return nil, why
 end
 
+-- Primera bala de la cartuchera que admite la mejora del armero, con pago de bala (para ver si se puede pagar).
+local function upgrade_sample(self, up_id)
+    local b = self.run.bandolier
+    local free = b:free_positions()
+    if #free == 0 then return nil, "no tienes balas para pagar" end
+    local copy, why = M.preview(self.run, self.ev, { upgrade = up_id, pay_bullet = free[1] })
+    return copy, why
+end
+
 -- Tarjetas del evento: { kind, i, key, id | icon, title, text, enabled, state, label }.
 -- state: "picked" (elegida, falta completar) o "used" (vendedor: ya cambiada).
 function M:cards()
@@ -211,6 +233,22 @@ function M:cards()
                 or (capital(why) .. ": no puedes enterrar ninguna."),
             enabled = copy ~= nil, state = self.mode == "remove" and "picked" or nil,
             label = self.mode == "remove" and "Elegida" or "[1] Enterrar" })
+    elseif ev.id == "armero" then
+        local cfg = Cfg.armero
+        for i, up_id in ipairs(cfg.order) do
+            local up = cfg.upgrades[up_id]
+            local already = run.upgrades[up_id]
+            local copy_bullet, why_bullet = upgrade_sample(self, up_id)
+            local copy_hp, why_hp = M.preview(run, ev, { upgrade = up_id, pay_hp = true })
+            local can_pick = not already and (copy_bullet or copy_hp)
+            local picked = self.mode == "pay_bullet" or self.mode == "pay_hp"
+            add({ kind = "upgrade", upgrade = up_id, icon = up.effect == "damage" and "damage" or "shield",
+                title = Text.bullet_name(up_id):upper() .. " +" .. up.amount,
+                text = capital(Text.bullet_desc(up_id)) .. ". Todos harán +" .. up.amount .. " "
+                    .. (up.effect == "damage" and "de daño" or "de escudo") .. ".",
+                enabled = can_pick, state = picked and self.take == up_id and "picked" or (already and "used" or nil),
+                label = already and "Ya tienes" or (picked and self.take == up_id and "Elegida" or ("[" .. i .. "] Elegir")) })
+        end
     end
     return list
 end
@@ -227,6 +265,8 @@ function M:pickable(p)
         for _, s in ipairs(self.pairs) do if s.give == p then return false end end
     elseif self.mode == "bonus" then
         return M.preview(self.run, self.ev, { bonus = id }) ~= nil
+    elseif self.mode == "pay_bullet" then
+        return M.preview(self.run, self.ev, { upgrade = self.take, pay_bullet = p }) ~= nil
     end
     return true
 end
@@ -252,6 +292,10 @@ function M:choice()
         c = { bonus = list[self.marks[1]] }
     elseif m == "remove" and #self.marks == 1 then
         c = { remove = self.marks[1] }
+    elseif m == "pay_bullet" and #self.marks == 1 then
+        c = { upgrade = self.take, pay_bullet = self.marks[1] }
+    elseif m == "pay_hp" then
+        c = { upgrade = self.take, pay_hp = true }
     end
     if c and M.preview(self.run, self.ev, c) then return c end
     return nil
@@ -260,6 +304,7 @@ end
 local CONFIRM = {
     vendedor = "[Intro] Cambiar", discard = "[Intro] Coger", rob = "[Intro] Asaltar",
     bonus = "[Intro] Pagar", remove = "[Intro] Enterrar",
+    pay_bullet = "[Intro] Pagar con bala", pay_hp = "[Intro] Pagar con salud",
 }
 
 -- Elementos pulsables: tarjetas, cartuchos (en un modo de cartuchera) y botones.
@@ -280,6 +325,12 @@ function M:targets()
     if self.mode or #self.pairs > 0 then
         out[#out + 1] = { kind = "back", key = "backspace", label = "[Retroceso] Volver",
             x = L.back.x, y = L.back.y, w = L.back.w, h = L.back.h }
+    end
+    -- Botón especial para pagar con salud (armero)
+    if self.mode == "pay_bullet" and M.preview(self.run, self.ev, { upgrade = self.take, pay_hp = true }) then
+        out[#out + 1] = { kind = "pay_hp_switch", key = "h",
+            label = "[H] Pagar con salud",
+            x = L.confirm.x, y = L.confirm.y, w = L.confirm.w, h = L.confirm.h }
     end
     if self:choice() then
         out[#out + 1] = { kind = "confirm", key = "return",
@@ -333,6 +384,11 @@ function M:press_card(c)
         return set_mode(self, "bonus", nil)
     elseif kind == "bury" then
         return set_mode(self, "remove", nil)
+    elseif kind == "upgrade" then
+        if c.state == "used" then return end
+        if c.state == "picked" then return set_mode(self, nil, nil) end
+        -- Ofrecer pago con bala o salud; por defecto pago con bala
+        return set_mode(self, "pay_bullet", c.upgrade)
     end
 end
 
@@ -350,6 +406,8 @@ function M:press_loop(p)
         if need == 0 then return end
         if #self.marks >= need then table.remove(self.marks, 1) end
         self.marks[#self.marks + 1] = p
+    elseif self.mode == "pay_bullet" then
+        self.marks = { p }
     else
         self.marks = { p }
     end
@@ -359,6 +417,8 @@ function M:back()
     self.msg = nil
     if self.mode == "give" then
         self.mode, self.take = nil, nil
+    elseif self.mode == "pay_hp" then
+        set_mode(self, "pay_bullet", self.take)
     elseif self.mode and #self.marks > 0 then
         table.remove(self.marks)
     elseif self.mode then
@@ -376,6 +436,8 @@ function M:activate(t)
         self:press_loop(t.pos)
     elseif t.kind == "back" then
         self:back()
+    elseif t.kind == "pay_hp_switch" then
+        set_mode(self, "pay_hp", self.take)
     elseif t.kind == "confirm" then
         self:apply(self:choice())
     elseif t.kind == "go" then
@@ -461,6 +523,21 @@ function M:info()
             return "Enterrarás " .. Text.bullet_name(list[self.marks[1]]) .. ". No vuelve.", "tinta"
         end
         return "Elige la bala que se entierra: 1-9 y 0, o clic en un cartucho.", "sello"
+    elseif m == "pay_bullet" then
+        if after then
+            local up = Cfg.armero.upgrades[self.take]
+            return "Pagas " .. Text.bullet_name(list[self.marks[1]]) .. ". Todos tus " .. Text.bullet_name(self.take)
+                .. " harán +" .. up.amount .. " " .. (up.effect == "damage" and "de daño" or "de escudo") .. ".", "tinta"
+        end
+        return "Elige la bala que pagas: 1-9 y 0, o clic. O pulsa H para pagar con salud máxima.", "sello"
+    elseif m == "pay_hp" then
+        if after then
+            local up = Cfg.armero.upgrades[self.take]
+            return "Pagas " .. Cfg.armero.max_hp_cost .. " de salud máxima: " .. run.hp .. " -> " .. after.hp
+                .. ". Todos tus " .. Text.bullet_name(self.take) .. " harán +" .. up.amount .. " "
+                .. (up.effect == "damage" and "de daño" or "de escudo") .. ".", "tinta"
+        end
+        return "Pagar con salud máxima. Pulsa Intro para confirmar o Retroceso para volver.", "sello"
     end
     return "Elige una opción, o pulsa Espacio para seguir sin hacer nada.", "tinta_suave"
 end
@@ -611,7 +688,7 @@ function M:draw()
     Style.wrap(text, I.x + 8, I.y + 4, I.w - 16, "left")
 
     for _, t in ipairs(self:targets()) do
-        if t.kind == "back" or t.kind == "confirm" or t.kind == "go" then
+        if t.kind == "back" or t.kind == "confirm" or t.kind == "go" or t.kind == "pay_hp_switch" then
             Style.button(t, F.body, Style.inside(t, self.mx, self.my))
         end
     end

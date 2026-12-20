@@ -49,6 +49,48 @@ local M = {
     negro = { 0.00, 0.00, 0.00 },
 }
 
+-- Fondo de los combates (Spec 015 R10): colores apagados y cercanos al papel para que la tinta se
+-- lea encima. src/data/backdrops.lua los nombra; tests/test_fondo.lua vigila que no se alejen.
+M.fondo = {
+    -- pueblo
+    cielo_alto = { 0.76, 0.82, 0.79 },
+    cielo_medio = { 0.82, 0.86, 0.80 },
+    cielo_bajo = { 0.90, 0.88, 0.76 },
+    nube = { 0.94, 0.93, 0.86 },
+    polvo = { 0.88, 0.80, 0.62 },
+    casa = { 0.66, 0.54, 0.41 },
+    casa_osc = { 0.55, 0.44, 0.34 },
+    tierra_pueblo = { 0.80, 0.68, 0.48 },
+    -- desierto
+    arena_alto = { 0.92, 0.80, 0.60 },
+    arena_medio = { 0.94, 0.84, 0.66 },
+    arena_bajo = { 0.95, 0.88, 0.72 },
+    mesa = { 0.76, 0.52, 0.36 },
+    mesa_osc = { 0.68, 0.45, 0.32 },
+    cactus = { 0.50, 0.58, 0.38 },
+    tierra_desierto = { 0.84, 0.70, 0.48 },
+    -- vía del tren al atardecer
+    ocaso_alto = { 0.86, 0.66, 0.54 },
+    ocaso_medio = { 0.90, 0.70, 0.50 },
+    ocaso_bajo = { 0.94, 0.80, 0.58 },
+    sol_ocaso = { 0.96, 0.84, 0.56 },
+    poste = { 0.47, 0.37, 0.30 },
+    grava = { 0.80, 0.70, 0.56 },
+    durmiente = { 0.68, 0.56, 0.44 },
+    riel = { 0.58, 0.56, 0.57 },
+    -- jefes: cielo rojo
+    rojo_alto = { 0.88, 0.63, 0.53 },
+    rojo_medio = { 0.91, 0.71, 0.57 },
+    rojo_bajo = { 0.94, 0.79, 0.61 },
+    sol_rojo = { 0.94, 0.76, 0.52 },
+    monte = { 0.64, 0.47, 0.39 },
+    tierra_jefe = { 0.78, 0.60, 0.48 },
+    -- franja bajo los tambores y velo de cada condición
+    franja = { 0.30, 0.22, 0.15 },
+    velo_tormenta = { 0.58, 0.61, 0.66 },
+    velo_emboscada = { 0.62, 0.52, 0.60 },
+    velo_mediodia = { 1.00, 0.97, 0.80 },
+}
 -- Un color por bala (punta del cartucho y culote en el tambor).
 M.bala = {
     plomo = { 0.56, 0.57, 0.60 },

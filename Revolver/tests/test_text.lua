@@ -167,7 +167,7 @@ function S.test_shot_desc_examples()
     t.eq(Text.shot_desc(shot("plomo", { hit(4), hit(4) }, { twice = true, slot = 1 })),
         "Plomo: 8 de daño (4 y 4, dos veces)")
     t.eq(Text.shot_desc(shot("rebote", { hit(2), hit(2, { rebote = 4 }) }, { twice = true, slot = 1, rebote = 4 })),
-        "Rebote: 8 de daño (2 y 2 +4 Rebote, dos veces); tu siguiente disparo +4")
+        "Rebote: 8 de daño (2 y 2 +4 Rebote, dos veces); tu siguiente disparo +2")
     t.eq(Text.shot_desc(shot("plata", { hit(2, { plata = 4, dead = 2 }) }, { plata = 4, dead = 2 })),
         "Plata: 6 de daño (2 +4 por 2 recámaras vacías o gastadas, tope +6)")
     t.eq(Text.shot_desc(shot("plata", { hit(2, { plata = 2, dead = 1 }) }, { plata = 2, dead = 1 })),
@@ -181,7 +181,7 @@ function S.test_shot_desc_examples()
     t.eq(Text.shot_desc(shot("plomo", { hit(4, { extra = 2 }) }, { chain = 2 })), "Plomo: 6 de daño (4 +2 cadena)")
     t.eq(Text.shot_desc(shot("plomo", { hit(4, { extra = 2 }) }, { saloon = 2 })), "Plomo: 6 de daño (4 +2 Saloon)")
     t.eq(Text.shot_desc(shot("fuego", { hit(2, { rebote = 4 }) }, { rebote = 4 })),
-        "Fuego: 6 de daño (2 +4 Rebote) y quema 2 turnos")
+        "Fuego: 6 de daño (2 +4 Rebote) y quema 3 turnos")
     t.eq(Text.shot_desc(shot("fogueo", {}, { shield = 8, saloon = 2 })), "Fogueo: 8 de escudo (+2 Saloon)")
 end
 
@@ -211,24 +211,24 @@ function S.test_shot_desc_both_values()
     local ph = hit(2, { shielded = true })
     ph.absorbed = 2
     t.eq(Text.shot_desc(shot("punta_hueca", { ph }, { shielded = true }), { target = "player", both_values = true }),
-        "Punta hueca: 8 sin escudo, 2 con escudo (ahora 2, tienes escudo)")
-    t.eq(Text.shot_desc(shot("punta_hueca", { hit(8, { rebote = 4, shielded = false }) }, { shielded = false, rebote = 4 }),
+        "Punta hueca: 6 sin escudo, 2 con escudo (ahora 2, tienes escudo)")
+    t.eq(Text.shot_desc(shot("punta_hueca", { hit(6, { rebote = 2, shielded = false }) }, { shielded = false, rebote = 2 }),
         { target = "player", both_values = true }),
-        "Punta hueca: 8 sin escudo, 2 con escudo (ahora 12: 8 +4 Rebote, no tienes escudo)")
+        "Punta hueca: 6 sin escudo, 2 con escudo (ahora 8: 6 +2 Rebote, no tienes escudo)")
     t.eq(Text.shot_desc(shot("rebote", { hit(2, { rebote = 4 }) }, { rebote = 4 }), { target = "player" }),
-        "Rebote: 6 de daño (2 +4 Rebote); su siguiente disparo +4")
+        "Rebote: 6 de daño (2 +4 Rebote); su siguiente disparo +2")
 end
 
 local CHICO = { "plomo", "fogueo", "plomo", "rebote", "plomo", "plomo" }
 
 function S.test_plan_desc_chico_load()
     local plan = Preview.plan(CHICO, { trait = "double_first_slot" })
-    t.eq(Text.plan_desc(plan[5], plan), "8 de daño tras el Rebote de la recámara 4 (4 +4)")
-    t.eq(Text.plan_desc(plan[4], plan), "2 de daño; da +4 a Plomo (recámara 5)")
+    t.eq(Text.plan_desc(plan[5], plan), "6 de daño tras el Rebote de la recámara 4 (4 +2)")
+    t.eq(Text.plan_desc(plan[4], plan), "2 de daño; da +2 a Plomo (recámara 5)")
     t.eq(Text.plan_desc(plan[1], plan), "8 de daño (4 y 4, dos veces)")
     t.eq(Text.plan_desc(plan[3], plan), Text.bullet_desc("plomo"))
     t.eq(Text.plan_desc(plan[2], plan), Text.bullet_desc("fogueo"))
-    t.eq(Text.plan_tag(plan[5]), "+4")
+    t.eq(Text.plan_tag(plan[5]), "+2")
     t.eq(Text.plan_tag(plan[1]), "x2")
     t.eq(Text.plan_tag(plan[3]), nil)
     t.eq(Text.plan_tag(plan[4]), nil)
@@ -236,12 +236,12 @@ end
 
 function S.test_plan_desc_rebote_cases()
     local only = Preview.plan({ "rebote", "fogueo", false, "whisky", false, false })
-    t.eq(Text.plan_desc(only[1], only), "2 de daño; da +4 a sí mismo en la vuelta siguiente")
+    t.eq(Text.plan_desc(only[1], only), "2 de daño; da +2 a sí mismo en la vuelta siguiente")
     -- sin receptora: entrada fija (Preview.plan siempre encuentra al propio Rebote)
     local e = { slot = 2, bullet = "rebote", nominal = shot("rebote", { hit(2) }) }
-    t.eq(Text.plan_desc(e), "2 de daño; ninguna bala con daño recibe su +4")
+    t.eq(Text.plan_desc(e), "2 de daño; ninguna bala con daño recibe su +2")
     local first = Preview.plan({ "rebote", "plomo" }, { trait = "double_first_slot" })
-    t.eq(Text.plan_desc(first[1], first), "8 de daño (2 y 2 +4 Rebote, dos veces); da +4 a Plomo (recámara 2)")
+    t.eq(Text.plan_desc(first[1], first), "6 de daño (2 y 2 +2 Rebote, dos veces); da +2 a Plomo (recámara 2)")
 end
 
 function S.test_plan_desc_chain_saloon_plata_punta()
@@ -257,7 +257,7 @@ function S.test_plan_desc_chain_saloon_plata_punta()
     local ph = Preview.plan({ "punta_hueca", "fogueo", "plomo", "plomo", "plomo", "plomo" })
     t.eq(Text.plan_desc(ph[1], ph), Text.bullet_desc("punta_hueca"))
     local ph2 = Preview.plan({ "rebote", "punta_hueca", "fogueo", "plomo", "plomo", "plomo" })
-    t.eq(Text.plan_desc(ph2[2], ph2), "12 de daño tras el Rebote de la recámara 1 (8 +4); con escudo la base es 2 en vez de 8")
+    t.eq(Text.plan_desc(ph2[2], ph2), "8 de daño tras el Rebote de la recámara 1 (6 +2); con escudo la base es 2 en vez de 6")
     t.eq(Text.plan_desc(false), nil)
     t.eq(Text.plan_tag(false), nil)
 end
@@ -287,7 +287,12 @@ function S.test_rasgo_segun_arma()
     t.eq(Text.trait_text(Characters.chico, Weapons.revolver), Characters.chico.trait_text)
     t.eq(Text.trait_text(Characters.chico, Weapons.shotgun), "El caño izquierdo dispara dos veces seguidas")
     t.eq(Text.trait_text(Characters.tahur, Weapons.revolver), Characters.tahur.trait_text)
-    t.truthy(Text.trait_text(Characters.tahur, Weapons.carbine):find("sin efecto", 1, true))
+    -- Spec 015 R4.3 (D-168): con un arma sin giro, su Corte.
+    t.eq(Text.trait_text(Characters.tahur, Weapons.carbine),
+        "Corte: una vez por recarga mueve el puntero 1 recámara, sin disparar")
+    t.eq(Text.trait_text(Characters.tahur, Weapons.gatling), Text.trait_text(Characters.tahur, Weapons.carbine))
+    t.eq(Text.trait_text(Characters.tahur, Weapons.shotgun),
+        "Corte: una vez por recarga invierte los caños en la descarga doble")
     t.eq(Text.trait_text(Characters.viuda, nil), Characters.viuda.trait_text)
     t.eq(Text.trait_text(Characters.viuda, Weapons.revolver), Characters.viuda.trait_text)
     t.truthy(Text.trait_text(Characters.viuda, Weapons.shotgun):find('sin balas', 1, true), 'Recortada: umbral 0')

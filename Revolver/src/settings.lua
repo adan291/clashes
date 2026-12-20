@@ -141,16 +141,16 @@ M.video = true
 -- Pone las opciones en uso. Devuelve las opciones normalizadas.
 function M.apply(opts)
     local o = M.normalize(opts)
+    -- El estado de la ventana (tamaño, posición, maximizada) no se edita en Opciones: lo que se
+    -- está siguiendo (src/ui/screen.lua) manda sobre la copia que traiga quien llama.
+    if M.current then
+        for _, id in ipairs(Data.window_ids) do o[id] = M.current[id] end
+    end
     M.current = o
+    -- Solo toca la ventana lo que cambió desde la última vez (Spec 015 R9.1): cambiar el volumen
+    -- no devuelve la ventana al tamaño de la escala.
     if M.video and love.window and love.window.setMode then
-        local w, h = M.window_size(o.scale)
-        local cw, ch, flags = love.window.getMode()
-        local fs = flags and flags.fullscreen or false
-        local vs = flags and (flags.vsync ~= 0) or false
-        if cw ~= w or ch ~= h or fs ~= o.fullscreen or vs ~= o.vsync then
-            love.window.setMode(w, h, { fullscreen = o.fullscreen, fullscreentype = "desktop",
-                vsync = o.vsync and 1 or 0 })
-        end
+        require("src.ui.screen").apply(o)
     end
     if love.audio and love.audio.setVolume then love.audio.setVolume(o.vol_master / 100) end
     local Music = package.loaded["src.ui.music"]
@@ -160,6 +160,18 @@ function M.apply(opts)
     return o
 end
 
+-- F11 (R9.3): alterna la pantalla completa sin bordes. Devuelve las opciones para guardarlas.
+function M.toggle_fullscreen()
+    local o = M.normalize(M.current)
+    o.fullscreen = not o.fullscreen
+    return M.apply(o)
+end
+-- Cada fotograma: apunta tamaño, posición y maximizada de la ventana en las opciones en uso.
+function M.track_window()
+    if M.video and love.window and love.window.getMode and M.current then
+        require("src.ui.screen").track(M.current)
+    end
+end
 -- Multiplicadores que leen las pantallas.
 function M.anim_speed() return Data.anim_speed[M.get("anim")] or 1 end
 function M.shake_factor() return M.get("shake") / 100 end

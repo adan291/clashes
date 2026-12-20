@@ -39,7 +39,7 @@ function R.run_all()
     -- empieza con un guardado vacío propio, salvo que ella misma elija otro archivo.
     local save_tmp = "best_test_run.txt"
 
-    local passed, failed = 0, 0
+    local passed, failed, waiting = 0, 0, 0
     for _, file in ipairs(files) do
         local module = "tests." .. file:gsub("%.lua$", "")
         local ok, suite = pcall(require, module)
@@ -53,7 +53,20 @@ function R.run_all()
                 love.filesystem.remove(save_tmp)
                 Save.set_file(save_tmp)
                 local ok_case, err = pcall(suite[name])
-                if ok_case then
+                -- Spec 015 tarea 3: una prueba en PENDIENTE reproduce un fallo conocido. Debe fallar con
+                -- el mensaje que indica su entrada ({ tarea, mensaje }) hasta la tarea que lo arregla; si
+                -- pasa, hay que quitarla de la lista (activarla); si falla por otra causa, es un fallo.
+                local pending = suite.PENDIENTE and suite.PENDIENTE[name]
+                if pending then
+                    if ok_case then
+                        failed = failed + 1
+                        print("FALLO " .. file .. " " .. name .. ": ya pasa; quitarla de PENDIENTE (" .. pending.tarea .. ")")
+                    elseif not tostring(err):find(pending.mensaje, 1, true) then
+                        failed = failed + 1
+                        print("FALLO " .. file .. " " .. name .. ": falla por otra causa que la esperada (" .. pending.mensaje .. "): " .. tostring(err))
+                    else
+                        waiting = waiting + 1
+                    end                elseif ok_case then
                     passed = passed + 1
                 else
                     failed = failed + 1
@@ -72,6 +85,7 @@ function R.run_all()
     Save.set_file()
     love.filesystem.remove(save_tmp)
 
+    if waiting > 0 then print(string.format("Pendientes (fallan a propósito hasta su tarea): %d", waiting)) end
     print(string.format("Pruebas: %d correctas, %d fallidas, %d archivos", passed, failed, #files))
     return failed
 end

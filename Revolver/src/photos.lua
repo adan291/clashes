@@ -99,8 +99,18 @@ local function check(p)
             load[i] = false
         end
     end
+    -- Mejoras del Armero (Spec 015 R13): bala -> suma. Sin el campo, sin mejora.
+    local upgrades = {}
+    if p.upgrades ~= nil and type(p.upgrades) ~= "table" then return nil, "mejora no válida" end
+    for id, n in pairs(p.upgrades or {}) do
+        if type(id) ~= "string" or not Balance.events.armero.upgrades[id] or type(n) ~= "number"
+            or n % 1 ~= 0 or n < 1 or n > 99 then
+            return nil, "mejora no válida"
+        end
+        upgrades[id] = n
+    end
     return { version = M.VERSION, rules_version = p.rules_version, name = p.name, character = p.character, weapon = p.weapon, streak = p.streak, look = look,
-        bandolier = { max = b.max, bullets = bullets }, load = load, town = p.town == true }
+        bandolier = { max = b.max, bullets = bullets }, load = load, upgrades = upgrades, town = p.town == true }
 end
 
 local function sorted_layers(look)
@@ -115,11 +125,15 @@ local function encode(p)
     for _, layer in ipairs(sorted_layers(p.look)) do look[#look + 1] = layer .. "=" .. p.look[layer] end
     local load = {}
     for i, id in ipairs(p.load) do load[i] = id or "-" end
+    local ups = {}
+    for id, n in pairs(p.upgrades or {}) do ups[#ups + 1] = id .. "=" .. string.format("%d", n) end
+    table.sort(ups)
     return table.concat({ tostring(p.version), p.name, p.character, p.weapon, string.format("%d", p.streak),
         #look > 0 and table.concat(look, ",") or "-", string.format("%d", p.bandolier.max),
         #p.bandolier.bullets > 0 and table.concat(p.bandolier.bullets, ",") or "-",
         table.concat(load, ","),
-        p.rules_version and string.format("%d", p.rules_version) or "-" }, "\t")
+        p.rules_version and string.format("%d", p.rules_version) or "-",
+        #ups > 0 and table.concat(ups, ",") or "-" }, "\t")
 end
 
 local function split(s, sep)
@@ -131,12 +145,21 @@ end
 local function decode(line)
     local f = split(line, "\t")
     -- Las líneas sin versión son fotos antiguas: se descartan deliberadamente (D-095).
-    -- v2: 9 campos. v3: 10, el último la versión de reglas ("-" si no se sabe).
+    -- v2: 9 campos. v3: 10 (el décimo, la versión de reglas; "-" si no se sabe) u 11 (el undécimo, las
+    -- mejoras del Armero, "bala=suma,..." o "-"; Spec 015 R13). Sin él, sin mejora.
     local version = tonumber(f[1])
     local rules
+    local upgrades = {}
     if version == 2 and #f == 9 then
         rules = nil
-    elseif version == M.VERSION and #f == 10 then
+    elseif version == M.VERSION and (#f == 10 or #f == 11) then
+        if f[11] and f[11] ~= "-" then
+            for _, pair in ipairs(split(f[11], ",")) do
+                local id, n = pair:match("^([%a_][%w_]*)=(%d+)$")
+                if not id or #n > 2 or upgrades[id] then return nil end
+                upgrades[id] = tonumber(n)
+            end
+        end
         if f[10] ~= "-" then
             if not f[10]:match("^%d+$") or #f[10] > 9 then return nil end
             rules = tonumber(f[10])
@@ -158,7 +181,7 @@ local function decode(line)
     for i, id in ipairs(split(f[9], ",")) do load[i] = id ~= "-" and id or false end
     local streak, max = f[5]:match("^%d+$") and #f[5] <= 9 and tonumber(f[5]), f[7]:match("^%d+$") and #f[7] <= 2 and tonumber(f[7])
     return check({ version = version, rules_version = rules, name = f[2], character = f[3], weapon = f[4], streak = streak, look = look,
-        bandolier = { max = max, bullets = bullets }, load = load })
+        bandolier = { max = max, bullets = bullets }, load = load, upgrades = upgrades })
 end
 
 -- Fotos guardadas, de la más antigua a la más nueva.

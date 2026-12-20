@@ -138,7 +138,11 @@ function S.test_rival_no_circular_recarga_al_final()
 end
 
 function S.test_recortada_uno_o_dos_caños()
-    local function duel() return Duel.new(def(10, { "plomo", "plomo" }), dummy(100), 2, fixed(Weapons.shotgun)) end
+    local function duel()
+        local d = Duel.new(def(10, { "plomo", "plomo" }), dummy(100), 2, fixed(Weapons.shotgun))
+        d.first = nil -- sin el primer turno de un solo disparo (Spec 015 R2.3)
+        return d
+    end
     local d = duel()
     t.truthy(d:can_fire_all()); t.eq(d:max_shots(), 2)
     local both = d:player_fire_slots({ 1, 2 })
@@ -184,6 +188,7 @@ end
 
 function S.test_trilladora_tres_por_disparo()
     local d, ev = Duel.new(def(10, rep("plomo", 9)), dummy(), 4, Weapons.gatling)
+    d.first = nil -- sin el primer turno de un solo disparo (Spec 015 R2.3)
     t.eq(count(ev, "spin"), 0)
     local fev = d:player_fire()
     local slots = {}
@@ -260,16 +265,20 @@ end
 
 function S.test_rasgos_por_recamara_resuelta()
     -- El Chico: el doble de la recámara 1 dentro de un disparo de tres.
+    -- Sin el primer turno de un solo disparo (Spec 015 R2.3): d.first = nil en los tres duelos.
     local d = Duel.new(def(10, rep("plomo", 9), "double_first_slot"), dummy(), 1, Weapons.gatling)
+    d.first = nil
     local ev = d:player_fire()
     t.eq(count(ev, "damage", "player"), 4, "1 doble + 2 sencillas")
     t.eq(count(ev, "trait"), 1)
     -- El Predicador: la cadena suma desde la segunda recámara de la misma bala.
     local p = Duel.new({ name = "p", hp = 10, bullets = rep("plomo", 9), trait = "chain_bonus", chain_bonus = 1 },
         dummy(), 1, Weapons.gatling)
+    p.first = nil
     local pev = p:player_fire()
     t.eq(count(pev, "trait"), 2, "recámaras 2 y 3")
     local q = Duel.new(def(10, rep("plomo", 9)), dummy(), 1, Weapons.gatling)
+    q.first = nil
     q:player_fire()
     t.truthy(100 - p.rival.hp > 100 - q.rival.hp, "con cadena da más")
 end

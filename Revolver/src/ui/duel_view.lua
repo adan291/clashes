@@ -23,6 +23,7 @@ local Traits = require("src.rules.traits")
 local Rivals = require("src.data.rivals")
 local Text = require("src.ui.text")
 local Anim = require("src.ui.anim")
+local Backdrop = require("src.ui.backdrop")
 local Sfx = require("src.ui.sfx")
 local Figure = require("src.ui.figure")
 local Figures = require("src.data.figures")
@@ -128,6 +129,7 @@ function M:enter(run, events, seed)
     self.anim.on_event = function(ev) Sfx.play(Sfx.cue(ev)) end
     self.anim.on_spin = function(kind) Sfx.play(Sfx.spin_cue(kind)) end
     self.last_buttons = {}
+    self.cutting = nil -- eligiendo la dirección del Corte (Spec 015 R4.2)
     self.log = {}
     self.mx, self.my = nil, nil
     if run.streak > 0 then
@@ -145,6 +147,8 @@ function M:enter(run, events, seed)
     end
     -- Cartel de la condición al empezar el duelo (D-155): unos segundos, sin bloquear nada.
     self.cond_t = run.duel.condition and 3.5 or 0
+    -- Fondo del duelo (Spec 015 R10): se crea aquí y su lienzo, en el primer dibujo; una vez por duelo.
+    self.backdrop = Backdrop.new(run.opponent, run.duel.condition)
     self.hot_age = { player = 0, rival = 0 }
     self.anim:reset(run.duel)
     self:absorb(events)
@@ -227,6 +231,7 @@ function M:busy()
 end
 
 function M:update(dt)
+    if self.backdrop then self.backdrop:update(dt) end
     if (self.cond_t or 0) > 0 then self.cond_t = self.cond_t - dt end
     self.anim:update(dt * Settings.anim_speed())
     -- Tiempo que lleva caliente cada lado (el tinte y el humo de la corona entran poco a poco).
@@ -288,6 +293,9 @@ function M.volley_size(d, side)
     if side == "rival" then return d.rival_weapon.shots_per_fire or 1 end
     local w = d.weapon
     if w.can_fire_all then return 1 end
+    -- Primer turno (Spec 015 R2.3): la ráfaga resuelve una sola recámara.
+    local cap = d:first_turn_cap("player")
+    if cap then return math.min(w.shots_per_fire or 1, cap) end
     return w.shots_per_fire or 1
 end
 
@@ -309,6 +317,14 @@ end
 function M:lever()
     local d = self.run.duel
     if d:can_lever() then self:absorb(d:player_lever()) end
+end
+
+-- Corte de El Tahúr (Spec 015 R4.2): con caños independientes invierte la descarga doble; si no,
+-- C abre la elección de dirección (self.cutting) y 1 / 2 la confirman. El turno sigue.
+function M:cut(dir)
+    local d = self.run.duel
+    self.cutting = nil
+    if d:can_cut(dir) then self:absorb(d:player_cut(dir)) end
 end
 
 -- Esperar en el turno caliente (Spec 013 R1.3): pasa el turno al rival.
@@ -397,32 +413,52 @@ function M:buttons()
             local name = cyl:is_spent(slot) and "gastada" or Text.bullet_name(cyl:get(slot))
             add("[" .. i .. "] Recámara " .. slot .. ": " .. name, tostring(i), function() self:choose(i) end)
         end
+    elseif d.phase == "player" and self.cutting and d:can_cut() then
+        -- Corte (Spec 015 R4.2): elegir la dirección; C de nuevo cancela.
+        local cyl = d.player.cylinder
+        for i, dir in ipairs({ -1, 1 }) do
+            local slot = d:cut_target(dir)
+            if slot then
+                local name = cyl:is_spent(slot) and "gastada" or (cyl:get(slot) and Text.bullet_name(cyl:get(slot)) or "vacía")
+                add(Text.cut_option(tostring(i), dir, slot, name), tostring(i), function() self:cut(dir) end)
+            end
+        end
+        add(Text.CUT_CANCEL, "c", function() self.cutting = nil end)
     elseif d.phase == "player" then
         local multi = d.weapon.can_fire_all and d:can_fire()
+        -- Primer turno (Spec 015 R2.3): un solo disparo; no se ofrece la descarga de varios.
+        local limited = d:first_turn_limited()
         if d.weapon.independent_barrels and multi then
             local cyl = d.player.cylinder
             for slot = 1, cyl:size() do
                 if cyl:live(slot) then
                     local chosen = slot
                     local side = slot == 1 and "izquierdo" or "derecho"
-                    add("[" .. (slot == 1 and "Esp" or "D") .. "] " .. side .. ": " .. M.barrel_name(d, slot),
+                    add("[" .. (slot == 1 and "Esp" or "D") .. "] " .. side .. ": " .. M.barrel_name(d, slot)
+                        .. (limited and Text.FIRST_TURN_BARREL_SUFFIX or ""),
                         slot == 1 and "space" or "d", function() self:fire_slots({ chosen }) end)
                 end
             end
-            if d:can_fire_all() then
-                add("[F] Ambos: " .. M.barrel_name(d, 1) .. "+" .. M.barrel_name(d, 2), "f",
+            if d:can_fire_all() and not limited then
+                -- Con el Corte de El Tahúr (Spec 015 R4.2) la descarga sale al revés.
+                local a, b = 1, 2
+                if d.player.barrels_swapped then a, b = 2, 1 end
+                add("[F] Ambos: " .. M.barrel_name(d, a) .. "+" .. M.barrel_name(d, b), "f",
                     function() self:fire_slots({ 1, 2 }) end)
+            end
+            if d:can_cut() then
+                add(Text.CUT_SWAP_BUTTON, "c", function() self:cut(1) end)
             end
         elseif multi then
             -- Arma de varios caños: uno o todos los que quedan (los dos con la Recortada).
             add("[Espacio] Disparar uno: " .. M.shot_names(d, 1), "space", function() self:fire(1) end)
-            if d:can_fire_all() then
+            if d:can_fire_all() and not limited then
                 local n = d:max_shots()
                 add("[D] Disparar " .. (n == 2 and "los dos" or "los " .. n) .. ": " .. M.shot_names(d, n),
                     "d", function() self:fire(n) end)
             end
         elseif d:can_fire() then
-            add("[Espacio] Disparar", "space", function() self:fire() end)
+            add(limited and Text.FIRST_TURN_SHOT_BUTTON or "[Espacio] Disparar", "space", function() self:fire() end)
         elseif d:can_wait() then
             -- Turno caliente (Spec 013 R1.11): esperar o recargar (el botón de recarga, abajo).
             add(Text.WAIT_BUTTON, "space", function() self:wait() end)
@@ -433,6 +469,9 @@ function M:buttons()
         elseif d:can_lever() then
             -- Palanca (Spec 013 R4.3): la Carabina no gira, así que G queda libre para ella.
             add(Text.lever_button(M.shot_names(d, 1)), "g", function() self:lever() end)
+        end
+        if d:can_cut() and not d.player.barrels then
+            add(Text.CUT_BUTTON, "c", function() self.cutting = true end)
         end
         -- La Viuda no tiene recarga voluntaria: el botón solo sale cuando es obligatoria (R7.1).
         if d:can_reload() then
@@ -585,6 +624,56 @@ local function chamber_center(D, slot, rot, n, geo)
     return D.x + (DRUM_C + ox) * S + S / 2, D.y + (DRUM_C + oy) * S + S / 2
 end
 M.chamber_center = chamber_center
+
+-- HUD alrededor del tambor (Spec 015 R7). La Carabina pone su fila de recámaras en columna junto al
+-- borde exterior del cartel (a la izquierda la tuya, a la derecha la del rival): esa columna, con la
+-- caja de madera y sus números, no puede cruzarse con la placa del arma ni el contador, y en el rival tampoco con sus estados ni
+-- sus filas de balas (el HUD del jugador no cambia, R7.3). Todo en píxeles del lienzo y sin love.*: se prueba sin ventana.
+M.COL_GAP = 2 -- hueco mínimo entre la columna y lo que la rodea
+local function col_rect(D, geo)
+    local x, y1 = chamber_center(D, 1, 0, geo.n, geo)
+    local _, y2 = chamber_center(D, geo.n, 0, geo.n, geo)
+    local h = TS.chamber * geo.s / 2
+    local left, right = x - h - 5, x + h + 7 -- caja de madera con su sombra
+    if D.x < Canvas.W / 2 then right = x + h + 13 else left = x - h - 13 end -- números hacia el centro
+    local top, bottom = y1 - h - 9, y2 + h + 3 -- de la boca del cañón a la culata
+    return { x = left, y = top, w = right - left, h = bottom - top }
+end
+
+-- Huecos de un lado con el arma `weapon`: { col, region, plate, count, status, shield, rows }, cada uno
+-- { x, y, w, h } salvo region ({ x, w }: franja donde se centran placa y contador). col es nil sin columna.
+function M.hud(side, weapon)
+    local Ls = M.L[side]
+    local D, H = Ls.drum, Ls.head
+    local geo = drum_geo(weapon)
+    local col = geo.kind == "col" and col_rect(D, geo) or nil
+    local rx, rw = D.x - 20, 2 * DRUM_HALF + 40
+    local sx, sw = H.x, H.w
+    if col then
+        if D.x < Canvas.W / 2 then
+            -- Columna a la izquierda (tú): placa y contador arrancan pasado el margen. Los estados no se
+            -- tocan: el HUD del jugador con Carabina queda como estaba (R7.3).
+            rx, rw = rx + M.COL_MARGIN, rw - M.COL_MARGIN
+        else
+            -- Columna a la derecha (rival): placa y contador y los estados terminan antes de ella.
+            rw = col.x - M.COL_GAP - rx
+            sw = col.x - M.COL_GAP - sx
+        end
+    end
+    local art = M.GUN_ART[geo.kind]
+    local tw = (art and #art[1] or 0) + 4 + #(weapon.name or "") * M.CHAR_W
+    local ctext = "Balas: " .. weapon.capacity .. " de " .. weapon.capacity
+    local cw = #ctext * M.CHAR_W
+    local sy = H.y + 38 -- línea del escudo; los estados van debajo
+    return {
+        col = col, region = { x = rx, w = rw },
+        plate = { x = math.floor(rx + (rw - tw) / 2), y = Ls.plate.y, w = tw, h = LINE },
+        count = { x = math.floor(rx + (rw - cw) / 2), y = Ls.count.y, w = cw, h = LINE },
+        status = { x = sx, y = sy + LINE, w = sw, h = 4 * LINE },
+        shield = { x = H.x, y = sy, w = H.w, h = LINE },
+        rows = { x = Ls.rows.x, y = Ls.rows.y, w = Ls.rows.w, h = 2 * LINE },
+    }
+end
 -- Parejas de combo del modelo mostrado f (slots y spent) de un arma (Combos.links, Spec 012 R3.8),
 -- para el cordón entre recámaras. Solo los combos de ese arma (Spec 013 R3.9). Sin love.*: se
 -- prueba sin ventana.
@@ -596,7 +685,7 @@ end
 
 -- Cabecera de un lado: nombre, barra de salud, escudo y estados.
 -- f: modelo mostrado de la animación (hp, max_hp, shield, burn_turns, fuses, next_bonus).
-local function draw_head(name, f, H, is_player, a, side)
+local function draw_head(name, f, H, is_player, a, side, status)
     local x, y, w = H.x, H.y, H.w
     love.graphics.setFont(F.name)
     color(is_player and "tinta" or "sello")
@@ -657,8 +746,13 @@ local function draw_head(name, f, H, is_player, a, side)
     if f.lassoed then
         st[#st + 1] = "Enlazado: " .. (is_player and "tu" or "su") .. " siguiente disparo será clic"
     end
+    if f.lasso_free then
+        -- Respiro (Spec 015 R1.3, D-166): el siguiente Lazo que le llegue solo hace su daño.
+        st[#st + 1] = Text.lasso_free_status(is_player)
+    end
     color("tinta")
-    local lines = #st > 0 and wrap(table.concat(st, ". "), x, sy + LINE, w) or 0
+    -- status: franja de los estados (M.hud), que esquiva la columna de la Carabina de ese lado.
+    local lines = #st > 0 and wrap(table.concat(st, ". "), status.x, sy + LINE, status.w) or 0
 
     -- Destello rojo al recibir daño
     if a.flash[side] > 0 then
@@ -675,7 +769,8 @@ end
 -- links (opcional): parejas de combo (M.drum_links); se dibujan solo si se ven las dos recámaras.
 -- hot (opcional, solo la corona): { on = turno caliente, age = segundos desde que se calentó }; tiñe el cubo
 -- de rojo apagado y suelta humo por las ranuras entre grupos.
-local function draw_drum(f, D, rot, seen, marks, show_x2, muzzle, kick, geo, links, hot)
+-- upgrades (opcional): mejoras del Armero (Spec 015 R13); marca "+2" junto a los números de recámara.
+local function draw_drum(f, D, rot, seen, marks, show_x2, muzzle, kick, geo, links, hot, upgrades)
     local n = #f.slots
     geo = geo or drum_geo({ capacity = n, layout = "circle" })
     local kind = geo.kind
@@ -963,6 +1058,36 @@ local function draw_drum(f, D, rot, seen, marks, show_x2, muzzle, kick, geo, lin
         number(text, nx - number_width(text, 2) / 2, ny - 5, 2, ink)
     end
 
+    -- Mejoras del Armero (Spec 015 R13): marca "+2" junto a los números de recámara.
+    if upgrades then
+        local inward = D.x < Canvas.W / 2 and 1 or -1 -- hacia dónde queda el centro del cartel respecto a la columna
+        for slot = 1, n do
+            local id = f.slots[slot]
+            if id then  -- Solo necesita que haya una bala, no que esté vista
+                local mark = Text.upgrade_mark(id, upgrades)
+                if mark then
+                    local x, y = chamber_center(D, slot, rot, n, geo)
+                    local text = tostring(slot)
+                    local nx, ny
+                    if kind == "drum6" then
+                        nx, ny = cx + (x - cx) * 0.36, cy + (y - cy) * 0.36
+                    elseif kind == "disk" or kind == "gatling" then
+                        local k = (slot % 2 == 0) and 0.56 or 0.44
+                        nx, ny = cx + (x - cx) * k, cy + (y - cy) * k
+                    elseif kind == "hrow" then
+                        nx, ny = x, y - h - 10
+                    elseif kind == "col" then
+                        nx, ny = x + inward * (h + 8), y
+                    end
+                    -- Marca a la derecha del número
+                    local mark_x = nx + number_width(text, 2) / 2 + 2
+                    local mark_y = ny - 5
+                    number(mark, mark_x, mark_y, 2, Palette.sello)
+                end
+            end
+        end
+    end
+
     -- Distintivos encima de todas las recámaras (si no, el anillo de la vecina los tapa).
     for slot = 1, n do
         local x, y = chamber_center(D, slot, rot, n, geo)
@@ -1201,14 +1326,30 @@ local function panel_entries(self)
             e.options[i] = { slot = slot, bullet = not spent and ps.slots[slot] or nil, spent = spent, intent = "fire" }
         end
     elseif not a.spinning.player then
-        e.pvis = visible_from(ps, a:view_pointer("player"), Duel.VISIBLE.player)
-        -- Combos (Spec 012 R3.8): con la cola vacía, la marca combo de Duel:visible por recámara.
+        if not busy and d.weapon.independent_barrels then
+            -- Caños independientes (Recortada): sin puntero que seguir. Con la cola vacía, los caños que
+            -- siguen vivos según las reglas (Duel:visible), para que "Ahora" no anuncie un caño gastado
+            -- cuando el otro aún se puede disparar (Spec 015 R2.3, tarea 8).
+            e.pvis = {}
+            for i, v in ipairs(d:visible("player")) do
+                if i > Duel.VISIBLE.player then break end
+                e.pvis[i] = v
+            end
+        else
+            e.pvis = visible_from(ps, a:view_pointer("player"), Duel.VISIBLE.player)
+        end
+        -- Combos (Spec 012 R3.8) y Respiro del Lazo (Spec 015 R1.3): con la cola vacía, las marcas
+        -- combo y lasso_resist de Duel:visible por recámara.
         if not busy then
-            local combo = {}
+            local combo, resist = {}, {}
             for _, v in ipairs(d:visible("player")) do
                 if v.slot and v.combo and not combo[v.slot] then combo[v.slot] = v.combo end
+                if v.slot and v.lasso_resist then resist[v.slot] = true end
             end
-            for _, v in ipairs(e.pvis) do v.combo = combo[v.slot] end
+            for _, v in ipairs(e.pvis) do
+                v.combo = combo[v.slot]
+                v.lasso_resist = resist[v.slot]
+            end
         end
     end
     -- Rival: con la cola vacía su intención sale de las reglas (Duel:visible, con "Recarga" y
@@ -1244,7 +1385,13 @@ local function shot_text(d, side, v, busy, opts)
         local s = Text.shot_desc(Preview.current(d, side, v.slot), opts)
         if s then return s end
     end
-    return item_text(v, true)
+    local text = item_text(v, true)
+    -- Respiro del Lazo (Spec 015 R1.3) también durante la animación: opts.lasso_free viene del modelo
+    -- mostrado (el blanco está suelto); el texto estático del Lazo no puede decir que enlaza.
+    if busy and opts and opts.lasso_free and v.bullet == "lazo" and live_entry(v) then
+        text = Text.with_lasso_resist(text, opts.target)
+    end
+    return text
 end
 
 -- Plan del tambor vivo de un combatiente (nominal por orden, D-056).
@@ -1261,6 +1408,8 @@ local function short_text(v, plan)
         local tag = Text.plan_tag(plan[v.slot])
         if tag then text = text .. " " .. tag end
     end
+    -- Respiro del Lazo (Spec 015 R1.3): el blanco está suelto, el Lazo solo hará su daño.
+    if v.lasso_resist then text = text .. " " .. Text.LASSO_RESIST_TAG end
     return text
 end
 
@@ -1288,7 +1437,8 @@ function M.panel_texts(view, e)
     e = e or panel_entries(view)
     local d, busy = view.run.duel, e.busy
     local t = { options = {} }
-    local player = { target = "rival" }
+    local shown = view.anim.shown
+    local player = { target = "rival", lasso_free = shown.rival and shown.rival.lasso_free }
     if e.choosing then
         for i, v in ipairs(e.options) do t.options[i] = shot_text(d, "player", v, busy, player) end
     elseif not view.anim.spinning.player and not e.winner and #e.pvis > 0 then
@@ -1315,7 +1465,8 @@ function M.panel_texts(view, e)
                 or M.volley_text(rv.list, rv.count)
             t.intent = combo_tags(t.intent, e.rvis, rv.count)
         else
-            t.intent = combo_tags(shot_text(d, "rival", e.rvis[1], busy, { target = "player", both_values = true }), e.rvis, 1)
+            t.intent = combo_tags(shot_text(d, "rival", e.rvis[1], busy,
+                { target = "player", both_values = true, lasso_free = shown.player and shown.player.lasso_free }), e.rvis, 1)
             if e.rvis[2] then t.rival_after = short_text(e.rvis[2], not busy and live_plan(d.rival) or nil) end
         end
     end
@@ -1323,8 +1474,9 @@ function M.panel_texts(view, e)
 end
 
 -- "Etiqueta [icono] Nombre[: efecto]" en una o dos líneas. v: entrada de visible (o una bala).
--- text: la cadena ya calculada (panel_texts); si falta, item_text. Devuelve la x final y las líneas.
-local function bullet_item(x, y, w, label, v, with_desc, text)
+-- text: la cadena ya calculada (panel_texts); si falta, item_text. upgrades (opcional): mejoras del
+-- Armero (Spec 015 R13); marca "+2" junto al nombre de la bala. Devuelve la x final y las líneas.
+local function bullet_item(x, y, w, label, v, with_desc, text, upgrades)
     if type(v) ~= "table" then v = { bullet = v, intent = "fire" } end
     local bullet = v.bullet
     love.graphics.setFont(F.body)
@@ -1354,6 +1506,13 @@ local function bullet_item(x, y, w, label, v, with_desc, text)
     end
     local tx = ix + 12
     text = text or item_text(v, with_desc)
+    -- Mejora del Armero (Spec 015 R13): marca "+2" junto al nombre de la bala.
+    if bullet and upgrades then
+        local mark = Text.upgrade_mark(bullet, upgrades)
+        if mark and not text:find(mark, 1, true) then  -- Solo agregar si no está ya en el texto
+            text = text .. " " .. mark
+        end
+    end
     color("tinta")
     local n = wrap(text, tx, y, w - (tx - x))
     return tx + F.body:getWidth(text), n
@@ -1401,6 +1560,7 @@ function M:draw()
     love.graphics.setLineStyle("rough")
     color("papel_osc")
     love.graphics.rectangle("line", 12.5, 12.5, 611, 331)
+    if self.backdrop then self.backdrop:draw(love.graphics, Settings.get("low_flash")) end
 
     -- Recámaras visibles y marcas. Tu tambor se ve entero salvo mientras gira (D-015).
     local ps, rs = a.shown.player, a.shown.rival
@@ -1452,14 +1612,14 @@ function M:draw()
     end
 
     local geo = { player = drum_geo(d.player_weapon), rival = drum_geo(d.rival_weapon) }
-    local colw = geo.player.kind == "col" and M.COL_MARGIN or 0 -- la columna ocupa el borde exterior
+    local hud = { player = M.hud("player", d.player_weapon), rival = M.hud("rival", d.rival_weapon) }
     -- Calentón (Spec 013 R1.11): quién tiene el turno caliente; la corona se tiñe y humea (Spec 014 R3.4).
     local hot = M.hot_marks(d, a:busy())
     local hot_age = self.hot_age or { player = 0, rival = 0 }
     draw_drum(ps, L.player.drum, a.rot.player, pseen, pmarks, Traits.has(d.player, "double_first_slot"), a.muzzle.player, a.kick.player, geo.player,
-        M.drum_links(ps, d.player_weapon), { on = hot.player, age = hot_age.player })
+        M.drum_links(ps, d.player_weapon), { on = hot.player, age = hot_age.player }, d.player.upgrades)
     draw_drum(rs, L.rival.drum, a.rot.rival, rseen, rmarks, false, a.muzzle.rival, a.kick.rival, geo.rival,
-        M.drum_links(rs, d.rival_weapon), { on = hot.rival, age = hot_age.rival })
+        M.drum_links(rs, d.rival_weapon), { on = hot.rival, age = hot_age.rival }, nil)
     -- Sello "CALIENTE" sobre el tambor de quien tiene el turno caliente.
     for _, side in ipairs({ "player", "rival" }) do
         if hot[side] then
@@ -1491,8 +1651,8 @@ function M:draw()
         Figure.draw(figs[side], p.name, p.t, x, y, S, side == "rival")
     end
     local head_bottom = {
-        player = draw_head(d.player.name, ps, L.player.head, true, a, "player"),
-        rival = draw_head(d.rival.name, rs, L.rival.head, false, a, "rival"),
+        player = draw_head(d.player.name, ps, L.player.head, true, a, "player", hud.player.status),
+        rival = draw_head(d.rival.name, rs, L.rival.head, false, a, "rival", hud.rival.status),
     }
 
     -- Contador de balas sin gastar bajo cada tambor (R10.2); M es la capacidad del arma.
@@ -1501,23 +1661,22 @@ function M:draw()
         local D = L[side].drum
         local live = a:live_count(side)
         color(live == 0 and "sello" or "tinta")
-        local off = (side == "player" and geo.player.kind == "col") and colw or 0
         local weapon = side == "player" and d.player_weapon or d.rival_weapon
-        local width = DRUM_HALF * 2 + 40 - (side == "player" and colw or 0)
+        local region = hud[side].region -- la columna de la Carabina queda fuera de esta franja
         -- Placa del arma: silueta y nombre, encima del contador.
         local kind = geo[side].kind
         local art = M.GUN_ART[kind]
         local name = weapon.name or ""
         local gw = art and #art[1] or 0
         local tw = gw + 4 + F.body:getWidth(name)
-        local gx = math.floor(D.x - 20 + off + (width - tw) / 2)
+        local gx = math.floor(region.x + (region.w - tw) / 2)
         local gy = L[side].plate.y
         -- El arma del rival apunta hacia ti (a la izquierda).
         draw_gun(kind, gx, gy + 6 - math.floor((art and #art or 0) / 2), side == "rival")
         color("tinta_suave")
         love.graphics.print(name, gx + gw + 4, gy)
         color(live == 0 and "sello" or "tinta")
-        love.graphics.printf("Balas: " .. live .. " de " .. weapon.capacity, D.x - 20 + off, L[side].count.y, width, "center")
+        love.graphics.printf("Balas: " .. live .. " de " .. weapon.capacity, region.x, L[side].count.y, region.w, "center")
     end
 
     -- Debajo de tu tambor: lo que vas a disparar (o las opciones del Tahúr).
@@ -1527,7 +1686,7 @@ function M:draw()
     if choosing then
         local y = R.y
         for i, v in ipairs(entries.options) do
-            local _, n = bullet_item(R.x, y, R.w, "Opción " .. i .. ":", v, true, texts.options[i])
+            local _, n = bullet_item(R.x, y, R.w, "Opción " .. i .. ":", v, true, texts.options[i], d.player.upgrades)
             y = y + n * LINE
         end
     elseif a.spinning.player then
@@ -1535,11 +1694,11 @@ function M:draw()
         color("tinta_suave")
         love.graphics.print("El tambor gira...", R.x, R.y)
     elseif not winner and #pvis > 0 then
-        local _, n = bullet_item(R.x, R.y, R.w, "Ahora:", pvis[1], true, texts.now)
+        local _, n = bullet_item(R.x, R.y, R.w, "Ahora:", pvis[1], true, texts.now, d.player.upgrades)
         local y = R.y + n * LINE
         local x2 = R.x - 12
-        if texts.later then x2 = bullet_item(R.x, y, R.w, "Luego:", pvis[2], false, texts.later) end
-        if texts.after and pvis[3] then bullet_item(x2 + 12, y, R.w - (x2 + 12 - R.x), "Después:", pvis[3], false, texts.after) end
+        if texts.later then x2 = bullet_item(R.x, y, R.w, "Luego:", pvis[2], false, texts.later, d.player.upgrades) end
+        if texts.after and pvis[3] then bullet_item(x2 + 12, y, R.w - (x2 + 12 - R.x), "Después:", pvis[3], false, texts.after, d.player.upgrades) end
     end
 
     -- Debajo del tambor rival: su intención y la siguiente.
@@ -1619,14 +1778,22 @@ function M:draw()
         headline = Text.HOT_HEADLINE
         forced_flag = true
         sub = Text.hot_sub(d:can_reload())
+    elseif self.cutting and d:can_cut() then
+        -- Eligiendo la dirección del Corte: solo valen esos botones.
+        headline = "TU TURNO"
+        sub = Text.CUT_PICK_SUB
     else
         headline = "TU TURNO"
-        local keys = { d.weapon.independent_barrels and "Espacio o D dispara un caño, F ambos"
-            or (d:can_fire_all() and "Espacio dispara uno, D los dos" or "Espacio dispara") }
+        -- Primer turno (Spec 015 R2.3): se dice antes de disparar y no se ofrece la descarga de varios.
+        local limited = d:first_turn_limited()
+        local keys = { d.weapon.independent_barrels and (limited and "Espacio o D dispara un caño"
+                or "Espacio o D dispara un caño, F ambos")
+            or ((d:can_fire_all() and not limited) and "Espacio dispara uno, D los dos" or "Espacio dispara") }
         if d:can_spin() then keys[#keys + 1] = "G gira"
         elseif d:can_lever() then keys[#keys + 1] = "G palanca (salta la bala)" end
+        if d:can_cut() then keys[#keys + 1] = "C corte" end
         if d:can_reload() then keys[#keys + 1] = "R recarga" end
-        sub = table.concat(keys, ", ") .. "."
+        sub = (limited and (Text.FIRST_TURN_LOG .. " ") or "") .. table.concat(keys, ", ") .. "."
     end
     local head_y = math.max(ty + 8, 128)
     local sub_y

@@ -61,7 +61,7 @@ function S.test_roll_probabilidad_jefe_y_sin_repetir()
     end
     local want = n * Cfg.chance[1] / Cfg.chance[2]
     t.truthy(math.abs(hits - want) < n * 0.03, "frecuencia del evento: " .. hits .. " de " .. n)
-    for _, id in ipairs(Cfg.list) do t.truthy((count[id] or 0) > n * 0.05, "sale " .. id) end
+    for _, id in ipairs(Cfg.list) do t.truthy((count[id] or 0) > want / #Cfg.list * 0.6, "sale " .. id) end
     local a, b = Rng.new(3), Rng.new(3)
     for s = 1, 50 do
         t.eq(Events.roll(s, false, "vendedor", a), Events.roll(s, false, "vendedor", b), "determinista")

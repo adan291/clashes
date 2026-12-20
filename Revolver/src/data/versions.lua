@@ -9,7 +9,7 @@
 return {
     photo = 3,
     log = 1,
-    rules = 21, -- 2: bloque D de las notas de juego (D-123). 3: La Viuda recarga con 1 bala (Spec 012 R1).
+    rules = 27, -- 2: bloque D de las notas de juego (D-123). 3: La Viuda recarga con 1 bala (Spec 012 R1).
                -- 4: sorteo del suceso en el duelo (Spec 012 R2). 5: pago del suceso (Spec 012 R2.4 a R2.9).
                -- 6: combos por posición (Spec 012 R3). 7: cerrar sin girar (Spec 012 R4.1)
                -- 8: balas de arma en las reglas (Spec 012 R5). 9: balas de arma en la recompensa (R5.1)
@@ -25,4 +25,10 @@ return {
                -- 19: Trilladora de 9 con punta fina (-1); El Molinero y Hilario Hierro con 9 (Spec 014 R1)
                -- 20: rarezas de bala y sorteo con pesos (Spec 014 R4)
                -- 21: pesos de rareza 30/25/25/20 (jefe 20/20/30/30) y El Molinero con 40 (Spec 014 R8, D-164)
+               -- 22: Respiro del Lazo y steady de 2 recámaras que dispara su última bala (Spec 015 R1, D-166)
+               -- 23: primer turno de un solo disparo para quien empieza (Spec 015 R2.3, D-167)
+               -- 24: Corte de El Tahúr con armas sin giro (Spec 015 R4.2, D-168)
+               -- 25: la recarga gratis de La Viuda cierra sin girar (Spec 015 R5.2, D-169)
+               -- 26: evento El Armero, mejora de Plomo o Fogueo con precio, y campo upgrades (Spec 015 R13, D-171)
+               -- 27: balance de balas, rarezas 40/30/20/10, garantía de Rara en el jefe y La Viuda con 34 (Spec 015 R11 y R14, D-177)
 }

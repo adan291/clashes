@@ -24,22 +24,26 @@ return {
         hp = 42, -- D-052: 10 -> 11 (R7, el más débil con el bot); Spec 014 R2.1: x2
         bandolier = { "plomo", "plomo", "plomo", "plomo", "fogueo" },
         bullets = { "plomo", "plomo", "fogueo", "plomo", "plomo", false },
-        trait = { kind = "choose_spin", options = 2 }, -- resultados entre los que elige
+        -- options: resultados entre los que elige. no_spin: con un arma sin giro (Recortada,
+        -- Carabina, Trilladora), el Corte (Spec 015 R4.2, D-168); per_reload: usos por recarga
+        -- (provisional, se mide).
+        trait = { kind = "choose_spin", options = 2, no_spin = { kind = "cut", per_reload = 1 } },
         trait_text = "En cada giro elige entre dos resultados",
     },
     -- La Viuda y El Predicador (Spec 003, R7).
     viuda = {
         id = "viuda",
         name = "La Viuda",
-        hp = 38,
+        hp = 34, -- Spec 015 tarea 17 (D-177): 38 -> 34; con 32 el duelo 1 baja a 84,9 % pero el jefe 1 a 35,6 %
         bandolier = { "plomo", "plomo", "plomo", "plomo", "fogueo" },
         bullets = { "plomo", "plomo", "fogueo", "plomo", "plomo", false },
         -- at (Spec 012 R1): recarga obligatoria con esta cantidad de balas vivas o menos (tope
         -- capacidad - 2 del arma; con la Recortada queda en 0). Medido en la tarea 2: con 2 se pasa
         -- (duelo 1 94,6 %); la reserva (hp 22 con 0) rompe la curva. Tarea 15 (D-140): se queda en 1,
-        -- sin reserva.
-        trait = { kind = "free_forced_reload", at = 1 },
-        trait_text = "Recarga gratis con 1 bala o ninguna; nunca por voluntad",
+        -- sin reserva. hold (Spec 015 R5.2, D-169): su recarga gratis cierra sin girar y sin gastar
+        -- giros; el puntero queda en la recámara 1.
+        trait = { kind = "free_forced_reload", at = 1, hold = true },
+        trait_text = "Recarga gratis con 1 bala o ninguna, sin girar; nunca por voluntad",
     },
     predicador = {
         id = "predicador",

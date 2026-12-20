@@ -64,6 +64,19 @@ function M.bullet_rarity(id)
     return id and Data[id].rarity or nil
 end
 
+-- Mejoras del Armero (Spec 015 R13): devuelve el texto de la marca si la bala está mejorada.
+function M.upgrade_mark(id, upgrades)
+    if not id or not upgrades or not upgrades[id] then return nil end
+    return "+" .. upgrades[id]
+end
+
+-- Nombre de la bala con marca de mejora si la tiene.
+function M.bullet_name_upgraded(id, upgrades)
+    local name = M.bullet_name(id)
+    local mark = M.upgrade_mark(id, upgrades)
+    return mark and (name .. " " .. mark) or name
+end
+
 -- Textos de la previsión (Spec 005, D-056). Los números salen del resumen de src/rules/preview.lua
 -- (Preview.current o el nominal de Preview.plan); aquí no se recalcula ninguna regla. De src/data/
 -- solo se leen textos fijos de la bala (tope de Plata, turnos, +N de Rebote).
@@ -182,7 +195,7 @@ end
 -- opts = { target = "rival"|"player", both_values = true (Punta hueca con los dos valores) }.
 -- Sin modificadores: exactamente "Nombre: " .. bullet_desc(id). Clic y lazo devuelven nil (la
 -- pantalla sigue con su texto de hoy).
-function M.shot_desc(s, opts)
+local function shot_desc_base(s, opts)
     if not s or s.click or s.lassoed or not s.bullet then return nil end
     local id = s.bullet
     if not has_mods(s) or (id == "esquiva") then
@@ -194,6 +207,35 @@ function M.shot_desc(s, opts)
         text = text .. "; " .. (opts.target == "player" and "su" or "tu") .. " siguiente disparo +" .. Effects.find("rebote", "next_bonus").amount
     end
     return M.bullet_name(id) .. ": " .. text .. M.cross_note(s)
+end
+-- Respiro del Lazo (Spec 015 R1.3, D-166): si el blanco está suelto (s.lasso_resist de Preview), la
+-- previsión lo dice: el Lazo hace su daño y no sujeta. opts.target: a quién va ("rival" o "player").
+M.LASSO_RESIST_NOTE = "suelto: el Lazo no le sujeta"
+M.LASSO_RESIST_NOTE_PLAYER = "estás suelto: el Lazo no te sujeta"
+M.LASSO_RESIST_TAG = "(no sujeta)" -- marca corta en "Luego" y "Después"
+function M.lasso_resist_note(target)
+    return target == "player" and M.LASSO_RESIST_NOTE_PLAYER or M.LASSO_RESIST_NOTE
+end
+-- Estado del que quedó suelto, en su cabecera y en el panel de la recarga.
+M.LASSO_FREE_STATUS = "Suelto: el Lazo no le sujeta"
+M.LASSO_FREE_STATUS_PLAYER = "Suelto: el Lazo no te sujeta"
+function M.lasso_free_status(is_player)
+    return is_player and M.LASSO_FREE_STATUS_PLAYER or M.LASSO_FREE_STATUS
+end
+-- La frase "su siguiente disparo es clic" ya no vale con el blanco suelto: el Lazo no enlaza, solo
+-- hace su daño. Quita esa frase y añade la nota del Respiro (con la previsión y con la animación).
+function M.with_lasso_resist(text, target)
+    local clic = "; su siguiente disparo es clic"
+    local a, b = text:find(clic, 1, true)
+    if a then text = text:sub(1, a - 1) .. text:sub(b + 1) end
+    return text .. "; " .. M.lasso_resist_note(target)
+end
+function M.shot_desc(s, opts)
+    local text = shot_desc_base(s, opts)
+    if text and s.lasso_resist then
+        text = M.with_lasso_resist(text, opts and opts.target)
+    end
+    return text
 end
 
 -- Nombre corto de una recámara dentro de un disparo de varias: bala, "gastada", "vacía" o "clic (lazo)".
@@ -560,11 +602,37 @@ function M.trait_text(character, weapon)
     if Traits.has(character, "double_first_slot") and weapon.independent_barrels then
         return "El caño izquierdo dispara dos veces seguidas"
     end
+    -- El Tahúr con un arma sin giro (Spec 015 R4.3, D-168): su Corte.
+    local cuts = weapon.capacity and Traits.cut_per_reload(character, weapon)
+    if cuts then
+        local times = cuts == 1 and "una vez" or (cuts .. " veces")
+        if weapon.independent_barrels then
+            return "Corte: " .. times .. " por recarga invierte los caños en la descarga doble"
+        end
+        return "Corte: " .. times .. " por recarga mueve el puntero 1 recámara, sin disparar"
+    end
     if Traits.chooses_spin(character) and not (weapon.spin_on_start or weapon.spin_on_reload
         or (weapon.voluntary_spins or 0) > 0) then
         return text .. " (sin efecto: " .. (weapon.name or "esta arma") .. " no gira)"
     end
     return text
+end
+
+-- Corte de El Tahúr (Spec 015 R4.2): botones y línea de registro del evento cut.
+M.CUT_BUTTON = "[C] Corte"
+M.CUT_SWAP_BUTTON = "[C] Corte" -- corto: con la Recortada la fila de botones va llena; "Ambos" dice el orden
+M.CUT_CANCEL = "[C] Cancelar"
+M.CUT_PICK_SUB = "Corte: elige con 1 o 2 adónde va el puntero; C cancela."
+function M.cut_option(key, dir, slot, name)
+    return "[" .. key .. "] " .. (dir == 1 and "Adelante" or "Atrás") .. ": recámara " .. slot .. " (" .. name .. ")"
+end
+function M.cut_log(ev, names)
+    local who = ev.who == "player" and "Cortas" or ((names and names.rival or "El rival") .. " corta")
+    if ev.swap then
+        return who .. ": la descarga doble saldrá " .. (ev.reversed and "al revés (derecho primero)." or "en el orden de carga.")
+    end
+    local where = ev.bullet and M.bullet_name(ev.bullet) or "sin bala"
+    return who .. ": el puntero pasa de la recámara " .. ev.from .. " a la " .. ev.to .. " (" .. where .. ")."
 end
 
 -- "Racha N": duelos ganados seguidos (R1.3).
@@ -604,6 +672,7 @@ local function fire_line(g, names)
     local shield, burn, fuse, target, twice, chain = 0, nil, nil, nil, false, nil
     local dodged, dodged_target, dodge, healed, lasso = 0, nil, nil, nil, nil
     local cross = false
+    local resist = false -- Respiro (Spec 015 R1.3): el blanco estaba suelto
     local wmod = nil -- parts del primer impacto con daño por arma (Spec 014 R2.4)
     if g.lassoed then
         if not g.bullet then return subject .. ": clic, recámara vacía; el lazo se suelta." end
@@ -620,6 +689,8 @@ local function fire_line(g, names)
             healed = (healed or 0) + ev.amount
         elseif ev.type == "lasso" then
             lasso = lasso or ev
+        elseif ev.type == "lasso_resist" then
+            resist = true
         elseif ev.type == "damage" then
             dealt = dealt + ev.amount
             absorbed = absorbed + ev.absorbed
@@ -679,6 +750,10 @@ local function fire_line(g, names)
     if lasso then
         -- corto: con El Chico la línea no cabía; el estado "Enlazado" de la cabecera lo explica
         parts[#parts + 1] = mine and "lo enlazas" or "te enlaza"
+    end
+    if resist then
+        parts[#parts + 1] = mine and (names.rival .. " se suelta: el Lazo no le sujeta")
+            or "te sueltas: el Lazo no te sujeta"
     end
     if shield > 0 then
         parts[#parts + 1] = (mine and "ganas " or "gana ") .. shield .. " de escudo"
@@ -845,8 +920,17 @@ local function weapon_bullet_line(ev, names)
 end
 M.weapon_bullet_line = weapon_bullet_line
 
+-- Primer turno (Spec 015 R2.3, D-167): línea de registro del evento first_turn_limit.
+-- Antes de cerrar la carga (Spec 015 R2.3), bajo el titular del primer turno y en el botón de disparo.
+M.FIRST_TURN_NOTICE = "Primer turno: un solo disparo"
+M.FIRST_TURN_LOG = M.FIRST_TURN_NOTICE .. "."
+M.FIRST_TURN_BARREL_SUFFIX = " (solo uno)" -- botones de cada caño de la Recortada en ese turno
+M.FIRST_TURN_SHOT_BUTTON = "[Espacio] Disparar uno (primer turno)" -- armas que disparan varias a la vez (Trilladora)
+-- Cierre de la recarga gratis de La Viuda (Spec 015 R5.2, D-169): no gira, el puntero queda en la 1.
+M.CLOSE_HOLD_BUTTON = "[Espacio] Cerrar (sin girar)"
+
 local BULLET_EFFECTS = { damage = true, shield = true, burn = true, fuse = true, click = true, trait = true,
-    dodge = true, heal = true, lasso = true, combo = true, shield_break = true }
+    dodge = true, heal = true, lasso = true, lasso_resist = true, combo = true, shield_break = true }
 
 -- Convierte una lista de eventos en líneas de registro en lenguaje claro, en orden.
 -- names = { player = "El Chico", rival = "El Forastero" }.
@@ -931,12 +1015,17 @@ function M.describe(events, names)
                 local left = ev.turns_left > 0 and (" (" .. (ev.who == "player" and "te" or "le") .. " queda "
                     .. plural(ev.turns_left, "turno", "turnos") .. ")") or " (último turno)"
                 add((ev.who == "player" and "Sigues recargando" or (names.rival .. " sigue recargando")) .. left .. ".", i)
+            elseif ev.type == "first_turn_limit" then
+                -- Primer turno (Spec 015 R2.3): quien empieza solo dispara una recámara.
+                add(M.FIRST_TURN_LOG, i)
             elseif ev.type == "hot" then
                 add(M.hot_log(ev.who, names), i)
             elseif ev.type == "wait" then
                 add(M.wait_log(ev.who, names), i)
             elseif ev.type == "lever" then
                 add(M.lever_log(ev), i)
+            elseif ev.type == "cut" then
+                add(M.cut_log(ev, names), i)
             elseif ev.type == "reload" and ev.hot then
                 -- Turno caliente (Spec 013 R1.3): la recarga usa este turno y no cuesta el siguiente.
                 add(ev.who == "player" and M.HOT_RELOAD_LOG

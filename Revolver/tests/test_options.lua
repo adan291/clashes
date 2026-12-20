@@ -227,7 +227,11 @@ end
 function S.test_opciones_cambian_se_aplican_y_se_guardan()
     with_tmp(nil, function()
         local v = open_options()
-        t.eq(#OptionsView.choices(), #Data.list + 2, "todas las opciones, el nombre y el servidor")
+        local visible = 0
+        for _, o in ipairs(Data.list) do
+            if not o.hidden then visible = visible + 1 end -- el estado de la ventana no sale (Spec 015 R9.5)
+        end
+        t.eq(#OptionsView.choices(), visible + 2, "todas las opciones, el nombre y el servidor")
         select_row(v, "scale")
         v:keypressed("right")
         t.eq(v.opts.scale, 3)

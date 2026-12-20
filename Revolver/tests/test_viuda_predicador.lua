@@ -132,12 +132,12 @@ end
 function S.test_predicador_rebote_dinamita_y_plata()
     local d = duel(pdef({ "rebote", "rebote", false, false, false, false }, "chain_bonus"))
     t.eq(damages(shoot(d)), "2")
-    t.eq(damages(shoot(d)), "8", "Rebote 2 + bonus 4 + cadena 2")
-    t.eq(d.player.next_bonus, 4, "el bonus que deja Rebote no cambia")
+    t.eq(damages(shoot(d)), "6", "Rebote 2 + bonus 2 + cadena 2")
+    t.eq(d.player.next_bonus, 2, "el bonus que deja Rebote no cambia")
 
     d = duel(pdef({ "dinamita", "dinamita", false, false, false, false }, "chain_bonus"))
-    t.eq(find(shoot(d), "fuse").amount, 10)
-    t.eq(find(shoot(d), "fuse").amount, 12, "cadena suma al daño de la mecha")
+    t.eq(find(shoot(d), "fuse").amount, 8)
+    t.eq(find(shoot(d), "fuse").amount, 10, "cadena suma al daño de la mecha")
 
     -- Plata: 2 + tope 6; la cadena va fuera del tope (D-041).
     d = duel(pdef({ "plata", "plata", false, false, false, false }, "chain_bonus"))
@@ -210,6 +210,8 @@ function S.test_viuda_recarga_obligatoria_sigue_su_turno()
     local ev = assert(d:player_reload_close(lo))
     t.eq(ev[1].type, "reload"); t.eq(ev[1].forced, true)
     t.eq(ev[2].type, "spin"); t.eq(ev[2].reload, true)
+    -- Spec 015 R5.2 (D-169): cierra sin girar, en la recámara 1.
+    t.eq(ev[2].held, true); t.eq(ev[2].slot, 1); t.eq(d.player.cylinder.pointer, 1)
     t.eq(ev[3].type, "trait"); t.eq(ev[3].trait, "free_forced_reload"); t.eq(ev[3].who, "player")
     t.eq(#ev, 3, "sin turno del rival ni inicio de turno nuevo")
     t.eq(d.phase, "player", "sigue su turno")
@@ -238,8 +240,9 @@ function S.test_viuda_registro()
     local lo = d:player_reload_start()
     local lines = Text.describe(d:player_reload_close(lo), { player = "La Viuda", rival = "R" })
     t.eq(lines[1], "Recargas el tambor.")
-    t.truthy(lines[2] and lines[2]:find("La Viuda", 1, true) and lines[2]:find("sin perder el turno", 1, true),
-        "línea del rasgo: " .. tostring(lines[2]))
+    t.truthy(lines[2] and lines[2]:find("sin girar", 1, true), "línea del cierre: " .. tostring(lines[2]))
+    t.truthy(lines[3] and lines[3]:find("La Viuda", 1, true) and lines[3]:find("sin perder el turno", 1, true),
+        "línea del rasgo: " .. tostring(lines[3]))
     -- Sin el rasgo, la línea de siempre.
     d = duel(Characters.chico)
     lo = d:player_reload_start()

@@ -4,9 +4,16 @@
 -- su manejador, que lee sus números del dato y nunca el id de un personaje ni de una bala.
 --
 --   double_first_slot  { slot }      la recámara `slot` se resuelve dos veces en el mismo disparo
---   choose_spin        { options }   en cada giro del jugador elige entre `options` recámaras
---   free_forced_reload { at }        recarga obligatoria y gratis con `at` balas vivas o menos;
---                                    nunca por voluntad
+--   choose_spin        { options, no_spin }  en cada giro del jugador elige entre `options`
+--                                    recámaras; no_spin (opcional) es el rasgo que actúa en su
+--                                    lugar con un arma sin giro (M.active)
+--   cut                { per_reload }  Corte (Spec 015 R4.2, D-168): `per_reload` veces por
+--                                    recarga (también la carga inicial) mueve el puntero 1 recámara
+--                                    adelante o atrás; con caños independientes invierte el orden de
+--                                    la próxima descarga doble
+--   free_forced_reload { at, hold }  recarga obligatoria y gratis con `at` balas vivas o menos;
+--                                    nunca por voluntad. hold (opcional, Spec 015 R5.2, D-169): esa
+--                                    recarga cierra sin girar y sin gastar giros
 --   chain_bonus        { amount }    repetir la bala del disparo anterior suma `amount`
 --   cross_rounds       { pairs }     pairs[bala] = { shield = N, damage = N }: tras resolver esa
 --                                    bala, escudo para el tirador y daño al rival (si sigue en pie)
@@ -26,10 +33,11 @@ local M = {}
 -- Rasgos que existen y sus campos obligatorios (la validación de datos lo lee, Spec 014 R5.7).
 M.catalog = {
     double_first_slot = { fields = { "slot" } },
-    choose_spin = { fields = { "options" } },
-    free_forced_reload = { fields = { "at" } },
+    choose_spin = { fields = { "options" }, optional = { "no_spin" } },
+    free_forced_reload = { fields = { "at" }, optional = { "hold" } },
     chain_bonus = { fields = { "amount" } },
     cross_rounds = { fields = { "pairs" } },
+    cut = { fields = { "per_reload" } },
 }
 
 -- Rasgo del primer personaje de los datos con ese kind (los números por defecto del formato viejo).
@@ -46,11 +54,11 @@ local LEGACY = {
         return { kind = "double_first_slot", slot = base.slot }
     end,
     choose_spin = function(def, base)
-        return { kind = "choose_spin", options = base.options }
+        return { kind = "choose_spin", options = base.options, no_spin = base.no_spin }
     end,
-    -- Antes el umbral salía solo de def.forced_reload_at (0 si faltaba).
-    free_forced_reload = function(def)
-        return { kind = "free_forced_reload", at = def.forced_reload_at or 0 }
+    -- Antes el umbral salía solo de def.forced_reload_at (0 si faltaba). hold sale del dato.
+    free_forced_reload = function(def, base)
+        return { kind = "free_forced_reload", at = def.forced_reload_at or 0, hold = base.hold }
     end,
     chain_bonus = function(def, base)
         return { kind = "chain_bonus", amount = def.chain_bonus or base.amount }
@@ -123,6 +131,11 @@ function M.free_forced_reload(holder)
     return M.has(holder, "free_forced_reload")
 end
 
+-- La Viuda (Spec 015 R5.2, D-169): true si su recarga gratis cierra sin girar.
+function M.holds_reload(holder)
+    return param(holder, "free_forced_reload", "hold") == true
+end
+
 -- El Tahúr: true si elige el giro.
 function M.chooses_spin(holder)
     return M.has(holder, "choose_spin")
@@ -146,6 +159,27 @@ function M.spin_options(holder, rng, size)
         table.sort(taken)
     end
     return list
+end
+
+-- Arma con giro (Spec 015, Definiciones): giros voluntarios, giro al empezar o giro al recargar.
+-- Se lee de los campos del arma, nunca de su id.
+function M.weapon_spins(weapon)
+    return weapon.spin_on_start == true or weapon.spin_on_reload == true or (weapon.voluntary_spins or 0) > 0
+end
+
+-- Rasgo que actúa con `weapon`: con un arma sin giro, el no_spin del rasgo si lo tiene; si no, el
+-- rasgo. nil sin rasgo.
+function M.active(holder, weapon)
+    local t = M.normalize(holder)
+    if type(t) == "table" and t.no_spin and weapon and not M.weapon_spins(weapon) then return t.no_spin end
+    return t
+end
+
+-- El Tahúr con un arma sin giro (Corte, D-168): usos por recarga, o nil si no tiene Corte.
+function M.cut_per_reload(holder, weapon)
+    local t = M.active(holder, weapon)
+    if type(t) ~= "table" or t.kind ~= "cut" then return nil end
+    return t.per_reload
 end
 
 -- Juana Desastre: tras resolver `bullet`, el escudo para el tirador y el daño al rival (si sigue en

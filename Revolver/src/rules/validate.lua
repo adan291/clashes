@@ -25,7 +25,7 @@ M.LAYOUTS = { circle = true, row = true, gatling = true }
 
 -- Campos de un combo, además de los de su efecto (Effects.combo_catalog).
 -- Tipo de cada campo de rasgo (Traits.catalog); los que no están aquí son números.
-local TRAIT_FIELD_TYPES = { pairs = "table" }
+local TRAIT_FIELD_TYPES = { pairs = "table", hold = "boolean" }
 
 local COMBO_FIELDS = { bullet = true, neighbor = true, side = true, hollow = true, position = true,
     volley_only = true, effect = true, weapons = true }
@@ -141,7 +141,8 @@ local function check_rarities(errs, data)
     end
 end
 
-local function check_trait(errs, where, trait, data)
+local check_trait
+function check_trait(errs, where, trait, data)
     if type(trait) ~= "table" then
         errs[#errs + 1] = where .. ": falta 'trait' ({ kind = ..., números })"
         return
@@ -160,6 +161,26 @@ local function check_trait(errs, where, trait, data)
         elseif type(trait[f]) ~= want then
             errs[#errs + 1] = string.format("%s: en el rasgo '%s', '%s' tiene que ser %s", where, trait.kind, f,
                 want == "number" and "un número" or "una tabla")
+        end
+    end
+    -- Campos opcionales (Traits.catalog[kind].optional): no_spin es otro rasgo, el que actúa con
+    -- un arma sin giro (Spec 015 R4, D-168); se valida igual, sin otro no_spin dentro.
+    for _, f in ipairs(def.optional or {}) do
+        known[f] = true
+        local v = trait[f]
+        if v ~= nil and TRAIT_FIELD_TYPES[f] == "boolean" then
+            -- hold de La Viuda (Spec 015 R5.2, D-169)
+            if type(v) ~= "boolean" then
+                errs[#errs + 1] = string.format("%s: en el rasgo '%s', '%s' tiene que ser true o false", where, trait.kind, f)
+            end
+        elseif v ~= nil then
+            if type(v) ~= "table" then
+                errs[#errs + 1] = string.format("%s: en el rasgo '%s', '%s' tiene que ser una tabla", where, trait.kind, f)
+            elseif v.no_spin ~= nil then
+                errs[#errs + 1] = string.format("%s: '%s' no puede llevar otro 'no_spin'", where, f)
+            else
+                check_trait(errs, where .. " (" .. f .. ")", v, data)
+            end
         end
     end
     for _, k in ipairs(sorted_keys(trait)) do
@@ -357,7 +378,11 @@ local function check_rivals(errs, data)
         for _, id in ipairs(tier.rivals or {}) do exists(id, "tiers[" .. i .. "]") end
     end
     for _, id in ipairs((R.bosses or {}).order or {}) do exists(id, "bosses") end
-    for _, id in ipairs(sorted_keys(R, { order = true, tiers = true, bosses = true, scaling = true })) do
+    local ai = R.ai and R.ai.steady_fire_last_capacity
+    if type(ai) ~= "number" or ai < 0 then
+        errs[#errs + 1] = "rivals.lua, ai: 'steady_fire_last_capacity' tiene que ser un número de 0 o más"
+    end
+    for _, id in ipairs(sorted_keys(R, { order = true, tiers = true, bosses = true, scaling = true, ai = true })) do
         local r = R[id]
         local where = "rivals.lua, " .. tostring(id)
         if type(r) ~= "table" then

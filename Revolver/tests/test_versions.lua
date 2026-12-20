@@ -111,7 +111,7 @@ function S.test_foto_guardada_conserva_la_version_de_reglas()
         T.truthy(Session.duel_won(won_run("pve")))
         local text = love.filesystem.read(PHOTOS_TMP)
         T.truthy(text:find("^" .. Versions.photo .. "\t"), text)
-        T.truthy(text:find("\t" .. Versions.rules .. "\n$"), "último campo, reglas: " .. text)
+        T.truthy(text:find("\t" .. Versions.rules .. "\t%-\n$"), "reglas y mejoras al final: " .. text)
         local p = saved_only()[1]
         T.eq(p.version, Versions.photo)
         T.eq(p.rules_version, Versions.rules)

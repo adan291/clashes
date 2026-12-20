@@ -1,14 +1,18 @@
 -- Rivales por tramos (Spec 009). Números provisionales, ajustados con --sim 2000 en la tarea 8 (D-100):
 -- los tramos 2 y 3 tienen menos salud que el 1 porque sus tambores y su IA pegan más; El Molinero,
 -- con la Trilladora de 6 y calentón (Spec 013), tiene 15 (D-151). Escalado desde el duelo 11 (tras El Juez).
+-- Spec 015 R10: backdrop de cada tramo y de los jefes es solo presentación (src/ui/backdrop.lua); las reglas no lo leen.
 -- Spec 014 R2.1: salud y escalado x2 (la de El Molinero, 30; 40 desde la tarea 13, D-164).
 local function r(id, name, hp, weapon, behavior, figure, phrase, bullets, boss, condition)
     return { id=id, name=name, hp=hp, weapon=weapon, behavior=behavior, figure=figure, phrase=phrase, bullets=bullets, boss=boss, condition=condition }
 end
 local M = {
     order={"cobrador","farolero","brasero","trampero","campanero","dinamitero","parejero","riflera","ventajista","correcaminos","molinero","capitan","juez"},
-    tiers={{from=1,rivals={"cobrador","farolero","brasero","trampero"}},{from=4,rivals={"campanero","dinamitero","parejero","riflera"}},{from=8,rivals={"ventajista","correcaminos","molinero"}}},
-    bosses={every=5,order={"capitan","juez"}}, scaling={from_duel=2,every=2,amount=2},
+    tiers={{from=1,backdrop="pueblo",rivals={"cobrador","farolero","brasero","trampero"}},{from=4,backdrop="desierto",rivals={"campanero","dinamitero","parejero","riflera"}},{from=8,backdrop="tren",rivals={"ventajista","correcaminos","molinero"}}},
+    bosses={every=5,order={"capitan","juez"},backdrop="jefe"}, scaling={from_duel=2,every=2,amount=2},
+    -- IA steady (Spec 015 R1.4, D-166): con un arma de estas recámaras o menos dispara su última bala
+    -- viva en lugar de recargar (con 2 caños solo disparaba una bala por recarga).
+    ai={steady_fire_last_capacity=2},
 }
 M.cobrador=r("cobrador","El Cobrador",26,"revolver","fixed","forastero","Se cubre con Fogueo y no guarda trucos.",{"fogueo","plomo","plomo","plomo","fogueo","plomo"})
 M.farolero=r("farolero","El Farolero",26,"revolver","fixed","cuatrero","Su doble golpe es su única fanfarronada.",{"doble","plomo","fogueo","plomo","plomo","plomo"})

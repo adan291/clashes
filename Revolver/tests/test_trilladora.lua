@@ -37,7 +37,9 @@ local function duel(bullets, opts)
     opts = opts or {}
     local p = { name = "P", hp = opts.hp or 30, bullets = bullets, trait = opts.trait, forced_reload_at = opts.forced_reload_at }
     local r = { name = "R", hp = opts.rhp or 60, bullets = opts.rival or {}, behavior = opts.behavior }
-    return Duel.new(p, r, opts.seed or 1, G, nil, opts.rw or Weapons.revolver)
+    local d, ev = Duel.new(p, r, opts.seed or 1, G, nil, opts.rw or Weapons.revolver)
+    d.first = nil -- sin el primer turno de un solo disparo (Spec 015 R2.3; test_primer_turno.lua)
+    return d, ev
 end
 
 function S.test_datos()

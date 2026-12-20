@@ -184,7 +184,7 @@ end
 
 function S.test_lineas_de_las_variantes_por_arma()
     local width = LoadView.L.info.w - 16
-    t.eq(Text.combo_line("mecha_corta", "gatling"), "Mecha corta: sin mecha; el Fuego quema 3 turnos.")
+    t.eq(Text.combo_line("mecha_corta", "gatling"), "Mecha corta: sin mecha; el Fuego quema 4 turnos.")
     t.eq(Text.combo_line("mecha_corta", "shotgun"), "Mecha corta: solo si salen en la descarga doble.")
     t.eq(Text.combo_line("mecha_corta", "carbine"), Text.combo_line("mecha_corta"))
     t.eq(Text.combo_line("salto_plata", "shotgun"), nil, "la Recortada quita el Salto de plata")
@@ -201,7 +201,7 @@ function S.test_la_descripcion_de_la_carga_dice_la_variante_del_arma()
     local fd = { "fuego", "dinamita", "plomo", "plomo", "plomo", "plomo" }
     local d = require("src.data.bullets").dinamita
     local info = weapon_load_view("gatling", fd, 2):info_texts()
-    t.eq(info.combo, "Mecha corta: sin mecha; el Fuego quema 3 turnos.")
+    t.eq(info.combo, "Mecha corta: sin mecha; el Fuego quema 4 turnos.")
     t.eq(info.desc, Text.bullet_desc("dinamita"), "la Trilladora no acorta la mecha")
     info = weapon_load_view("shotgun", { "fuego", "dinamita" }, 2):info_texts()
     t.eq(info.combo, "Mecha corta: solo si salen en la descarga doble.")

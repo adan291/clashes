@@ -24,6 +24,9 @@
 --               +bonus en el duelo siguiente (run.bonus_next_duel; lo aplica Duel.new). La bala
 --               debe estar en la cartuchera y no estar en saloon.no_bonus.
 --   enterrador: { remove = pos }  quita esa bala para siempre si la cartuchera tiene más de min.
+--   armero:     { upgrade = bala, pay_bullet = pos } o { upgrade = bala, pay_hp = true }  mejora esa bala
+--               (Balance.events.armero.upgrades) hasta el final de la partida y paga una bala de la
+--               cartuchera o max_hp_cost de salud máxima (la actual baja igual, sin pasar de 1).
 local Balance = require("src.data.run")
 local Health = require("src.rules.health")
 local BulletData = require("src.data.bullets")
@@ -58,7 +61,17 @@ end
 -- peso 0 no entra en el grupo. Una tirada por bala ofrecida, rng:random(suma de los pesos que
 -- quedan), y se quita la elegida: min(count, tamaño del grupo) tiradas, como antes de las rarezas;
 -- con el grupo de 9 o más balas, siempre count. Solo cambia qué balas salen.
-function M.draw(count, rng, extra, weights)
+-- min_rarity (opcional, id de rareza; Spec 015 R14, D-172): garantía. Si tras las tiradas normales
+-- ninguna bala ofrecida es de esa rareza o mejor y quedan en el grupo balas que lo son, la última
+-- ofrecida se cambia por una de ellas (1 tirada más, solo en ese caso, con sus pesos). Sin ninguna
+-- en el grupo, el sorteo es el normal.
+local function rank(rarity)
+    for i, r in ipairs(Rarities.order) do
+        if r == rarity then return i end
+    end
+    return 0
+end
+function M.draw(count, rng, extra, weights, min_rarity)
     weights = weights or M.normal_weights()
     local pool, w = {}, {}
     local function add(id)
@@ -82,6 +95,26 @@ function M.draw(count, rng, extra, weights)
         total = total - w[j]
         table.remove(pool, j)
         table.remove(w, j)
+    end
+    if min_rarity and #picks > 0 then
+        local floor = rank(min_rarity)
+        local function good(id) return rank(BulletData[id].rarity) >= floor end
+        for _, id in ipairs(picks) do
+            if good(id) then return picks end
+        end
+        local cand, cw, sum = {}, {}, 0
+        for k, id in ipairs(pool) do
+            if good(id) then cand[#cand + 1], cw[#cand + 1], sum = id, w[k], sum + w[k] end
+        end
+        if #cand > 0 then
+            local r = rng:random(sum)
+            local j = #cand
+            for k = 1, #cand do
+                r = r - cw[k]
+                if r <= 0 then j = k; break end
+            end
+            picks[#picks] = cand[j]
+        end
     end
     return picks
 end
@@ -198,6 +231,38 @@ function apply.enterrador(run, ev, choice)
     return true
 end
 
+-- Armero (Spec 015 R13, D-171): choice = { upgrade = bala, pay_bullet = pos } o { upgrade = bala,
+-- pay_hp = true }. Todas las balas de ese tipo ganan la mejora hasta el final de la partida. Una
+-- mejora no se repite; hay que tener esa bala en la cartuchera tras pagar.
+function apply.armero(run, ev, choice)
+    local cfg = Cfg.armero
+    local def = type(choice.upgrade) == "string" and cfg.upgrades[choice.upgrade]
+    if not def then return nil, "mejora no válida" end
+    run.upgrades = run.upgrades or {}
+    if run.upgrades[choice.upgrade] then return nil, "esa mejora ya la tienes" end
+    local b = run.bandolier
+    if choice.pay_hp == true and choice.pay_bullet == nil then
+        local max = Health.max(run)
+        if max - cfg.max_hp_cost < 1 then return nil, "no te queda salud máxima para pagar" end
+        if b:count(choice.upgrade) == 0 then return nil, "no tienes esa bala" end
+        run.max_hp_lost = (run.max_hp_lost or 0) + cfg.max_hp_cost
+        run.hp = math.min(math.max(1, run.hp - cfg.max_hp_cost), Health.max(run))
+    elseif choice.pay_bullet ~= nil and choice.pay_hp == nil then
+        local pos = choice.pay_bullet
+        if not is_int(pos, 1, b:size()) then return nil, "posición no válida" end
+        if b:size() <= cfg.min_size then return nil, "la cartuchera no baja de " .. cfg.min_size end
+        local id = b:list()[pos]
+        if b:locked(pos) and b:count(id) <= cfg.min_fixed then
+            return nil, "esa bala es fija: no baja de " .. cfg.min_fixed
+        end
+        if b:count(choice.upgrade) - (id == choice.upgrade and 1 or 0) == 0 then return nil, "no tienes esa bala" end
+        b:remove(pos)
+    else
+        return nil, "indica cómo pagas: una bala o salud máxima"
+    end
+    run.upgrades[choice.upgrade] = def.amount
+    return true
+end
 function M.apply(run, ev, choice)
     local f = ev and apply[ev.id]
     if not f then return nil, "no hay evento" end

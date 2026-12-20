@@ -1,6 +1,6 @@
 # Revolver: diseño
 
-Estado: v0.10 (2026-12-18). Describe el juego tal como está en el código tras las Specs 001 a 009 y la Spec 012 (salvo Vistazo, aplazado, y su prueba del usuario). La v0.7 añadió el diseño del online (sección "En línea", Spec 011); la v0.8, el de la Spec 012 (combos y sucesos, D-125 a D-130), ya construido; la v0.9 pone al día los rivales y añade el diseño de la Spec 013 (armas con identidad y combos por arma, D-141 a D-145), que ya está construido (salvo lo que dice su sección); la v0.10 añade el diseño de la Spec 014 (Trilladora de 9, escala ×2, daño por arma, rarezas y efectos en datos, D-156 a D-161), **(no hecho)**. Lo diseñado y sin construir se marca **(no hecho)**. Todos los números son provisionales y viven en `src/data/`. Las decisiones detalladas están en `DECISIONES.md`; el registro de trabajo, en `BITACORA.md`.
+Estado: v0.11 (2026-12-19). Describe el juego tal como está en el código tras las Specs 001 a 009 y la Spec 012 (salvo Vistazo, aplazado, y su prueba del usuario). La v0.7 añadió el diseño del online (sección "En línea", Spec 011); la v0.8, el de la Spec 012 (combos y sucesos, D-125 a D-130), ya construido; la v0.9 pone al día los rivales y añade el diseño de la Spec 013 (armas con identidad y combos por arma, D-141 a D-145), que ya está construido (salvo lo que dice su sección); la v0.10 añade el diseño de la Spec 014 (Trilladora de 9, escala ×2, daño por arma, rarezas y efectos en datos, D-156 a D-161), **(no hecho)**; la v0.11 añade lo aprobado de la Spec 015 (Lazo con Respiro, primer turno de un solo disparo, El Tahúr con Corte, La Viuda sin giro, ajustes de pantalla, fondos, evento de mejora y rarezas con suelo en jefes, D-165 a D-172), **(no hecho)**. Lo diseñado y sin construir se marca **(no hecho)**. Todos los números son provisionales y viven en `src/data/`. Las decisiones detalladas están en `DECISIONES.md`; el registro de trabajo, en `BITACORA.md`.
 
 ## Gancho
 
@@ -26,6 +26,7 @@ Tu revólver es tu mazo. Seis recámaras, seis balas con efectos. Tú eliges qu�
 | Registro de acciones y versión en las fotos para repetir duelos | No hecho (Spec 011, tareas 3 y 4) |
 | Combos, sucesos del duelo, cerrar sin girar, balas de arma y rasgo nuevo de La Viuda | Hecho (Spec `012-combos-y-sucesos`). Vistazo, aplazado hasta la prueba del usuario (D-124) |
 | Trilladora con calentón, combos por arma, Palanca de la Carabina, La Viuda con umbral 0 en armas no circulares y guardado por personaje | En curso (Spec `013-armas-y-combos`, D-141 a D-145): hechos el umbral de La Viuda y las reglas de la Trilladora; falta lo demás |
+| Lazo con Respiro, primer turno de un solo disparo, El Tahúr con Corte y La Viuda sin giro, simulación que termina, apariencia por personaje, HUD del rival con Carabina, piano en el suelo, ajustes de pantalla, fondos de combate, balance de balas, evento de mejora y rarezas con suelo en jefes | **(no hecho)** (Spec `015-pulido-partidas-y-pantalla`, D-165 a D-172; ver "Spec 015") |
 
 ## Visión a largo plazo
 
@@ -111,7 +112,7 @@ El jugador elige arma en la selección (Q W E R), junto al personaje. Parámetro
 - **Recortada:** sus caños no usan puntero ni giran. Espacio dispara el izquierdo, D el derecho y F descarga ambos; si descarga los dos, salen en orden de carga (izquierdo y luego derecho). Mientras quede una bala viva, se puede elegir ese caño y no obliga a recargar.
 - **Trilladora:** "Ahora" describe el disparo entero: "Un disparo de 3: A + B + C".
 - **Recarga de varios turnos:** quien recarga pierde `reload_turns - 1` turnos y el otro los juega seguidos; a quien espera no se le aplican quemaduras, mechas ni pérdida de escudo. Ningún arma la usa desde la Spec 013 (la Trilladora recarga en 1), pero la regla se conserva.
-- **El Tahúr** no tiene efecto con Recortada, Carabina ni Trilladora (no giran).
+- **El Tahúr** con Recortada, Carabina y Trilladora (no giran) usa el Corte en lugar de su giro (D-168, ver "Spec 015").
 - **Botón de recarga (D-145):** el texto sale del coste real que expone el duelo (`Duel:reload_cost()`), no de una frase fija: "[R] Recargar (pierdes el turno)" con 1 turno, "(pierdes N turnos)" con más, "(sigue tu turno)" si es gratis (La Viuda o el Cierre) y "(usa este turno)" en turno caliente. Con los botones de disparo largos de la Recortada sigue "[R] Recargar". Hecho en la Spec 013, tarea 2 (`Text.reload_button`); desde la tarea 4 `Duel:reload_cost()` devuelve `{ hot = true }` en turno caliente y la pantalla lo enseña (tarea 5).
 
 ### Armas con identidad (Spec 013, no hecho)
@@ -138,13 +139,27 @@ Aprobada el 2026-12-18 (D-156 a D-161). Lo que sigue sustituye lo de arriba en c
 - **Rarezas (D-159) (no hecho):** `src/data/rarities.lua` con Común 30, Poco común 25, Rara 25 y Legendaria 20 (medidos en la Spec 014 tarea 13, D-164; antes 55 / 28 / 14 / 3). Común: Rebote, Doble, Fuego, Esquiva, Whisky. Poco común: Lazo, Plata. Rara: Punta hueca y las balas de arma (Postas, Cierre, Metralla, Trébol). Legendaria: Dinamita. Plomo y Fogueo, sin rareza. Jefe y Most Wanted usan pesos propios 20 / 20 / 30 / 30 (D-164; antes 30 / 30 / 28 / 12). `weapon_pool` sigue como en D-130 y D-139. El sorteo hace las mismas tiradas que hoy; cambia qué balas salen.
 - **Efectos en datos (D-160) (no hecho):** balas, armas, personajes, combos, rivales y rarezas en `src/data/`, con efectos de un catálogo cerrado y un solo intérprete (`src/rules/effects.lua`) llamado desde `duel.lua` en momentos fijos. Los datos eligen efectos y números; un efecto nuevo se programa una vez con su prueba. Los rasgos de personaje son una tabla con tipo y números. Las reglas no nombran ids de balas, armas ni personajes (prueba). Datos validados con mensajes en español. Sin cambio de comportamiento, comprobado con una huella de eventos guardada antes. Guía `docs/COMO-CAMBIAR.md`.
 
+### Spec 015: pulido de partidas y pantalla (no hecho)
+
+Aprobada el 2026-12-19 (D-165 a D-172), a partir de la prueba de un amigo. Lo que sigue sustituye lo de arriba en cuanto se construya; hasta entonces vale lo de arriba. Diseño técnico en `.kiro/specs/015-pulido-partidas-y-pantalla/design.md`. Números provisionales, en `src/data/`.
+
+- **Lazo con Respiro (D-166, D-173; hecho en la tarea 4):** cuando un Lazo convierte en clic un disparo de un lado, ese lado queda suelto: el siguiente Lazo que le llegue antes de su siguiente disparo real solo hace su daño, sin enlazar ("Se suelta: el Lazo no le sujeta"). El respiro acaba cuando ese lado resuelve un disparo que no es clic de Lazo (aunque sea un clic de hueco), recarga o empieza otro duelo. Vale para los dos lados. Un lado nunca pierde por Lazo dos disparos seguidos sin recargar entre ellos. La IA `steady` con un arma de 2 recámaras o menos dispara su última bala viva en lugar de recargar (D-173).
+- **Primer turno (D-167; reglas hechas en la tarea 5, pantalla en la tarea 8 (no hecho)):** sigue empezando el jugador. Quien empieza el duelo solo dispara una recámara en su primer turno: la Recortada no descarga doble (un solo caño) y la Trilladora resuelve 1 recámara, avanza el puntero 1 y se calienta igual. Se lee de los campos del arma, no del id; sin tirada nueva. Se anuncia en la carga ("Primer turno: un solo disparo"), en el botón de disparo y en el registro.
+- **El Tahúr con Corte (D-168, hecho en la tarea 6; detalles en D-174):** con un arma sin giro (sin giros voluntarios, ni giro al empezar ni al recargar; hoy Recortada, Carabina y Trilladora), una vez por recarga (también la primera carga del duelo), en su turno y antes de disparar, mueve el puntero 1 recámara adelante o atrás sin disparar ni gastar la bala; el turno sigue. Con la Recortada cambia el orden de los caños en su próxima descarga doble. Tecla C. Con el revólver su rasgo no cambia. El texto del rasgo cambia según el arma. Número de usos por recarga: 1, provisional (`no_spin.per_reload` en `characters.lua`). En pantalla, C abre la elección ([1] Atrás, [2] Adelante, C cancela); con la Recortada, C invierte y el botón "Ambos" dice el orden. El rival de las fotos con El Tahúr corta si su recámara actual es un hueco y la de al lado tiene bala (su intención ya lo muestra).
+- **La Viuda sin giro (D-169) (no hecho):** su recarga gratis cierra sin girar (el puntero queda en la recámara 1 de su carga, sin gastar giros). Umbral y falta de recarga voluntaria, igual. Texto: "Recarga gratis con 1 bala o ninguna, sin girar; nunca por voluntad".
+- **Fogueo en las ofertas (D-170) (no hecho; solo medida):** no cambia ninguna regla. Se mide el Fogueo como Común en una copia temporal y la prueba del usuario pregunta qué quería decir el amigo.
+- **Evento de mejora con precio (D-171) (no hecho; mecánica nueva):** evento del camino nuevo ("El armero", nombre provisional) con la misma frecuencia que los de hoy. El jugador elige que todos sus Plomo hagan +2 de daño o que todos sus Fogueo den +2 de escudo hasta el final de la partida, y paga 1 bala de la cartuchera (el Plomo no baja de 4) u 8 de salud máxima; o no coge nada. La mejora se suma a la base del efecto, no a combos ni a bonos. Si el evento repite en la partida, solo da la otra mejora. Se guarda en la partida y en la foto.
+- **Rarezas con suelo en jefes (D-172) (no hecho):** primero el balance de balas baja la Dinamita a 2 veces el Plomo por aparición o menos; después se miden pesos más separados (se parte de 45 / 30 / 17 / 8) y la recompensa de jefe y el botín de Most Wanted garantizan al menos una bala Rara o mejor, sin tiradas de más; si no queda Rara en el grupo, no se fuerza.
+- **Sin cambio de reglas (no hecho):** la simulación del bot termina siempre y es repetible; la apariencia se guarda por personaje y la pantalla de aspectos dice a quién viste; la fila de recámaras y las balas del rival con Carabina no se dibujan sobre su cartuchera; el piano del Polvorín se apoya en el suelo; el duelo tiene fondo dibujado por código (calle, desierto, vía del tren y jefes), sin animación con "Reducir destellos".
+- **Ajustes de pantalla (hecho, Spec 015 tarea 12):** ventana redimensionable y maximizable (el lienzo de 640x360 se escala sin deformar, con bandas negras), pantalla completa sin bordes con F11 y desde Opciones, opción "Píxel exacto" activada por defecto (escala entera), y modo, tamaño, posición y maximizada recordados en el archivo de opciones. El ratón se traduce a coordenadas del lienzo.
+
 ### El arma del rival
 
 Cada lado del duelo tiene arma propia (D-095). Cada rival diseñado lleva el arma de `src/data/rivals.lua` (revólver, salvo La Riflera y La Correcaminos con Carabina y El Molinero con Trilladora; ver "Rivales"), con su tambor fijo; el arma del jugador no recorta ni rellena su carga. Las fotos de La Horca conservan su arma, carga y rasgo de personaje. Las fotos locales antiguas sin versión se descartan al leerlas, porque no pueden representar fielmente su arma y rasgo.
 
 ## El duelo
 
-Por turnos. Empieza el jugador.
+Por turnos. Empieza el jugador. Spec 015 (D-167, tarea 5): quien empieza el duelo solo dispara una recámara en su primer turno (`first_turn_limit` en `src/data/run.lua`; ver "Spec 015").
 
 **Inicio de cada turno:** se aplican quemaduras y mechas del que va a actuar; después pierde su escudo (D-010). Se puede morir antes de recargar.
 
@@ -174,7 +189,7 @@ Por turnos. Empieza el jugador.
 
 ## Recarga del rival
 
-- Cada rival declara un comportamiento. `fixed` dispara y solo recarga cuando no le queda bala; `steady` recarga antes de gastar su última bala viva; `tactical`, además, gira si apunta a una recámara vacía o gastada y todavía puede girar, y recarga si su bala actual sería absorbida por el escudo.
+- Cada rival declara un comportamiento. `fixed` dispara y solo recarga cuando no le queda bala; `steady` recarga antes de gastar su última bala viva (con 2 recámaras o menos la dispara, D-173); `tactical`, además, gira si apunta a una recámara vacía o gastada y todavía puede girar, y recarga si su bala actual sería absorbida por el escudo.
 - La intención y el turno real usan esa misma decisión: antes de que ocurra se anuncia "Recarga" o "Gira". Ambos eventos dejan línea en el registro.
 - Al recargar, recupera su propia última carga completa, sin añadir vacías, y gira solo si su arma gira. Cada rival diseñado tiene su nivel en `src/data/rivals.lua` (ver "Rivales").
 - Intención: cuando su bala actual es la última, "Después" dice **Recarga**; cuando le toca recargar, "Intención" dice **Recarga**.
@@ -193,7 +208,7 @@ Por turnos. Empieza el jugador.
 | Plata | 1 de daño +1 por recámara vacía o gastada de tu tambor, sin contar la que dispara (máx. +3, D-030) |
 | Esquiva | No dispara. El siguiente daño que recibas en el duelo (disparo, quemadura o mecha) queda anulado; no se acumula (D-048) |
 | Whisky | No dispara. Curas 2, sin pasar del máximo |
-| Lazo | 1 de daño. El siguiente disparo del rival es un clic y su recámara queda gastada |
+| Lazo | 1 de daño. El siguiente disparo del rival es un clic y su recámara queda gastada. Spec 015 (D-166): si ese lado ya quedó suelto por un Lazo, el siguiente Lazo solo hace su daño (Respiro) |
 | (vacía o gastada) | Clic. No pasa nada |
 
 - Orden de cálculo del daño: base, más bonificaciones (Rebote, personaje, Saloon), menos escudo, a la salud. Casos límite en D-009 a D-011 y D-048.
@@ -253,17 +268,18 @@ Todos empiezan con la misma cartuchera, Plomo x4 y Fogueo, cargada como Plomo, P
 La salud máxima en la partida es la del personaje más el `max_hp_mod` del arma.
 
 - **El Chico:** la recámara 1 resuelve dos veces y después queda gastada; si está gastada, un solo clic.
-- **El Tahúr:** al girar ve dos resultados distintos y elige uno, en todos los giros (al empezar, tras recargar y voluntarios). Solo los voluntarios gastan giro (D-011).
+- **El Tahúr:** al girar ve dos resultados distintos y elige uno, en todos los giros (al empezar, tras recargar y voluntarios). Solo los voluntarios gastan giro (D-011). Spec 015 (D-168): con un arma sin giro (Recortada, Carabina, Trilladora) su rasgo pasa a ser el Corte (ver "Spec 015").
 - **La Viuda:** cuando su recarga es obligatoria, tras recargar y girar sigue su turno. Sin recarga voluntaria: el botón no aparece.
 - **La Viuda, rasgo (D-125, D-131, D-140):** su recarga es obligatoria cuando al empezar su turno le quedan `forced_reload_at` balas vivas o menos (1, en `src/data/characters.lua`; en armas no circulares, por delante del puntero), con tope `capacidad - 2` (con la Recortada queda en 0). Vale una vez por turno. La bala viva vuelve a la cartuchera. Texto del rasgo: "Recarga gratis con 1 bala o ninguna; nunca por voluntad"; cartel "ÚLTIMA BALA: RECARGA". La reserva (salud 22 con umbral 0) se midió y se descartó (D-140).
 - **La Viuda con armas no circulares (D-143, Spec 013 tarea 3):** con la Carabina y la Recortada el umbral es 0: solo recarga gratis sin ninguna bala por delante. Con umbral 1 en la Carabina, la última bala de cada fila volvía a la cartuchera sin dispararse y el Cierre nunca le funcionaba. Texto del rasgo con esas armas: "Recarga gratis sin balas; nunca por voluntad".
+- **La Viuda, recarga sin giro (D-169) (no hecho):** Spec 015, ver "Spec 015". Su recarga gratis cierra sin girar y el puntero queda en la recámara 1 de su carga; el umbral y la ausencia de recarga voluntaria no cambian.
 - **Juana Desastre:** el extra no recibe Rebote, cadena ni Saloon; lo paran el escudo y la Esquiva; no se hace si el rival ya cayó (D-074).
 - **El Predicador:** misma bala que en su disparo anterior = +1 a su número (daño; escudo en Fogueo; en Doble, al primer impacto), sin acumular. La rompen un clic, una bala distinta o una recarga; girar no.
 - Cada rasgo emite un evento propio y el registro lo muestra.
 
 ## Rivales (13)
 
-Datos en `src/data/rivals.lua` (D-047, D-096 a D-101, D-123). Cada rival lleva su arma, su nivel de IA y su tambor fijo. Niveles: `fixed` dispara y solo recarga cuando no le queda bala; `steady` recarga antes de gastar su última bala viva; `tactical`, además, gira si apunta a un hueco y puede girar, y recarga si su bala actual la absorbería el escudo (ver "Recarga del rival").
+Datos en `src/data/rivals.lua` (D-047, D-096 a D-101, D-123). Cada rival lleva su arma, su nivel de IA y su tambor fijo. Niveles: `fixed` dispara y solo recarga cuando no le queda bala; `steady` recarga antes de gastar su última bala viva (con 2 recámaras o menos la dispara, D-173); `tactical`, además, gira si apunta a un hueco y puede girar, y recarga si su bala actual la absorbería el escudo (ver "Recarga del rival").
 
 | Rival | Salud | Arma | IA | Tambor (fijo) | Dónde sale |
 | --- | --- | --- | --- | --- | --- |

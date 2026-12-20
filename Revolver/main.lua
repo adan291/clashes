@@ -31,6 +31,8 @@
 --                             failed) con datos de ejemplo (solo capturas; Spec 011 R5.1)
 --   --pvp                     con --char, el bot gana un reto PvP a un Most Wanted y se abre la
 --                             recompensa de 4 balas; S la pasa y vuelve a La Horca (solo capturas)
+--   --size WxH                 con --frames, ventana de ese tamaño (capturas a 1280x720, 1920x1080, 1366x768;
+--                             el modo "Píxel exacto" sale de las opciones guardadas; Spec 015 R9.8)
 --   --savefile F              usa F (carpeta de guardado) para la mejor racha en vez de best.txt
 --                             (capturas sin tocar la marca real)
 --   --server                  servidor de red sin ventana ni audio (Spec 011); lee server.cfg de la
@@ -62,12 +64,18 @@ local function parse(args)
         if a == "--seed" then mode.seed = tonumber(args[i + 1]) end
         if a == "--event" then mode.event = args[i + 1] end
         if a == "--duel" then mode.duel = tonumber(args[i + 1]) end
+    if a == "--rival" then mode.rival = args[i + 1] end
         if a == "--cond" then mode.cond = args[i + 1] end
         if a == "--incident" then mode.incident = args[i + 1] end
         if a == "--reward" then mode.reward = true end
         if a == "--final" then mode.final = true end
         if a == "--pvp" then mode.pvp = true end
         if a == "--savefile" then mode.savefile = args[i + 1] end
+        if a == "--upgrade" then mode.upgrade = args[i + 1] end  -- Spec 015 R13: forzar mejora para capturas
+        if a == "--size" then
+            local w, h = (args[i + 1] or ""):match("^(%d+)x(%d+)$")
+            if w then mode.size = { tonumber(w), tonumber(h) } end
+        end
         if a == "--live" then mode.live = args[i + 1] end
         if a == "--board" then mode.board = args[i + 1] == "day" and "day" or "week" end
         if a == "--add" then
@@ -87,6 +95,7 @@ local Screens, Music
 local Canvas, Sheet
 local Server, PingClient
 local Confirm
+local Settings
 
 function love.load(args)
     parse(args)
@@ -227,9 +236,13 @@ function love.load(args)
     Screens.on_change = Music.on_screen
     if mode.savefile then require("src.save").set_file(mode.savefile) end
     -- Opciones guardadas (Spec 007 R2.5). En capturas no se toca la ventana.
-    local Settings = require("src.settings")
+    Settings = require("src.settings")
     Settings.video = not mode.frames
     Settings.apply(require("src.save").load_options())
+    -- Solo capturas: ventana de ese tamaño (los de Spec 015 R9.8: 1280x720, 1920x1080, 1366x768).
+    if mode.size then
+        love.window.setMode(mode.size[1], mode.size[2], { resizable = true, minwidth = 640, minheight = 360 })
+    end
     if mode.char and mode.event then
         -- Solo capturas: partida real hasta el evento pedido (el bot juega el duelo 1).
         local Run, Bot = require("src.rules.run"), require("src.rules.bot")
@@ -237,6 +250,15 @@ function love.load(args)
         for s = seed, seed + 5000 do
             local r = Run.new(mode.char, mode.weapon, s)
             for _, id in ipairs(mode.add) do r.bandolier:add(id) end
+            -- Spec 015 R13: aplicar mejora para capturas
+            if mode.upgrade then
+                r.upgrades = r.upgrades or {}
+                local Balance = require("src.data.run")
+                local upgrade_def = Balance.events.armero.upgrades[mode.upgrade]
+                if upgrade_def then
+                    r.upgrades[mode.upgrade] = upgrade_def.amount
+                end
+            end
             r:close_and_spin()
             Bot.play_duel(r.duel)
             if r.duel.winner == "player" then
@@ -341,6 +363,15 @@ function love.load(args)
         local found
         for s = seed, seed + 5000 do
             local r = Run.new(mode.char, mode.weapon, s)
+            -- Spec 015 R13: aplicar mejora para capturas
+            if mode.upgrade then
+                r.upgrades = r.upgrades or {}
+                local Balance = require("src.data.run")
+                local upgrade_def = Balance.events.armero.upgrades[mode.upgrade]
+                if upgrade_def then
+                    r.upgrades[mode.upgrade] = upgrade_def.amount
+                end
+            end
             local ok = true
             while r:duel_number() < mode.duel do
                 Bot.load_and_spin(r)
@@ -362,8 +393,20 @@ function love.load(args)
         for _, id in ipairs(mode.add) do found.bandolier:add(id) end
         Screens.push(require(mode.reward and "src.ui.reward" or "src.ui.load_view"), found, seed)
     elseif mode.char then
-        local run = require("src.rules.run").new(mode.char, mode.weapon, seed)
+        -- Solo capturas: --rival id enfrenta un duelo suelto con ese rival (modo práctica).
+        local Run = require("src.rules.run")
+        local run = Run.new(mode.char, mode.weapon, seed, mode.rival and "practice" or nil,
+            mode.rival and { rival = mode.rival } or nil)
         for _, id in ipairs(mode.add) do run.bandolier:add(id) end
+        -- Spec 015 R13: aplicar mejora para capturas
+        if mode.upgrade then
+            run.upgrades = run.upgrades or {}
+            local Balance = require("src.data.run")
+            local upgrade_def = Balance.events.armero.upgrades[mode.upgrade]
+            if upgrade_def then
+                run.upgrades[mode.upgrade] = upgrade_def.amount
+            end
+        end
         Screens.push(require("src.ui.load_view"), run, seed)
     else
         Screens.push(require("src.ui.street_view"), seed)
@@ -405,6 +448,8 @@ function love.update(dt)
     -- Con --frames el tiempo avanza 1/60 por fotograma: la captura sale siempre en el mismo
     -- momento de la animación, vaya la máquina a los fotogramas que vaya.
     if mode.frames then dt = 1 / 60 end
+    -- Tamaño, posición y maximizada de la ventana, para recordarlos al cerrar (Spec 015 R9.5).
+    if Settings and not mode.frames then Settings.track_window() end
     -- Conexión con el servidor (Spec 011 R6.4): sin dirección guardada no hace nada. No en capturas.
     if Screens and not mode.frames then require("src.net.online").get():update(dt) end
     if Screens then Screens.update(dt) end
@@ -431,6 +476,12 @@ function love.draw()
 end
 
 function love.keypressed(key)
+    -- F11 alterna la pantalla completa sin bordes en cualquier pantalla, también con la confirmación
+    -- Sí/No abierta o escribiendo el nombre (Spec 015 R9.3).
+    if key == require("src.data.options").fullscreen_key and Settings and Settings.video then
+        require("src.save").save_options(Settings.toggle_fullscreen())
+        return
+    end
     -- Mientras se escribe (el nombre en Opciones), Esc, M y N son de la pantalla.
     if Screens and Screens.captures_text() then
         Screens.keypressed(key)
@@ -466,4 +517,12 @@ end
 
 function love.mousemoved(x, y)
     if Screens then Screens.mousemoved(x, y) end
+end
+-- Al cerrar el juego se guardan modo, tamaño, posición y maximizada de la ventana (Spec 015 R9.5).
+-- Solo al jugar: no en --test, --sim ni capturas.
+function love.quit()
+    if mode.kind == "game" and not mode.frames and Settings and Settings.video and Settings.current then
+        Settings.track_window()
+        require("src.save").save_options(Settings.current)
+    end
 end

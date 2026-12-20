@@ -11,6 +11,7 @@ local function view()
     run.opponent.condition = nil
     local events = assert(run:close_and_spin())
     local d = run.duel
+    d.first = nil -- sin el primer turno de un solo disparo (Spec 015 R2.3)
     local v = setmetatable({}, { __index = DuelView })
     v:enter(run, events, SEED); v:skip()
     d.calls = {}

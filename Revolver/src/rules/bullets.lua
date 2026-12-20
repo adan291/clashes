@@ -27,6 +27,7 @@ function M.resolve(id, ctx)
     end
     local d = Data[id]
     if not d then error("bala desconocida: " .. tostring(id), 2) end
+    ctx.bullet = id -- la mejora del Armero se busca por bala (Effects.upgrade_amount)
     Effects.run("resolve", d.effects, ctx, events)
     return events
 end

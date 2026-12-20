@@ -18,6 +18,9 @@ return {
     -- El Camino (D-122): partida con final. duels: duelos que hay que ganar; el último es el del
     -- jefe final (con jefes cada 5, el duelo 10 es El Juez).
     camino = { duels = 10 },
+    -- Primer turno (Spec 015 R2.3, D-167): quien empieza el duelo (hoy siempre el jugador) dispara
+    -- como mucho estas recámaras en su primer turno (la Recortada un caño, la Trilladora 1 de 3).
+    first_turn_limit = 1,
     -- Balas que caben en la cartuchera (DISENO.md, hito 2).
     bandolier_max = 10,
     -- Balas fijas (D-123): no salen de la cartuchera al cambiar ni al descartar (recompensa,
@@ -54,7 +57,7 @@ return {
     events = {
         every = 2,
         chance = { 1, 4 },
-        list = { "vendedor", "diligencia", "saloon", "enterrador" },
+        list = { "vendedor", "diligencia", "saloon", "enterrador", "armero" },
         vendedor = { offer = 4, swaps = 2 },        -- ofrece 4; cambias hasta 2
         -- bot_rob_above / bot_heal_below: umbrales de salud del bot de --sim; se escalan como la salud.
         diligencia = { offer = 3, rob_cost = 6, bot_rob_above = 12 }, -- trae 3; asaltarla cuesta 6 (sin bajar de 1)
@@ -62,5 +65,16 @@ return {
         -- número al que sumar (no se pueden elegir).
         saloon = { heal = 6, cost = 4, bonus = 2, no_bonus = { "esquiva" }, bot_heal_below = 12 },
         enterrador = { min = 4 },                   -- la cartuchera nunca baja de 4 (D-123)
+        -- El Armero (Spec 015 R13, D-171): mejora de tipo hasta el final de la partida. upgrades: bala ->
+        -- { effect = "damage" | "shield", amount }; el efecto de esa bala suma amount a su base (no a
+        -- combos ni a bonos). Se paga con una bala de la cartuchera (que no baja de min_size, ni una bala
+        -- fija de min_fixed) o con max_hp_cost de salud máxima. order: el de la pantalla y el bot.
+        armero = {
+            upgrades = { plomo = { effect = "damage", amount = 2 }, fogueo = { effect = "shield", amount = 2 } },
+            order = { "plomo", "fogueo" },
+            max_hp_cost = 8,
+            min_size = 4,
+            min_fixed = 4,
+        },
     },
 }

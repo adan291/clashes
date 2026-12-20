@@ -5,7 +5,7 @@ local M = {}
 
 function M.max(run)
     local mod = run.weapon and run.weapon.max_hp_mod or 0
-    return math.max(run.character.hp + mod, 1)
+    return math.max(run.character.hp + mod - (run.max_hp_lost or 0), 1) -- max_hp_lost: Armero (Spec 015 R13)
 end
 
 return M

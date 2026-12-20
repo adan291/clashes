@@ -217,22 +217,25 @@ function S.test_escudo_del_rival_dura_hasta_su_turno()
     t.eq(d.rival.shield, 0)
 end
 
-function S.test_quemadura_al_inicio_de_dos_turnos_del_quemado()
+function S.test_quemadura_al_inicio_de_tres_turnos_del_quemado()
     local d = duel({ "fuego", false, false, false, false, "fogueo" }, EMPTY) -- la 6 evita la recarga obligatoria
     d:player_fire()
-    t.eq(d.rival.hp, 18); t.eq(d.rival.burn_turns, 2)
+    t.eq(d.rival.hp, 18); t.eq(d.rival.burn_turns, 3)
     local ev = d:rival_turn()
     local burn = find(ev, "damage", { cause = "burn" })
-    t.eq(burn.target, "rival"); t.eq(burn.source, "player"); t.eq(burn.amount, 2); t.eq(burn.turns_left, 1)
+    t.eq(burn.target, "rival"); t.eq(burn.source, "player"); t.eq(burn.amount, 2); t.eq(burn.turns_left, 2)
     -- La quemadura va antes del disparo del rival.
     t.eq(ev[2], burn)
     t.eq(d.rival.hp, 16)
     d:player_fire(); ev = d:rival_turn()
     t.eq(count(ev, "damage", { cause = "burn" }), 1)
-    t.eq(d.rival.hp, 14); t.eq(d.rival.burn_turns, 0)
+    t.eq(d.rival.hp, 14); t.eq(d.rival.burn_turns, 1)
+    d:player_fire(); ev = d:rival_turn()
+    t.eq(count(ev, "damage", { cause = "burn" }), 1)
+    t.eq(d.rival.hp, 12); t.eq(d.rival.burn_turns, 0)
     d:player_fire(); ev = d:rival_turn()
     t.eq(count(ev, "damage", { cause = "burn" }), 0)
-    t.eq(d.rival.hp, 14)
+    t.eq(d.rival.hp, 12)
 end
 
 function S.test_mecha_estalla_al_inicio_del_segundo_turno_del_tirador()
@@ -246,8 +249,8 @@ function S.test_mecha_estalla_al_inicio_del_segundo_turno_del_tirador()
     d:player_fire()
     ev = d:rival_turn() -- inicio del turno 2 del jugador: estalla
     local boom = find(ev, "damage", { cause = "fuse" })
-    t.eq(boom.target, "rival"); t.eq(boom.source, "player"); t.eq(boom.amount, 10)
-    t.eq(d.rival.hp, 10)
+    t.eq(boom.target, "rival"); t.eq(boom.source, "player"); t.eq(boom.amount, 8)
+    t.eq(d.rival.hp, 12)
     t.eq(#d.player.fuses, 0)
 end
 
@@ -259,7 +262,7 @@ function S.test_mecha_del_rival_dana_al_jugador()
     t.eq(d.player.hp, 20)
     local ev = d:rival_turn() -- segundo turno del rival: estalla antes de que dispare
     local boom = find(ev, "damage", { cause = "fuse" })
-    t.eq(boom.target, "player"); t.eq(d.player.hp, 10)
+    t.eq(boom.target, "player"); t.eq(d.player.hp, 12)
     t.truthy(find(ev, "fire", { who = "rival" }))
 end
 

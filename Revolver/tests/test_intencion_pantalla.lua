@@ -40,6 +40,7 @@ function S.test_volley_es_honesta()
         local pdef = { name = "P", hp = 30, bullets = random_load(gen, g.capacity) }
         local rdef = { name = "R", hp = 30, bullets = random_load(gen, g.capacity), behavior = "fixed" }
         local d = Duel.new(pdef, rdef, case, g, nil, g)
+        d.first = nil -- sin el primer turno de un solo disparo (Spec 015 R2.3; test_primer_turno.lua)
         if d.phase == "player" then
             d.rival.shield = gen:random(0, 3)
             local hist, php, rhp, ptr = #d.history, d.player.hp, d.rival.hp, d.player.cylinder.pointer
@@ -84,6 +85,7 @@ function S.test_ahora_de_la_trilladora_con_total()
     local v = setmetatable({}, { __index = DuelView })
     v:enter(run, events, 3)
     v:skip()
+    run.duel.first = nil -- sin el primer turno de un solo disparo (Spec 015 R2.3): prueba la ráfaga de 3
     local now = DuelView.panel_texts(v).now
     t.truthy(now:find("de daño en total", 1, true) or now:find("sin daño", 1, true), now)
 end

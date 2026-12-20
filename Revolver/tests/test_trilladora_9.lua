@@ -35,8 +35,10 @@ local function join(a, b)
 end
 -- Rival con revólver vacío: solo hace clic o recarga.
 local function duel(bullets, seed)
-    return Duel.new({ name = "P", hp = 60, bullets = bullets }, { name = "R", hp = 200, bullets = {} },
+    local d, ev = Duel.new({ name = "P", hp = 60, bullets = bullets }, { name = "R", hp = 200, bullets = {} },
         seed or 1, G, nil, Weapons.revolver)
+    d.first = nil -- sin el primer turno de un solo disparo (Spec 015 R2.3; test_primer_turno.lua)
+    return d, ev
 end
 -- R1.3: tras una ráfaga de 3 con el rival quemado 2 turnos y una mecha de 2, la quemadura del rival
 -- baja a 1 al empezar su turno y la mecha baja a 1 al empezar el del tirador: 1 por ráfaga, no 3.

@@ -36,7 +36,7 @@ M.ZONES = {
         rect = { x = 22, y = 244, w = 132, h = 84 } },
     { id = "piano", key = "3", name = "PIANO", what = "Tus números", screen = "src.ui.stats_view",
         caption = "Piano: la partitura con tus mejores rachas y tus números",
-        rect = { x = 22, y = 40, w = 128, h = 118 } },
+        rect = { x = 22, y = 124, w = 128, h = 118 } }, -- el cuerpo mide 112: su base cae en M.FLOOR (R8)
     { id = "tablon", key = "4", name = "TABLÓN", what = "Desafío del día", mode = "daily",
         caption = "Tablón: el desafío del día, el mismo reto para todo el día",
         rect = { x = 162, y = 40, w = 98, h = 118 } },
@@ -194,12 +194,13 @@ local function draw_bar(z, F)
     rect("laton_claro", r.x + 25, cy - 7, 4, 3)
 end
 
--- Piano de pared con la partitura de tus números en el atril (D-122).
+-- Piano de pie, con la base en la línea del suelo y la partitura de tus números en el atril (D-122, R8).
 local function draw_piano(z)
     local r = z.rect
     local x, w = r.x + 4, r.w - 8
-    -- caja alta
+    -- caja alta, con su sombra en la pared y en el suelo
     rect("sombra", x + 3, r.y + 3, w, 112, 0.4)
+    rect("sombra", x - 2, r.y + 112, w + 8, 4, 0.5)
     rect("madera_osc", x, r.y, w, 112)
     outline("tinta", x, r.y, w, 112)
     rect("tela_vino_osc", x + 6, r.y + 6, w - 12, 34) -- paño del frente

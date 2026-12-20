@@ -9,6 +9,7 @@ local Looks = require("src.ui.looks")
 local Characters = require("src.data.characters")
 
 local S = {}
+local unpack = unpack or table.unpack
 
 local TMP = "test_guardar_por_personaje_tmp.txt"
 
@@ -95,6 +96,89 @@ function S.test_equipar_con_la_viuda_no_cambia_el_chico()
     end)
 end
 
+-- Spec 015 R6.2: equipar a La Viuda desde la calle, desde la selección y desde el Polvorín no
+-- cambia a los demás, también tras reiniciar (cache de Looks vacía y estado releído del disco).
+function S.test_aspecto_por_personaje_desde_calle_seleccion_y_polvorin_con_reinicio()
+    local Street = require("src.ui.street_view")
+    local Polvorin = require("src.ui.polvorin_view")
+    local function restart() Looks.set(nil) end
+    local function equip_on(view, character, id)
+        for _ = 1, #Characters.order do
+            if Characters.order[view.char_i] == character then break end
+            view:keypressed("e")
+        end
+        t.eq(Characters.order[view.char_i], character, "la pantalla muestra a " .. character)
+        local x = tile(view, id)
+        view.row, view.col = x.row, x.col
+        view:keypressed("return")
+    end
+    local function only_viuda(hat, why)
+        restart()
+        local p = Save.load_progress()
+        t.eq(p.equipped.viuda and p.equipped.viuda.hat, hat, "La Viuda " .. why)
+        for _, id in ipairs(Characters.order) do
+            if id ~= "viuda" then t.eq(p.equipped[id], nil, id .. " sin tocar " .. why) end
+            t.eq(Looks.get(id).hat, id == "viuda" and hat or nil, "Looks de " .. id .. " " .. why)
+        end
+    end
+    with_tmp("version=4\nbest.tahur=9\nunlocked.hat_bombin=1\nunlocked.hat_chistera=1\nunlocked.hat_mapache=1\n", function()
+        -- Calle: letrero de aspectos (sin personaje, abre con el primero)
+        Street:enter(1)
+        local go = catch_switch(function() Street:open_menu("looks") end)
+        t.eq(go.screen, View)
+        View:enter(unpack(go.args, 1, 7))
+        t.eq(go.args[4], "street")
+        equip_on(View, "viuda", "hat_bombin")
+        only_viuda("hat_bombin", "desde la calle")
+        -- Selección: A abre los aspectos con el personaje marcado
+        Select:enter(1)
+        go = catch_switch(function() Select:keypressed("a") end)
+        t.eq(go.screen, View)
+        View:enter(unpack(go.args, 1, 7))
+        for _, id in ipairs({ "chico", "tahur", "juana" }) do
+            equip_on(View, id, "hat_chistera")
+            equip_on(View, "viuda", "hat_bombin")
+        end
+        restart()
+        local p = Save.load_progress()
+        t.eq(p.equipped.viuda.hat, "hat_bombin", "La Viuda conserva el suyo tras vestir a los demás")
+        for _, id in ipairs({ "chico", "tahur", "juana" }) do t.eq(p.equipped[id].hat, "hat_chistera", id) end
+        -- Polvorín: una zona abre la selección en su modo y desde ella los aspectos
+        Polvorin:enter(1)
+        go = catch_switch(function() Polvorin:keypressed("1") end)
+        t.eq(go.screen, Select)
+        Select:enter(unpack(go.args, 1, 7))
+        go = catch_switch(function() Select:keypressed("a") end)
+        View:enter(unpack(go.args, 1, 7))
+        -- Aquí La Viuda lleva Bombín y los otros tres Chistera; el Gorro de mapache no lo lleva nadie,
+        -- así que una escritura compartida desde este camino cambiaría a alguien y se vería.
+        equip_on(View, "viuda", "hat_mapache")
+        restart()
+        p = Save.load_progress()
+        t.eq(p.equipped.viuda.hat, "hat_mapache", "La Viuda cambia desde el Polvorín")
+        for _, id in ipairs({ "chico", "tahur", "juana" }) do
+            t.eq(p.equipped[id].hat, "hat_chistera", id .. " sin tocar desde el Polvorín")
+            t.eq(Looks.get(id).hat, "hat_chistera", "Looks de " .. id .. " desde el Polvorín")
+        end
+        t.eq(Looks.get("viuda").hat, "hat_mapache")
+        -- Reinicio: pantallas nuevas leen cada personaje por separado
+        for _, id in ipairs({ "chico", "tahur", "juana" }) do
+            View:enter(1, "revolver", id)
+            t.truthy(tile(View, "hat_chistera").equipped, id .. " sigue con Chistera")
+            t.eq(tile(View, "hat_mapache").equipped, false, id .. " sin Mapache")
+        end
+        View:enter(1, "revolver", "viuda")
+        t.truthy(tile(View, "hat_mapache").equipped)
+        t.eq(tile(View, "hat_chistera").equipped, false)
+        t.eq(tile(View, "hat_bombin").equipped, false)
+    end)
+    with_tmp("version=4\nbest.tahur=9\nunlocked.hat_bombin=1\n", function()
+        -- cadena completa solo con La Viuda: nadie más cambia
+        View:enter(1, "revolver", "viuda")
+        equip_on(View, "viuda", "hat_bombin")
+        only_viuda("hat_bombin", "tras reiniciar")
+    end)
+end
 function S.test_la_seleccion_abre_con_lo_ultimo_elegido()
     with_tmp("version=4\nbest.chico=7\n", function()
         Select:enter(1)

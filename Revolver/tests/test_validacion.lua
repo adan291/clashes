@@ -96,6 +96,8 @@ function S.test_rasgo_campo_de_tipo_mal_o_desconocido()
         "characters.lua, predicador: en el rasgo 'chain_bonus', 'amount' tiene que ser un número")
     expect(function(d) d.characters.juana.trait.pairs = 1 end,
         "characters.lua, juana: en el rasgo 'cross_rounds', 'pairs' tiene que ser una tabla")
+    expect(function(d) d.characters.viuda.trait.hold = 1 end,
+        "characters.lua, viuda: en el rasgo 'free_forced_reload', 'hold' tiene que ser true o false")
     expect(function(d) d.characters.chico.trait.slott = 1 end,
         "characters.lua, chico: el rasgo 'double_first_slot' no tiene el campo 'slott'")
     expect(function(d) d.characters.juana.trait.pairs.plomo.shield = "1" end,

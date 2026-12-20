@@ -109,7 +109,8 @@ function M.definition(o)
         -- trait en tabla; un rival guardado con el formato viejo (texto y números sueltos) lo
         -- convierte Duel.new (src/rules/traits.lua).
         return { name = o.name, hp = o.hp, max_hp = o.hp, bullets = o.bullets, trait = o.trait,
-            chain_bonus = o.chain_bonus, cross_shield = o.cross_shield, cross_damage = o.cross_damage }
+            chain_bonus = o.chain_bonus, cross_shield = o.cross_shield, cross_damage = o.cross_damage,
+            upgrades = o.photo.upgrades } -- la foto juega con la mejora del Armero (Spec 015 R13)
     end
     local def = {}
     for k, v in pairs(Rivals[o.id]) do def[k] = v end

@@ -49,7 +49,8 @@ end
 
 function S.test_datos_del_umbral()
     t.eq(Characters.viuda.forced_reload_at, 1)
-    t.eq(Characters.viuda.trait_text, "Recarga gratis con 1 bala o ninguna; nunca por voluntad")
+    t.eq(Characters.viuda.trait_text, "Recarga gratis con 1 bala o ninguna, sin girar; nunca por voluntad")
+    t.eq(Characters.viuda.trait.hold, true, "Spec 015 R5.2: cierra sin girar")
     t.eq(Characters.chico.forced_reload_at, nil, "solo La Viuda lleva el campo")
 end
 
@@ -67,6 +68,48 @@ function S.test_con_una_bala_viva_es_obligatoria_y_no_cuesta_el_turno()
     t.eq(#ev, 3)
     t.eq(d.phase, "player", "sigue su turno"); t.eq(d.turn, turn); t.eq(d.spins_left, spins)
     t.truthy(d:can_fire() and not d:can_reload())
+end
+
+-- Spec 015 R5.2 (D-169): con el revólver su recarga gratis cierra sin girar, sin gastar giros ni
+-- sacar números del generador, y el puntero queda en la recámara 1.
+function S.test_revolver_recarga_gratis_sin_girar()
+    for _, live in ipairs({ 1, 0 }) do
+        local d = viuda(nil, Weapons.revolver)
+        leave_live(d.player.cylinder, live)
+        d.player.cylinder.pointer = 4
+        local spins = d.spins_left
+        local lo = d:player_reload_start()
+        t.truthy(d:trait_holds_reload(), "su recarga gratis cierra sin girar")
+        t.truthy(not d:can_hold_spin(), "sin botón de pagar el cierre: ya es gratis")
+        local state = d.rng:get_state()
+        local ev = assert(d:player_reload_close(lo))
+        t.eq(ev[2].type, "spin"); t.eq(ev[2].held, true); t.eq(ev[2].free, true); t.eq(ev[2].slot, 1)
+        t.eq(d.player.cylinder.pointer, 1, "puntero en la recámara 1")
+        t.eq(d.spins_left, spins, "no gasta giros")
+        t.eq(d.rng:get_state(), state, "sin tiradas")
+        t.eq(d.phase, "player", "sigue su turno")
+    end
+    -- Pedir además el cierre sin girar no cuesta nada.
+    local d = viuda(nil, Weapons.revolver)
+    leave_live(d.player.cylinder, 1)
+    local spins = d.spins_left
+    assert(d:player_reload_close(d:player_reload_start(), { hold = true }))
+    t.eq(d.spins_left, spins); t.eq(d.player.cylinder.pointer, 1)
+end
+
+-- Sin hold en el rasgo (como antes de la Spec 015) la recarga gira.
+function S.test_sin_hold_gira_como_antes()
+    local c = Characters.viuda
+    local trait = { kind = c.trait.kind, at = c.trait.at }
+    local d = Duel.new({ name = c.name, hp = c.hp, trait = trait, bullets = c.bullets, bandolier = c.bandolier },
+        dummy(), 1, Weapons.revolver)
+    leave_live(d.player.cylinder, 1)
+    local lo = d:player_reload_start()
+    t.truthy(not d:trait_holds_reload())
+    local state = d.rng:get_state()
+    local ev = assert(d:player_reload_close(lo))
+    t.eq(ev[2].type, "spin"); t.eq(ev[2].held, nil)
+    t.truthy(d.rng:get_state() ~= state, "gira con el generador")
 end
 
 function S.test_con_cero_balas_no_lleva_live_left()

@@ -13,11 +13,9 @@ function M.inside(b, x, y)
     return x ~= nil and x >= b.x and x < b.x + b.w and y >= b.y and y < b.y + b.h
 end
 
--- Ventana -> lienzo. Sin gráficos (pruebas) se supone la ventana de 1280x720.
+-- Ventana -> lienzo. Sin gráficos (pruebas) se supone la ventana de 1280x720 (Canvas.window_size).
 function M.to_canvas(x, y)
-    local w, h = 1280, 720
-    if love.graphics then w, h = love.graphics.getDimensions() end
-    return Canvas.to_canvas(x, y, w, h)
+    return Canvas.point(x, y)
 end
 
 function M.color(name, a)

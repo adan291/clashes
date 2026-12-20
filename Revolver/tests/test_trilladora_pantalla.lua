@@ -74,6 +74,7 @@ function S.test_bot_en_turno_caliente()
     local function hot_duel()
         local d = Duel.new({ name = "P", hp = 30, bullets = rep("plomo", 6) }, { name = "R", hp = 60, bullets = {} },
             1, G, nil, Weapons.revolver)
+        d.first = nil -- sin el primer turno de un solo disparo (Spec 015 R2.3)
         d:player_fire(); d:rival_turn()
         t.truthy(d:can_wait())
         return d
@@ -162,8 +163,8 @@ end
 function S.test_textos_de_la_seleccion()
     t.truthy(G.pro:find("9 recámaras", 1, true), G.pro)
     t.truthy(not G.con:find("3 turnos", 1, true), G.con)
-    t.truthy(G.con:find("Punta fina: " .. tostring(-G.damage_mod) .. " de daño menos", 1, true), G.con)
-    t.truthy(G.con:find("calienta", 1, true), G.con)
-    t.truthy(G.con:find(tostring(-G.max_hp_mod) .. " de salud menos", 1, true), "la salud del arma: " .. G.con)
+    t.truthy(G.con:find("Punta fina: -" .. tostring(-G.damage_mod) .. " por impacto", 1, true), G.con)
+    t.truthy(G.con:find("Calienta", 1, true), G.con)
+    t.truthy(G.con:find("-" .. tostring(-G.max_hp_mod) .. " salud", 1, true), "la salud del arma: " .. G.con)
 end
 return S

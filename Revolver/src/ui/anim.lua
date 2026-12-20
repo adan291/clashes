@@ -60,6 +60,9 @@ M.STEP = {
     shield_break = 0.35,
     pointer_skip = 0.35,
     lever = 0.45,       -- palanca (Spec 013 R4.8): pausa para ver la recámara saltada
+    cut = 0.45,         -- Corte de El Tahúr (Spec 015 R4.2): pausa para ver dónde queda el puntero
+    lasso_resist = 0.40, -- Respiro (Spec 015 R1.3): pausa para leer que el Lazo no sujeta
+    first_turn_limit = 0.40, -- primer turno (Spec 015 R2.3): pausa para leer el rótulo
 }
 M.BIG_HIT = 4
 M.ADVANCE = { delay = 0.15, dur = 0.25 } -- el tambor pasa a la recámara siguiente tras disparar
@@ -94,6 +97,7 @@ local function snapshot(f)
         next_bonus = f.next_bonus,
         dodge = f.dodge or false,
         lassoed = f.lassoed or false,
+        lasso_free = f.lasso_free or false, -- Respiro (Spec 015 R1.3): el Lazo que le llegue no le sujeta
         pointer = f.cylinder.pointer,
     }
 end
@@ -320,12 +324,13 @@ function M:apply(ev)
             f.slots[i] = ev.bullets[i] or false
             f.spent[i] = false
         end
+        f.lasso_free = false -- la recarga acaba el respiro del Lazo
         self:float(ev.who, "status", "recarga")
         self:set_pose(ev.who, "reload")
     elseif t == "fire" then
         sh[ev.who].pointer = wrap(self, ev.slot + 1, ev.who)
         self:float(ev.who, "name", Text.bullet_name(ev.bullet), ev.bullet)
-        if ev.lassoed then sh[ev.who].lassoed = false end
+        if ev.lassoed then sh[ev.who].lassoed = false else sh[ev.who].lasso_free = false end
         if ev.bullet and not ev.lassoed then -- vacía o enlazada: sin fogonazo ni sacudida, solo el clic
             self.muzzle[ev.who] = 1
             self:add_trauma(0.12)
@@ -371,6 +376,7 @@ function M:apply(ev)
     elseif t == "click" then
         local who = ev.source or self.actor
         self:float(who, "click", ev.lasso and "clic: lazo" or "clic")
+        if ev.lasso then sh[who].lasso_free = true end -- suelto hasta su siguiente disparo real
     elseif t == "shield" then
         sh[ev.target].shield = sh[ev.target].shield + ev.amount
         self:float(ev.target, "shield", "+" .. ev.amount .. " escudo")
@@ -384,6 +390,12 @@ function M:apply(ev)
     elseif t == "lasso" then
         sh[ev.target].lassoed = true
         self:float(ev.target, "status", "enlazado")
+    elseif t == "lasso_resist" then
+        -- Respiro (Spec 015 R1.3, D-166): el Lazo hace su daño pero no sujeta.
+        self:float(ev.target, "status", "se suelta")
+    elseif t == "first_turn_limit" then
+        -- Primer turno (Spec 015 R2.3, D-167): quien empieza solo dispara una recámara.
+        self:float(ev.who, "status", "un solo disparo")
     elseif t == "shield_lost" then
         sh[ev.target].shield = 0
         self:float(ev.target, "status", "pierde el escudo")
@@ -406,6 +418,15 @@ function M:apply(ev)
         self.landed[ev.who] = { slot = ev.slot, t = 0 }
         self:float(ev.who, "status", "palanca")
         self:rotate(ev.who, wrap(self, ev.slot + 1, ev.who), M.ADVANCE.dur, 0, M.ADVANCE.delay)
+    elseif t == "cut" then
+        -- Corte de El Tahúr (Spec 015 R4.2): el tambor pasa a la recámara elegida sin disparar; con
+        -- caños independientes solo el rótulo.
+        if not ev.swap then
+            sh[ev.who].pointer = wrap(self, ev.to, ev.who)
+            self.landed[ev.who] = { slot = ev.to, t = 0 }
+            self:rotate(ev.who, wrap(self, ev.to, ev.who), M.ADVANCE.dur, 0, M.ADVANCE.delay)
+        end
+        self:float(ev.who, "status", "corte")
     elseif t == "burn" then
         sh[ev.target].burn_turns = ev.turns
         self:float(ev.target, "status", "quemado")

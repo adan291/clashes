@@ -24,7 +24,7 @@ return {
     order = { "mecha_corta", "nudo", "salto_plata" },
     mecha_corta = { bullet = "dinamita", neighbor = "fuego", side = "before", effect = "fuse_turns", fuse_turns = 1,
         weapons = {
-            gatling = { effect = "burn_turns", burn_turns = 3 }, -- R3.3: la quemadura dura 3 turnos
+            gatling = { effect = "burn_turns", burn_turns = 4 }, -- R3.3: la quemadura dura 4 turnos (3 hasta D-177, con el Fuego a 2)
             shotgun = { volley_only = true }, -- R3.4: solo en descarga doble
         } },
     nudo = { bullet = "punta_hueca", neighbor = "lazo", side = "before", effect = "shield_break" },

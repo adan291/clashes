@@ -107,7 +107,8 @@ local function fighter_def(side, load)
     local c, w = Characters[photo.character], Weapons[photo.weapon]
     local hp = Health.max({ character = c, weapon = w })
     return { name = side.name, hp = hp, max_hp = hp, bullets = load, bandolier = copy_list(photo.bandolier.bullets),
-        trait = c.trait } -- con sus números (src/rules/traits.lua)
+        trait = c.trait, -- con sus números (src/rules/traits.lua)
+        upgrades = photo.upgrades } -- mejora del Armero de la foto (Spec 015 R13)
 end
 
 -- Creación ----------------------------------------------------------------------------------------

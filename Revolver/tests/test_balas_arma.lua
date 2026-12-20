@@ -27,6 +27,7 @@ local function duel(bullets, weapon, opts)
         forced_reload_at = opts.forced_reload_at }
     local r = { name = "R", hp = 60, bullets = opts.rival or fill({}, w.capacity, "fogueo"), behavior = opts.behavior }
     local d = Duel.new(p, r, opts.seed or 1, w, nil, w)
+    d.first = nil -- sin el primer turno de un solo disparo (Spec 015 R2.3; test_primer_turno.lua)
     if d:can_choose_spin() then d:player_choose_spin(1) end
     d.player.cylinder.pointer = 1
     return d
@@ -49,7 +50,7 @@ local function effects(events, effect)
 end
 
 function S.test_datos()
-    t.eq(BulletData.postas.damage, 2); t.eq(BulletData.postas.hits_double, 3)
+    t.eq(BulletData.postas.damage, 2); t.eq(BulletData.postas.hits_double, 2)
     t.eq(BulletData.cierre.damage, 2)
     t.eq(BulletData.metralla.damage, 2); t.eq(BulletData.metralla.burn_turns, 2); t.eq(BulletData.metralla.burn_damage, 2)
     t.eq(BulletData.trebol.damage, 4); t.eq(BulletData.trebol.refund_spins, 1)
@@ -65,18 +66,17 @@ function S.test_postas_con_un_cano_un_impacto()
     t.eq(d.rival.hp, 58)
 end
 
-function S.test_postas_en_descarga_doble_tres_impactos_con_escudo_por_impacto()
+function S.test_postas_en_descarga_doble_dos_impactos_con_escudo_por_impacto()
     local d = duel({ "postas", "plomo" }, "shotgun")
     d.rival.shield = 4
     local ev = d:player_fire_slots({ 1, 2 })
     local fx = effects(ev, "triple")
-    t.eq(#fx, 1); t.eq(fx[1].who, "player"); t.eq(fx[1].bullet, "postas"); t.eq(fx[1].hits, 3)
+    t.eq(#fx, 1); t.eq(fx[1].who, "player"); t.eq(fx[1].bullet, "postas"); t.eq(fx[1].hits, 2)
     local hits = of_type(ev, "damage", "postas")
-    t.eq(#hits, 3)
+    t.eq(#hits, 2)
     t.eq(hits[1].absorbed, 2); t.eq(hits[1].amount, 0)
     t.eq(hits[2].absorbed, 2); t.eq(hits[2].amount, 0)
-    t.eq(hits[3].absorbed, 0); t.eq(hits[3].amount, 2)
-    t.eq(d.rival.hp, 60 - 2 - 4, "2 de las Postas y 4 del Plomo")
+    t.eq(d.rival.hp, 60 - 4, "las Postas, en el escudo; 4 del Plomo")
 end
 
 function S.test_postas_con_el_chico_cada_resolucion_mira_la_descarga()
@@ -86,8 +86,8 @@ function S.test_postas_con_el_chico_cada_resolucion_mira_la_descarga()
     t.eq(#effects(ev, "triple"), 0)
     d = duel({ "postas", "plomo" }, "shotgun", { trait = "double_first_slot" })
     ev = d:player_fire_slots({ 1, 2 })
-    t.eq(#effects(ev, "triple"), 2, "descarga doble: cada resolución hace sus 3 impactos")
-    t.eq(#of_type(ev, "damage", "postas"), 6)
+    t.eq(#effects(ev, "triple"), 2, "descarga doble: cada resolución hace sus 2 impactos")
+    t.eq(#of_type(ev, "damage", "postas"), 4)
 end
 
 function S.test_postas_en_otro_tambor()
@@ -97,7 +97,7 @@ function S.test_postas_en_otro_tambor()
     d = duel({ "postas", "plomo", "plomo" }, "gatling")
     ev = d:player_fire()
     t.eq(#effects(ev, "triple"), 1, "ráfaga de 3 recámaras: descarga de varias")
-    t.eq(#of_type(ev, "damage", "postas"), 3)
+    t.eq(#of_type(ev, "damage", "postas"), 2)
 end
 
 -- Cierre --------------------------------------------------------------------------------------------

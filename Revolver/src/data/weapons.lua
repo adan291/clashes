@@ -114,7 +114,7 @@ M.gatling = {
     unlock_streak = 10,
     name = "Trilladora",
     pro = "9 recámaras y cada disparo resuelve 3 balas seguidas.",
-    con = "Se calienta: tras disparar, el turno siguiente esperas o recargas. Punta fina: 1 de daño menos por impacto. 6 de salud menos.",
+    con = "Calienta: al turno siguiente esperas o recargas. Punta fina: -1 por impacto. -6 salud.",
 }
 
 M.default = "revolver"

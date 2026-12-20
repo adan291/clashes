@@ -178,7 +178,7 @@ function S.test_esquiva_anula_la_quemadura_al_empezar_el_turno()
     t.eq(find(ev, "damage", { target = "player", cause = nil }).dodged, 2, "el impacto del Fuego anulado")
     t.eq(find(ev, "damage", { cause = "burn" }).amount, 2, "la quemadura se pone igual y hace su tick")
     t.eq(d.player.hp, 18)
-    t.eq(d.player.burn_turns, 1)
+    t.eq(d.player.burn_turns, 2)
     -- con una Esquiva pendiente, la quemadura del inicio de turno también la gasta
     local d2 = duel(PLOMOS, NONE)
     d2.player.dodge = true

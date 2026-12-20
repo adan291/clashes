@@ -165,6 +165,7 @@ end
 
 function S.test_mecha_corta_en_los_dos_canos()
     local d = Duel.new(def({ "fuego", "dinamita" }), def({ false, false }, 99), 1, Weapons.shotgun)
+    d.first = nil -- sin el primer turno de un solo disparo (Spec 015 R2.3)
     local events = d:player_fire_slots({ 1, 2 })
     local combo = find(events, function(ev) return ev.type == "combo" end)
     t.truthy(combo, "el caño izquierdo va justo antes del derecho")
@@ -323,6 +324,7 @@ end
 function S.test_combos_en_la_rafaga_de_la_trilladora()
     local load = { "fuego", "dinamita", "plata", false, false, "plomo", "plomo", "plomo", "plomo" }
     local d = Duel.new(def(load), def({ false, false, false, false, false, false, false, false, false }, 99), 1, Weapons.gatling)
+    d.first = nil -- sin el primer turno de un solo disparo (Spec 015 R2.3)
     t.eq(d.player.cylinder.pointer, 1)
     local events = d:player_fire()
     local combos = of_type(events, "combo")

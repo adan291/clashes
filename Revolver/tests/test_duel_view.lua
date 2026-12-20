@@ -176,16 +176,16 @@ function S.test_rebote_pendiente_en_panel()
     v:skip()
     local d = run.duel
     t.eq(d.phase, "player", "vuelve tu turno")
-    t.eq(d.player.next_bonus, 4, "Rebote pendiente")
+    t.eq(d.player.next_bonus, 2, "Rebote pendiente")
     t.eq(d.player.cylinder.pointer, 5)
     local text = DuelView.panel_texts(v).now
-    t.eq(text, "Plomo: 8 de daño (4 +4 Rebote)")
+    t.eq(text, "Plomo: 6 de daño (4 +2 Rebote)")
     -- el número es el del disparo real
     local Preview = require("src.rules.preview")
     local copy = Preview.deep_copy(d.player)
     local target = Preview.deep_copy(d.rival)
     local Duel = require("src.rules.duel")
-    t.eq(raw_damage(Duel.resolve_shot(copy, target, "plomo", 5, 0), "player"), 8)
+    t.eq(raw_damage(Duel.resolve_shot(copy, target, "plomo", 5, 0), "player"), 6)
 end
 
 -- R3.5: mientras se anima el intercambio, el panel sale del modelo animado y sin previsión.
@@ -205,8 +205,8 @@ function S.test_sin_prevision_durante_la_animacion()
     end
     t.truthy(seen, "se ha visto el Plomo actual durante la animación")
     t.truthy(not v:busy(), "la animación termina")
-    t.eq(DuelView.panel_texts(v).now, "Plomo: 8 de daño (4 +4 Rebote)", "con la animación parada, la previsión")
-    t.eq(run.duel.player.next_bonus, 4)
+    t.eq(DuelView.panel_texts(v).now, "Plomo: 6 de daño (4 +2 Rebote)", "con la animación parada, la previsión")
+    t.eq(run.duel.player.next_bonus, 2)
 end
 
 -- R2.10: cada opción de El Tahúr da la previsión de esa recámara (Rebote pendiente: +2).
@@ -271,6 +271,7 @@ function S.test_ahora_de_la_trilladora_es_un_disparo()
     v:enter(run, {}, 3)
     v:skip()
     local d = run.duel
+    d.first = nil -- sin el primer turno de un solo disparo (Spec 015 R2.3)
     t.eq(DuelView.volley_size(d), 3)
     local texts = DuelView.panel_texts(v)
     t.truthy(texts.now:find("^Un disparo de 3: .+ %+ .+ %+ .+$"), texts.now)

@@ -140,9 +140,9 @@ end
 function S.test_chico_rebote_en_recamara_1_aprovecha_su_propio_bonus()
     local d = chico_duel({ "rebote" })
     d:player_fire()
-    -- 2 de daño, después 2 + 4 de bonus, y deja otro bonus.
-    t.eq(d.rival.hp, 12)
-    t.eq(d.player.next_bonus, 4)
+    -- 2 de daño, después 2 + 2 de bonus, y deja otro bonus.
+    t.eq(d.rival.hp, 14)
+    t.eq(d.player.next_bonus, 2)
 end
 
 function S.test_chico_fogueo_en_recamara_1_suma_escudo()

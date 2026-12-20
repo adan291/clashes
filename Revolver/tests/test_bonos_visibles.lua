@@ -105,8 +105,8 @@ function S.test_rebote_pendiente_en_ahora()
         run.duel:rival_turn()
     end }
     local text, real, run = now_and_real("chico", CHICO, o)
-    t.eq(run.duel.player.next_bonus, 4, "Rebote pendiente")
-    t.eq(real, 8, "disparo real")
+    t.eq(run.duel.player.next_bonus, 2, "Rebote pendiente")
+    t.eq(real, 6, "disparo real")
     check(text, real, { "Rebote" }, "Ahora con Rebote pendiente")
 end
 
@@ -159,11 +159,11 @@ function S.test_saloon_en_ahora()
     check(text, real, { "+2", "Saloon" }, "Ahora con Saloon")
 end
 
--- 1.9: "Luego" en el duelo, la bala que recibe el +4 del Rebote actual.
+-- 1.9: "Luego" en el duelo, la bala que recibe el +2 del Rebote actual.
 function S.test_luego_tras_rebote()
     local run, events = make("chico", CHICO, { pointer = 4 })
     local texts = DuelView.panel_texts(view_of(run, events))
-    t.truthy(has(texts.later, "+4"), "Luego debe marcar +4 (texto: \"" .. tostring(texts.later) .. "\")")
+    t.truthy(has(texts.later, "+2"), "Luego debe marcar +2 (texto: \"" .. tostring(texts.later) .. "\")")
 end
 
 -- 1.9: intención del rival con bonus de Rebote pendiente.
@@ -228,7 +228,7 @@ end
 function S.test_carga_bala_tras_rebote()
     local info = load_info(5)
     t.eq(info.id, "plomo")
-    t.truthy(has(info.desc, "+4"), "carga, recámara 5: debe decir +4 (texto: \"" .. tostring(info.desc) .. "\")")
+    t.truthy(has(info.desc, "+2"), "carga, recámara 5: debe decir +2 (texto: \"" .. tostring(info.desc) .. "\")")
     t.truthy(has(info.desc, "recámara 4"), "carga, recámara 5: debe nombrar la recámara 4 (texto: \"" .. tostring(info.desc) .. "\")")
 end
 

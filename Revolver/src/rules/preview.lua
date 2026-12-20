@@ -10,7 +10,8 @@
 --   { lassoed = true, slot }  el tirador está enlazado: el disparo será un clic
 --   { click = true, slot }    recámara vacía o gastada
 --   { bullet, slot, hits = { { raw, absorbed, dodged, parts } }, total, twice, chain, saloon,
---     rebote, plata, dead, shielded, shield, heal, fuse }
+--     rebote, plata, dead, shielded, shield, heal, fuse, lasso_resist }
+-- lasso_resist = true si la bala lleva Lazo y el blanco está suelto (Respiro, Spec 015 R1.3).
 -- raw = daño bruto del impacto (amount + absorbed + dodged); total = suma de raw. twice = el doble
 -- de El Chico se resuelve dos veces. chain y saloon = lo que suman (nil si no aplican). rebote =
 -- bonus de Rebote gastado. weapon y weapon_name = daño por arma del primer impacto que lo lleva y su
@@ -55,6 +56,8 @@ local function summarize(events, shooter_side, bullet, slot)
                 if p.plata and s.plata == nil then s.plata, s.dead = p.plata, p.dead end
                 if p.shielded ~= nil and s.shielded == nil then s.shielded = p.shielded end
             end
+        elseif ev.type == "lasso_resist" then
+            s.lasso_resist = true -- Respiro (Spec 015 R1.3): el blanco está suelto, el Lazo no sujeta
         elseif ev.type == "trait" and ev.trait == "double_first_slot" then
             s.twice = true
         elseif ev.type == "trait" and ev.trait == "chain_bonus" then
@@ -99,13 +102,15 @@ function M.volley(duel, side, n)
     local shooter = deep_copy(duel:fighter(side))
     local target = deep_copy(duel:fighter(side == "player" and "rival" or "player"))
     n = Duel.volley_count(shooter.cylinder, n or 1)
+    local cap = duel:first_turn_cap(side) -- primer turno (Spec 015 R2.3): se recorta como el disparo
+    if cap then n = math.min(n, cap) end
     local out = { count = n, shots = {}, total = 0, absorbed = 0, dodged = 0 }
     for k = 1, n do
         local events = Duel.shot_events(shooter, target, k, n)
         local fire = events[1]
         local s = summarize(events, shooter.side, fire.bullet, fire.slot)
         out.shots[k] = { slot = fire.slot, bullet = fire.bullet, spent = fire.was_spent or false,
-            lassoed = fire.lassoed or false, total = s.total }
+            lassoed = fire.lassoed or false, total = s.total, lasso_resist = s.lasso_resist }
         out.total = out.total + s.total
         for _, h in ipairs(s.hits) do
             out.absorbed = out.absorbed + (h.absorbed or 0)
@@ -120,7 +125,7 @@ end
 
 -- Preview.plan(bullets, opts): modificadores por orden del tambor y nominal de cada recámara, para
 -- la carga y para "Luego"/"Después". No es un pronóstico del duelo: supone una vuelta en orden.
--- bullets: lista de recámaras (id o false). opts = { trait, chain_bonus, bonus = {bullet_id, amount},
+-- bullets: lista de recámaras (id o false). opts = { trait, chain_bonus, bonus = {bullet_id, amount}, upgrades = { bala = suma } (Armero),
 -- spent = { [i] = true }, target_shield } (todo opcional; target_shield 0 por defecto).
 -- Devuelve una lista del tamaño del tambor: false en recámaras vacías o gastadas; en las demás
 --   { slot, bullet, rebote_from, rebote, chain, saloon, twice, weapon, dead, gives_to, nominal }
@@ -175,6 +180,7 @@ function M.plan(bullets, opts)
                 side = "player", hp = 1, max_hp = BIG_HP, shield = 0, burn_turns = 0, fuses = {},
                 next_bonus = from[i] and Effects.find("rebote", "next_bonus").amount or 0,
                 trait = opts.trait, chain_bonus = opts.chain_bonus, bonus = opts.bonus,
+                upgrades = opts.upgrades, -- mejoras del Armero (Spec 015 R13)
                 last_fired = prev == id and id or nil, dodge = false, lassoed = false,
                 cylinder = opts.cylinder, weapon_id = opts.weapon,
                 damage_mod = opts.damage_mod or (w and w.damage_mod) or 0,

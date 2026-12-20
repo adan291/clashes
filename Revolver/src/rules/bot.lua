@@ -29,6 +29,7 @@ local Combos = require("src.rules.combos")
 local Rng = require("src.rules.rng")
 local Matchmaking = require("src.rules.matchmaking")
 local Health = require("src.rules.health")
+local Preview = require("src.rules.preview")
 
 local M = {}
 
@@ -91,29 +92,43 @@ function M.with_values(values, fn)
     return a
 end
 
+-- Valor de una bala en el duelo: con el rival suelto (Respiro, Spec 015 R1.3) una bala con Lazo
+-- vale solo su daño, en proporción al Plomo (el Lazo vale 0).
+-- side (por defecto "player"): de quién es la bala; el Respiro mira al otro lado.
+local function duel_value(duel, bullet, side)
+    local foe = (side or "player") == "player" and duel.rival or duel.player
+    if bullet and foe.lasso_free and Effects.find(bullet, "lasso") then
+        local d = Effects.find(bullet, "damage")
+        return d and M.value("plomo") * d.amount / Effects.find("plomo", "damage").amount or 0
+    end
+    return M.value(bullet)
+end
+M.duel_value = duel_value
+
 local function current_value(duel)
-    return M.value(duel.player.cylinder:peek(0))
+    return duel_value(duel, duel.player.cylinder:peek(0))
 end
 
 -- El Tahúr en fase "choose": la opción cuya bala vale más (gastada vale como vacía).
 function M.choose_spin(duel)
     local a, b = duel.spin_options[1], duel.spin_options[2]
     local cyl = duel.player.cylinder
-    local va, vb = M.value(cyl:live(a)), M.value(cyl:live(b))
+    local va, vb = duel_value(duel, cyl:live(a)), duel_value(duel, cyl:live(b))
     return duel:player_choose_spin(vb > va and 2 or 1)
 end
 
 -- Balas cuyo único efecto es el daño directo: si el escudo lo absorbe todo, el disparo no sirve.
 -- Fuego (quemadura), Rebote (bonus), Dinamita (mecha) y Fogueo (escudo propio) siempre hacen algo.
-local function direct_damage(duel, bullet)
+local function direct_damage(duel, bullet, side)
     local d = Effects.find(bullet, "damage")
-    local p = duel.player
+    local p = (side or "player") == "player" and duel.player or duel.rival
+    local foe = p == duel.player and duel.rival or duel.player
     local bonus = p.next_bonus or 0
     local mod = p.damage_mod or 0
     if bullet == "plomo" then return with_mod(d.amount, mod) + bonus end
     if bullet == "doble" then return with_mod(d.amount, mod) * d.hits + bonus end
     if bullet == "punta_hueca" then
-        return with_mod(duel.rival.shield > 0 and d.amount or d.no_shield, mod) + bonus
+        return with_mod(foe.shield > 0 and d.amount or d.no_shield, mod) + bonus
     end
     if bullet == "plata" then
         local cyl = p.cylinder
@@ -188,11 +203,12 @@ end
 -- duelo. Una bala de solo daño directo que el escudo del rival absorbería entera vale 0 (Punta
 -- hueca con escudo, por ejemplo). No toca el duelo.
 M.LEVER_GAIN = 2
-local function value_now(duel, bullet)
+local function value_now(duel, bullet, side)
     if not bullet then return 0 end
-    local dmg = direct_damage(duel, bullet)
-    if dmg and dmg <= duel.rival.shield then return 0 end
-    return M.value(bullet)
+    local foe = (side or "player") == "player" and duel.rival or duel.player
+    local dmg = direct_damage(duel, bullet, side)
+    if dmg and dmg <= foe.shield then return 0 end
+    return duel_value(duel, bullet, side)
 end
 
 function M.want_lever(duel)
@@ -201,6 +217,70 @@ function M.want_lever(duel)
     local now = cyl:peek(0)
     if not now then return true end
     return value_now(duel, cyl:peek(1)) - value_now(duel, now) >= M.LEVER_GAIN
+end
+
+-- Corte de El Tahúr (Spec 015 R4.2, heurística del bot, no regla). Con caños independientes: lo
+-- usa si va a descargar los dos y al revés hacen más (daño al rival, escudo propio, mechas y
+-- Rebote pendiente, resueltos sobre copias con Duel.shot_events). Si no: con la misma lógica que
+-- la Palanca, sobre las recámaras del disparo (shots_per_fire desde el puntero): corta hacia la
+-- dirección que vale más si las de ahora no valen nada o la otra vale al menos LEVER_GAIN más.
+-- Devuelve dir (1 o -1) o nil. No toca el duelo.
+local function barrels_score(duel, order)
+    local s, t = Preview.deep_copy(duel.player), Preview.deep_copy(duel.rival)
+    local hp, shield = t.hp, s.shield
+    local together = {}
+    for _, slot in ipairs(order) do together[slot] = true end
+    for k, slot in ipairs(order) do
+        Duel.shot_events(s, t, k, #order, slot, #order >= 2 and together or nil)
+        if s.hp <= 0 or t.hp <= 0 then break end
+    end
+    local fuses = 0
+    for _, f in ipairs(s.fuses) do fuses = fuses + f.damage / math.max(f.turns, 1) end
+    return (hp - t.hp) + (s.shield - shield) + fuses + (s.next_bonus or 0)
+end
+
+-- Corte que mueve el puntero de `side`, con la lógica de la Palanca. targets[dir]: recámara a la
+-- que iría el puntero con dir (nil si no cabe). Lo usan el bot y la IA de las fotos (Duel.rival_cut).
+function M.pointer_cut(duel, side, targets)
+    local f = duel:fighter(side)
+    local cyl = f.cylinder
+    local w = side == "player" and duel.player_weapon or duel.rival_weapon
+    local per = w.shots_per_fire or 1
+    local function window(start)
+        local v = 0
+        for k = 0, per - 1 do
+            local i = start + k
+            if cyl.circular then i = (i - 1) % cyl:size() + 1 elseif i > cyl:size() then break end
+            v = v + value_now(duel, cyl:live(i), side)
+        end
+        return v
+    end
+    local now = window(cyl.pointer)
+    local best, dir = now, nil
+    for _, d in ipairs({ 1, -1 }) do
+        local to = targets[d]
+        if to then
+            local v = window(to)
+            if v > best then best, dir = v, d end
+        end
+    end
+    if dir and (now == 0 or best - now >= M.LEVER_GAIN) then return dir end
+    return nil
+end
+
+function M.want_cut(duel)
+    if not duel:can_cut() then return nil end
+    local p = duel.player
+    local cyl = p.cylinder
+    if p.barrels then
+        if not duel:can_fire_all() then return nil end
+        local order, back = {}, {}
+        for slot = 1, cyl:size() do
+            if cyl:live(slot) then order[#order + 1] = slot; table.insert(back, 1, slot) end
+        end
+        return barrels_score(duel, back) > barrels_score(duel, order) and 1 or nil
+    end
+    return M.pointer_cut(duel, "player", { [1] = duel:cut_target(1), [-1] = duel:cut_target(-1) })
 end
 
 -- Medida del giro voluntario (Spec 013 R6.2), solo durante play_run: suma en spin_probe si el giro
@@ -247,6 +327,9 @@ function M.player_step(duel)
         end
         return duel:player_wait()
     end
+    -- Corte de El Tahúr (Spec 015 R4.2) antes que la Palanca: no gasta la bala. El turno sigue.
+    local cut = M.want_cut(duel)
+    if cut then add(duel:player_cut(cut)) end
     if M.want_lever(duel) then add(duel:player_lever()) end -- el turno sigue (Spec 013 R4.1)
     if M.want_reload(duel) then
         add(M.reload(duel))
@@ -270,14 +353,25 @@ function M.shots(duel)
     return nil
 end
 
+-- Mensaje del corte de seguridad de play_duel (Spec 015 R3.2 c): dónde pasó y la carga del tambor.
+local function stuck_message(duel, where)
+    where = where or {}
+    local cyl, load = duel.player.cylinder, {}
+    for i = 1, cyl:size() do load[i] = cyl:get(i) or "-" end
+    return string.format("el duelo del bot no termina (personaje %s, arma %s, rival %s, semilla %s, carga %s)",
+        tostring(where.character), tostring(where.weapon), tostring(where.rival), tostring(where.seed),
+        table.concat(load, ","))
+end
+
 -- Juega el duelo actual de la partida hasta el final. Devuelve los eventos.
 -- rng: si se pasa, juega el bot aleatorio (M.random) con ese generador.
-function M.play_duel(duel, rng)
+-- where (opcional): { character, weapon, rival, seed } para el mensaje del corte de seguridad.
+function M.play_duel(duel, rng, where)
     local all = {}
     local guard = 0
     while not duel:is_over() do
         guard = guard + 1
-        if guard > 1000 then error("el duelo del bot no termina") end
+        if guard > 1000 then error(stuck_message(duel, where)) end
         local ev
         if duel.phase == "player" or duel.phase == "choose" or duel.phase == "incident" then
             ev = rng and M.random.player_step(duel, rng) or M.player_step(duel)
@@ -419,6 +513,25 @@ function decide.enterrador(run, ev, cfg)
     return { remove = worst_positions(b:list(), 1)[1] }
 end
 
+-- Armero (Spec 015 R13, provisional): mejora la primera bala de `order` que aún no tiene si lleva
+-- ARMERO_MIN_COPIES o más en la cartuchera, y la paga con la peor bala que no sea fija si no vale más
+-- que la mejorada (nunca con salud máxima). Si no, pasa.
+M.ARMERO_MIN_COPIES = 4
+function decide.armero(run, ev, cfg)
+    local b = run.bandolier
+    if b:size() <= cfg.min_size then return nil end
+    local list = b:list()
+    for _, id in ipairs(cfg.order) do
+        if not run.upgrades[id] and b:count(id) >= M.ARMERO_MIN_COPIES then
+            local pos = worst_positions(list, 1)[1]
+            if pos and M.value(list[pos]) <= M.value(id) then
+                return { upgrade = id, pay_bullet = pos }
+            end
+            return nil
+        end
+    end
+    return nil
+end
 -- Decide en el evento sin tocar la partida (fase "event"). Devuelve la elección o nil para pasar.
 function M.event_choice(run)
     local ev = run:event_info()
@@ -494,6 +607,11 @@ function R.player_step(duel, rng)
     end
     -- Palanca (Spec 013 R4.9): la mitad de las veces que puede.
     if duel:can_lever() and rng:random(2) == 1 then add(duel:player_lever()) end
+    -- Corte de El Tahúr (Spec 015 R4.2): la mitad de las veces que puede, en una dirección al azar.
+    if duel:can_cut() and rng:random(2) == 1 then
+        local dir = rng:random(2) == 1 and 1 or -1
+        if duel:can_cut(dir) then add(duel:player_cut(dir)) end
+    end
     if duel:must_reload() or duel:can_wait() then
         local lo = duel:player_reload_start()
         place_all(lo, R.load(duel.player.bandolier, lo:size(), rng))
@@ -546,6 +664,10 @@ function R.choose_event(run, rng)
     elseif ev.id == "saloon" then
         local list = b:list()
         choice = rng:random(2) == 1 and { heal = true } or { bonus = list[rng:random(#list)] }
+    elseif ev.id == "armero" then
+        local order = EventData.armero.order
+        choice = { upgrade = order[rng:random(#order)] }
+        if rng:random(2) == 1 then choice.pay_hp = true else choice.pay_bullet = rng:random(b:size()) end
     else
         choice = { remove = rng:random(b:size()) }
     end
@@ -646,6 +768,39 @@ local function last_loaded_up(seq, weapon)
     end
 end
 
+-- Daño que hace la bala id por su cuenta (damage por impactos, mecha, quemadura); 0 si no hace.
+local function harm(id)
+    local d, f, b = Effects.find(id, "damage"), Effects.find(id, "fuse"), Effects.find(id, "burn")
+    local n = 0
+    if d and d.amount > 0 then n = n + d.amount * (d.hits or 1) end
+    if f then n = n + f.amount end
+    if b then n = n + b.amount * b.turns end
+    return n
+end
+
+-- Spec 015 R3.2 (a): la carga lleva al menos una bala que hace daño, mecha o quemadura (con 6
+-- Whisky el duelo no termina). out: carga elegida (las capacity mejores, de más a menos valor);
+-- idx: posiciones de list ordenadas por valor. Si ninguna cargada hace daño, la de menor valor
+-- cargada se cambia por la de más daño de la cartuchera (empate: la de más valor). Sin ninguna,
+-- se queda como está.
+local function harmful_load(out, list, idx, capacity)
+    local last = 0
+    for slot = 1, capacity do
+        if out[slot] then
+            if harm(out[slot]) > 0 then return end
+            last = slot
+        end
+    end
+    if last == 0 then return end
+    local best, best_harm = nil, 0
+    for k = capacity + 1, #idx do
+        local id = list[idx[k]]
+        local h = harm(id)
+        if h > best_harm then best, best_harm = id, h end
+    end
+    if best then out[last] = best end
+end
+
 -- weapon (opcional, id o tabla de src/data/weapons.lua): arma del bot, para juntar solo las parejas
 -- de los combos que valen con ella y poner la Dinamita de la Cuenta atrás (Spec 013 R3.8).
 function M.load(bandolier, character, capacity, per, start, circular, weapon)
@@ -664,6 +819,7 @@ function M.load(bandolier, character, capacity, per, start, circular, weapon)
         local i = idx[slot]
         out[slot] = i and list[i] or false
     end
+    harmful_load(out, list, idx, capacity)
     per = per or 1
     if per <= 1 then
         local seq = {}
@@ -869,7 +1025,7 @@ function M.play_run(character_id, seed, random, weapon_id, photos, max_streak)
             if e.type == "burn" and e.target == "rival" then
                 rival_burn = (not e.incident) and (e.bullet or "fuego") or nil
             end
-            if e.type == "spin" and e.who == "player" and e.held then stats.holds = stats.holds + 1 end
+            if e.type == "spin" and e.who == "player" and e.held and not e.free then stats.holds = stats.holds + 1 end
             if e.type == "bullet_effect" and e.who == "player" and not e.already then
                 local k = e.bullet .. "/" .. e.effect
                 stats.effects[k] = (stats.effects[k] or 0) + 1
@@ -948,7 +1104,8 @@ function M.play_run(character_id, seed, random, weapon_id, photos, max_streak)
         guard = guard + 1
         if guard > 1000 then error("la partida del bot no termina") end
         local duel = run.duel
-        count(M.play_duel(duel, rng))
+        count(M.play_duel(duel, rng, { character = character_id, weapon = run.weapon_id,
+            rival = run.rival_id, seed = seed }))
         count_state(duel)
         -- play_duel devuelve eventos de las acciones; los de Duel.new ya se contaron.
         local wanted = run.opponent.most_wanted

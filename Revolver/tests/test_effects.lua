@@ -48,6 +48,7 @@ local function cierre_duel(bullets, weapon)
         theirs[i] = "fogueo"
     end
     local d = Duel.new({ name = "J", hp = 20, bullets = mine }, { name = "R", hp = 30, bullets = theirs }, 1, w, nil, w)
+    d.first = nil -- sin el primer turno de un solo disparo (Spec 015 R2.3)
     if d:can_choose_spin() then d:player_choose_spin(1) end
     d.player.cylinder.pointer = 1
     return d

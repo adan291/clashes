@@ -12,9 +12,19 @@
 -- Los efectos de los combos (src/data/combos.lua) tienen su propio catálogo, combo_catalog, más abajo.
 local Data = require("src.data.bullets")
 local Combos = require("src.rules.combos")
+local UpgradeData = require("src.data.run").events.armero.upgrades
 
 local M = {}
 
+-- Mejora del Armero (Spec 015 R13): lo que suma al efecto `kind` ("damage" o "shield") de la bala
+-- `bullet` el tirador (shooter.upgrades: bala -> suma). Sale de src/data/run.lua: la regla no nombra
+-- balas. 0 si no hay mejora o si esa mejora es de otro efecto.
+function M.upgrade_amount(shooter, bullet, kind)
+    local up = bullet and shooter.upgrades and shooter.upgrades[bullet]
+    local d = up and UpgradeData[bullet]
+    if d and d.effect == kind then return up end
+    return 0
+end
 -- fields: obligatorios; optional: opcionales. Una línea de la guía por efecto (R6.2).
 M.catalog = {
     -- Daño al rival: amount por impacto. hits: impactos (1). no_shield: base si el rival no tiene
@@ -105,6 +115,11 @@ function run.damage(e, ctx, events)
     -- Daño por arma (Spec 014 R2.3): shooter.damage_mod va a la base que toque, por impacto y antes
     -- del Rebote, la Plata, la cadena y el Saloon; nunca deja la base por debajo de 1. weapon = lo
     -- que cambia de verdad la base (nil si nada).
+    -- Mejora del Armero (Spec 015 R13): se suma a la base de la bala, antes del daño por arma. No pasa
+    -- a combos, Rebote, cadena ni Juana (esos van aparte).
+    local plain = base
+    local upgrade = M.upgrade_amount(shooter, ctx.bullet, "damage")
+    base = base + upgrade
     local nominal, weapon = base, nil
     local mod = shooter.damage_mod or 0
     if mod ~= 0 then
@@ -125,7 +140,8 @@ function run.damage(e, ctx, events)
     for i = 1, hits do
         local r, x = (i == 1 and rebote or 0), (i == 1 and ex or 0)
         local ev = M.deal_damage(target, base + (plata or 0) + r + x)
-        ev.parts = { base = nominal, rebote = r, extra = x }
+        ev.parts = { base = plain, rebote = r, extra = x }
+        if upgrade ~= 0 then ev.parts.upgrade = upgrade end
         if weapon then ev.parts.weapon, ev.parts.weapon_name = weapon, shooter.damage_mod_name end
         if e.no_shield then ev.parts.shielded = shielded end
         if plata then ev.parts.plata, ev.parts.dead = plata, dead end
@@ -134,10 +150,13 @@ function run.damage(e, ctx, events)
 end
 
 function run.shield(e, ctx, events)
-    local amount = e.amount + extra(ctx)
+    local upgrade = M.upgrade_amount(ctx.shooter, ctx.bullet, "shield") -- Armero (Spec 015 R13)
+    local amount = e.amount + upgrade + extra(ctx)
     ctx.shooter.shield = ctx.shooter.shield + amount
-    events[#events + 1] = { type = "shield", target = ctx.shooter.side, amount = amount,
+    local ev = { type = "shield", target = ctx.shooter.side, amount = amount,
         parts = { base = e.amount, extra = extra(ctx) } }
+    if upgrade ~= 0 then ev.parts.upgrade = upgrade end
+    events[#events + 1] = ev
 end
 
 function run.next_bonus(e, ctx)
@@ -191,8 +210,13 @@ function run.heal(e, ctx, events)
 end
 
 -- El lazo se pone aunque una Esquiva anule el daño. Sin acumular (already = true).
+-- Respiro (Spec 015 R1.3, D-166): con el blanco suelto (lasso_free) no enlaza; evento lasso_resist.
 function run.lasso(_, ctx, events)
     local tg = ctx.target
+    if tg.lasso_free then
+        events[#events + 1] = { type = "lasso_resist", target = tg.side }
+        return
+    end
     events[#events + 1] = { type = "lasso", target = tg.side, already = tg.lassoed and true or nil }
     tg.lassoed = true
 end

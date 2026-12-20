@@ -107,6 +107,7 @@ function S.test_fuera_de_la_recarga_error()
     t.truthy(not d:can_hold_spin())
     t.truthy(not pcall(d.player_reload_close, d, LOAD, { hold = true }))
 end
+-- Spec 015 R5.2 (D-169): su recarga gratis ya cierra sin girar; pedirlo no gasta giros.
 function S.test_vale_en_la_recarga_gratis_de_la_viuda()
     local c = Characters.viuda
     local vdef = { name = c.name, hp = c.hp, trait = c.trait, forced_reload_at = c.forced_reload_at,
@@ -125,7 +126,7 @@ function S.test_vale_en_la_recarga_gratis_de_la_viuda()
     t.eq(ev[2].type, "spin"); t.eq(ev[2].held, true); t.eq(ev[2].slot, 1)
     t.eq(ev[3].type, "trait"); t.eq(ev[3].trait, "free_forced_reload")
     t.eq(d.phase, "player", "sigue su turno"); t.eq(d.turn, turn)
-    t.eq(cyl.pointer, 1); t.eq(d.spins_left, 1)
+    t.eq(cyl.pointer, 1); t.eq(d.spins_left, 2, "sin gastar giro"); t.eq(ev[2].free, true)
 end
 function S.test_con_el_tahur_no_hay_eleccion_de_giro()
     local d = duel(4, nil, nil, "choose_spin")

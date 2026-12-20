@@ -11,6 +11,8 @@
 --   d:player_reload_close(lo, { hold = true })  -- igual pero sin girar: gasta hold_spin_cost giros
 --   d:player_wait()      -- solo en turno caliente (arma con overheat, Spec 013 R1.3): espera y pasa el turno
 --   d:player_lever()     -- arma con lever (Spec 013 R4): salta la recámara actual; el turno sigue
+--   d:player_cut(dir)    -- Corte de El Tahúr con un arma sin giro (Spec 015 R4.2): mueve el puntero
+--                        -- 1 recámara (dir = 1 o -1) o invierte los caños; el turno sigue
 --   d:rival_turn()       -- inicio de turno del rival, su disparo (o recarga) e inicio del jugador
 -- Cada acción devuelve la lista ordenada de eventos que produjo; d.history guarda todos.
 -- Una acción no permitida en la fase actual lanza un error (la UI y el bot consultan can_*).
@@ -18,8 +20,8 @@
 -- Registro de acciones (Spec 011 R1.1): d.actions es la lista de acciones aplicadas, en orden, solo
 -- las válidas: { t = "spin" }, { t = "choose", i }, { t = "fire", n } (n puede faltar),
 -- { t = "barrels", slots } (dos caños), { t = "reload", bullets, hold } (hold = true: cerrar sin girar), { t = "incident", method }
--- (pago del suceso), { t = "wait" } (esperar en turno caliente), { t = "lever" } (palanca) y
--- { t = "rival" } (rival_turn).
+-- (pago del suceso), { t = "wait" } (esperar en turno caliente), { t = "lever" } (palanca),
+-- { t = "cut", dir } (Corte de El Tahúr) y { t = "rival" } (rival_turn).
 -- Calentón (Spec 013 R1.3 a R1.5): tras un disparo con un arma con overheat, el tirador queda
 -- caliente (evento hot { who }). Su turno siguiente empieza como siempre (quemaduras, mechas, escudo
 -- y suceso), pero no dispara ni gira: espera (wait { who }) o recarga (reload con hot = true, que
@@ -83,9 +85,19 @@ local Conditions = require("src.rules.conditions")
 local Incidents = require("src.data.incidents")
 local Combos = require("src.rules.combos")
 local ComboData = require("src.data.combos")
+local RivalData = require("src.data.rivals")
+local RunData = require("src.data.run")
 
 local M = {}
 M.__index = M
+
+-- Primer turno (Spec 015 R2.3, D-167): empieza siempre el jugador (M.FIRST, también d.first) y, en
+-- su primer turno, un disparo resuelve como mucho RunData.first_turn_limit recámaras. Sin tirada del
+-- generador. player_fire(n) y player_fire_slots no rechazan la petición: la recortan (los primeros
+-- caños pedidos; con la Trilladora 1 recámara, el puntero avanza 1 y el calentón se aplica igual) y
+-- emiten { type = "first_turn_limit", who, asked, fired } antes del primer "fire". El registro de
+-- acciones guarda la petición, así que la repetición recorta igual.
+M.FIRST = "player"
 
 M.VISIBLE = { player = 3, rival = 2 }
 
@@ -122,11 +134,18 @@ local function make_fighter(side, def, weapon)
         last_fired = nil, -- id de la bala del disparo anterior (nil tras clic o recarga); chain_bonus
         dodge = false, -- Esquiva pendiente: anula el siguiente daño (D-048)
         lassoed = false, -- Lazo: su siguiente disparo es clic y gasta la bala (D-048)
+        lasso_free = false, -- Respiro (Spec 015 R1.3, D-166): un Lazo le hizo clic; el siguiente no le sujeta
         bonus = def.bonus, -- Saloon (Spec 004 R4, D-050): { bullet_id, amount } o nil
+        upgrades = def.upgrades, -- Armero (Spec 015 R13): bala -> suma a su daño o escudo, o nil
         free_reload = false, -- Cierre (Spec 012 R5): la siguiente recarga no cuesta el turno
         spun = false, -- giró de forma voluntaria en este turno y aún no ha disparado (Trébol)
         hot = false, -- calentón (Spec 013 R1.3): su turno propio siguiente es caliente
         lever_used = false, -- ya usó la palanca en este turno (Spec 013 R4.1)
+        -- Corte de El Tahúr con un arma sin giro (Spec 015 R4.2, D-168): usos por recarga (nil sin
+        -- Corte), los que le quedan desde la última recarga y si la próxima descarga doble va al revés.
+        cut_per_reload = Traits.cut_per_reload(def, weapon),
+        cuts_left = Traits.cut_per_reload(def, weapon) or 0,
+        barrels_swapped = false,
         max_fuses = weapon.max_fuses, -- tope de mechas del arma (R1.6); nil = el de la Dinamita
         damage_mod = weapon.damage_mod or 0, -- daño por impacto del arma (Spec 014 R2.3)
         damage_mod_name = weapon.damage_mod_name,
@@ -459,8 +478,12 @@ function M.shot_events(shooter, target, volley, volley_of, selected_slot, togeth
     local v, vn = volley_of > 1 and volley or nil, volley_of > 1 and volley_of or nil
     -- Lazo (D-048): la resolución entera es un clic (sin doble de El Chico ni cadena), la bala viva
     -- queda gastada y el lazo se consume, aunque la recámara ya fuera vacía o gastada.
+    -- Respiro (Spec 015 R1.3, D-166): tras ese clic el tirador queda suelto (lasso_free) hasta que
+    -- resuelva una recámara sin Lazo (también un clic de hueco) o recargue; mientras, el Lazo que le
+    -- llegue solo hace su daño (Effects, run.lasso).
     if shooter.lassoed then
         shooter.lassoed = false
+        shooter.lasso_free = true
         shooter.last_fired = nil
         events[#events + 1] = { type = "fire", who = side, slot = slot, bullet = bullet, was_spent = was_spent or nil, lassoed = true, volley = v, volley_of = vn }
         events[#events + 1] = { type = "click", source = side, lasso = true }
@@ -469,6 +492,7 @@ function M.shot_events(shooter, target, volley, volley_of, selected_slot, togeth
         end
         return events
     end
+    shooter.lasso_free = false
     events[#events + 1] = { type = "fire", who = side, slot = slot, bullet = bullet, was_spent = was_spent or nil, volley = v, volley_of = vn }
     for _, ev in ipairs(M.resolve_shot(shooter, target, bullet, slot, dead_slots, volley_of, together)) do
         events[#events + 1] = ev
@@ -536,11 +560,27 @@ local function weapon_bullet_effects(self, events, side, first, count)
     })
 end
 
-local function fire(self, events, side, n, slots)
+local function fire(self, events, side, n, slots, announce)
     local shooter = self:fighter(side)
     local target = self:fighter(other(side))
     local weapon = weapon_for(self, side)
     local count = slots and #slots or volley_size(shooter.cylinder, n or weapon.shots_per_fire or 1)
+    -- Primer turno (Spec 015 R2.3): recorta el disparo de quien empieza.
+    local limit = RunData.first_turn_limit
+    -- player_fire_slots (el botón de cada caño de la Recortada) pasa announce: el evento sale también si
+    -- ya pide un solo disparo con un arma afectada, para que el registro anuncie la regla en el primer
+    -- disparo real. player_fire(n), que usa el bot, no lo emite si no recorta (la huella no cambia).
+    if side == self.first and self.turn == 1 and limit and (count > limit or (announce and M.first_turn_applies(weapon))) then
+        push(self, events, { type = "first_turn_limit", who = side, asked = count, fired = limit })
+        if count > limit then
+            if slots then
+                local kept = {}
+                for k = 1, limit do kept[k] = slots[k] end
+                slots = kept
+            end
+            count = limit
+        end
+    end
     local first = #events + 1
     -- Recámaras del disparo entero, si tiene 2 o más (Mecha corta de la Recortada, Spec 013 R3.4).
     local together
@@ -610,6 +650,7 @@ function M.new(player_def, rival_def, seed, player_weapon, condition, rival_weap
     self.rival = make_fighter("rival", rival_def, self.rival_weapon)
     self.spins_left = self.player_weapon.voluntary_spins
     self.turn = 0
+    self.first = M.FIRST -- quien empieza (Spec 015 R2.3): sin tirada, siempre el jugador
     self.phase = "start"
     self.winner = nil
     self.history = {}
@@ -737,6 +778,89 @@ function M:player_lever()
     return events
 end
 
+-- Corte de El Tahúr (Spec 015 R4.2, D-168): con un arma sin giro (Traits.cut_per_reload), en su
+-- turno, cut_per_reload veces por recarga (también la carga inicial). Recámara a la que iría el
+-- puntero de `f` con dir (1 adelante, -1 atrás); sin tambor circular, nil fuera del tambor.
+local function cut_to(f, dir)
+    local cyl = f.cylinder
+    if cyl.circular then return (cyl.pointer - 1 + dir) % cyl:size() + 1 end
+    local to = cyl.pointer + dir
+    if to < 1 or to > cyl:size() then return nil end
+    return to
+end
+
+-- Aplica el Corte a `f`: con caños independientes invierte el orden de la próxima descarga doble
+-- (evento { type = "cut", who, dir, swap = true, reversed }); si no, mueve el puntero sin disparar
+-- ni gastar la bala ({ type = "cut", who, dir, from, to, bullet }, bullet nil si "to" es un hueco).
+-- No usa el generador. No es un disparo: no toca la cadena de El Predicador ni el Lazo.
+local function apply_cut(self, events, f, dir)
+    f.cuts_left = f.cuts_left - 1
+    if f.barrels then
+        f.barrels_swapped = not f.barrels_swapped
+        push(self, events, { type = "cut", who = f.side, dir = dir, swap = true, reversed = f.barrels_swapped })
+        return
+    end
+    local from, to = f.cylinder.pointer, cut_to(f, dir)
+    f.cylinder.pointer = to
+    push(self, events, { type = "cut", who = f.side, dir = dir, from = from, to = to, bullet = f.cylinder:live(to) })
+end
+
+-- ¿Puede el jugador usar el Corte ahora (con dir, en esa dirección)? En su turno, con usos, sin
+-- turno caliente ni recarga obligatoria (la fase del suceso y la elección no son "player"). Con
+-- caños independientes, si le quedan dos cargados y puede descargarlos juntos este turno (en el
+-- primer turno de un solo disparo, D-167, no hay descarga doble y el Corte no se gasta); si no, si
+-- el puntero cabe.
+function M:can_cut(dir)
+    local p = self.player
+    if self.phase ~= "player" or p.cuts_left < 1 or p.hot or self:must_reload() then return false end
+    if dir ~= nil and dir ~= 1 and dir ~= -1 then return false end
+    if p.barrels then
+        local cap = self:first_turn_cap("player")
+        return p.cylinder:live_count() >= 2 and (cap == nil or cap >= 2)
+    end
+    if dir then return cut_to(p, dir) ~= nil end
+    return cut_to(p, 1) ~= nil or cut_to(p, -1) ~= nil
+end
+
+-- Usa el Corte en la dirección dir (1 o -1) y apunta { t = "cut", dir }. El turno sigue. Si no se
+-- puede, error sin cambiar nada.
+function M:player_cut(dir)
+    if dir == nil or not self:can_cut(dir) then
+        error("no se puede usar el Corte ahora (fase " .. self.phase .. ", dir " .. tostring(dir) .. ")", 2)
+    end
+    record(self, { t = "cut", dir = dir })
+    local events = {}
+    apply_cut(self, events, self.player, dir)
+    return events
+end
+
+-- Recámara a la que irá el puntero del jugador con el Corte en dir (para los botones), o nil.
+function M:cut_target(dir)
+    if not self:can_cut(dir) or self.player.barrels then return nil end
+    return cut_to(self.player, dir)
+end
+
+-- Corte del rival (IA de las fotos, R4.2): si va a disparar, con la misma lógica de valor que la
+-- Palanca del bot (Bot.pointer_cut: hueco bajo el puntero, o la recámara de al lado vale al menos
+-- LEVER_GAIN más). Con caños independientes no (el rival dispara un caño cada vez), ni caliente
+-- ni enlazado. Devuelve dir o nil. Bot se carga aquí porque bot.lua carga este módulo.
+function M.rival_cut(self)
+    local r = self.rival
+    if self.rival_decider or r.cuts_left < 1 or r.barrels or r.hot or r.lassoed then return nil end
+    if r.cylinder:index_ahead(0) == nil then return nil end
+    return require("src.rules.bot").pointer_cut(self, "rival", { [1] = cut_to(r, 1), [-1] = cut_to(r, -1) })
+end
+
+-- Orden de la descarga doble de `f` (caños independientes): al revés si el Corte lo pidió; el
+-- Corte se gasta en ella.
+local function barrel_order(f, slots)
+    if not (f.barrels_swapped and #slots >= 2) then return slots end
+    f.barrels_swapped = false
+    local out = {}
+    for k = #slots, 1, -1 do out[#out + 1] = slots[k] end
+    return out
+end
+
 -- Recargar en lugar de disparar (R2.1): en el turno del jugador, con cualquier estado del tambor.
 -- La Viuda (free_forced_reload, R7.1) no tiene recarga voluntaria: solo la obligatoria.
 function M:can_reload()
@@ -795,6 +919,7 @@ end
 -- puede o el motivo si no. No cambia nada.
 function M:hold_spin_refusal()
     if not self:is_reloading() then return "no se está recargando" end
+    if self:trait_holds_reload() then return "esta recarga ya cierra sin girar" end
     local cost = self.player_weapon.hold_spin_cost
     if not self.player_weapon.spin_on_reload or not cost then return "este arma no gira al recargar" end
     if not Conditions.spins_allowed(self) then return "la condición del duelo no deja girar" end
@@ -804,6 +929,14 @@ end
 
 function M:can_hold_spin()
     return self:hold_spin_refusal() == nil
+end
+
+-- La Viuda con hold (Spec 015 R5.2, D-169): true si la recarga en curso es su recarga gratis y el
+-- arma giraría al recargar; entonces cierra sin girar, sin gastar giros ni sacar números.
+function M:trait_holds_reload()
+    local p = self.player
+    return self:is_reloading() and self.reload_forced == true and Traits.free_forced_reload(p)
+        and Traits.holds_reload(p) and not p.hot and self.player_weapon.spin_on_reload == true
 end
 
 -- Cierra la recarga con `load` (la carga de player_reload_start o una lista de recámaras).
@@ -816,12 +949,17 @@ end
 -- sin sacar números del generador; también con El Tahúr (sustituye a su elección). Si no se puede
 -- (hold_spin_refusal), devuelve nil y el motivo sin cambiar nada. Se apunta { t = "reload", bullets,
 -- hold = true }.
+-- La recarga gratis de La Viuda con hold (Spec 015 R5.2, D-169, trait_holds_reload) cierra igual sin
+-- girar, pero sin gastar giros ni pedirlo: el "spin" lleva además free = true.
 -- Con una recarga gratis del Cierre pendiente (Spec 012 R5), el "reload" lleva free = true y el turno
 -- sigue siendo del jugador (fase "player", o la elección del Tahúr y después "player").
 function M:player_reload_close(load, opts)
     if not self:is_reloading() then error("no se está recargando (fase " .. self.phase .. ")", 2) end
     local hold = opts and opts.hold == true
-    if hold then
+    -- La Viuda (Spec 015 R5.2): su recarga gratis cierra sin girar sola; si además se pide hold, no
+    -- cuesta nada.
+    local trait_hold = self:trait_holds_reload()
+    if hold and not trait_hold then
         local refusal = self:hold_spin_refusal()
         if refusal then return nil, refusal end
     end
@@ -844,7 +982,10 @@ function M:player_reload_close(load, opts)
     p.cylinder:reload(list)
     p.last_load = list
     p.last_fired = nil -- la recarga rompe la cadena de El Predicador (R7.2)
+    p.lasso_free = false -- la recarga acaba el respiro del Lazo (Spec 015 R1.3)
     p.spun = false -- el giro de antes de recargar ya no cuenta para el Trébol
+    p.cuts_left = p.cut_per_reload or 0 -- el Corte vuelve con cada recarga (Spec 015 R4.2)
+    p.barrels_swapped = false
     -- La Viuda (R7.1): con recarga obligatoria sigue su turno tras recargar y girar.
     -- Turno caliente (Spec 013 R1.3, R1.5): la recarga usa este turno, no cuesta el siguiente y el
     -- turno termina siempre, también si era gratis (La Viuda o el Cierre, que se gasta igual).
@@ -864,7 +1005,11 @@ function M:player_reload_close(load, opts)
         live_left = live_left > 0 and live_left or nil, free = free or nil, hot = hot or nil })
     self.reload_forced = nil
     self.phase = next_phase
-    if hold then
+    if trait_hold then
+        p.cylinder.pointer = 1
+        push(self, events, { type = "spin", who = "player", slot = 1, reload = true, held = true, free = true,
+            spins_left = self.spins_left })
+    elseif hold then
         self.spins_left = self.spins_left - self.player_weapon.hold_spin_cost
         p.cylinder.pointer = 1
         push(self, events, { type = "spin", who = "player", slot = 1, reload = true, held = true,
@@ -1016,7 +1161,10 @@ function M.rival_action(self)
     if r.hot then return M.hot_choice(r, w, has_load(r)) end
     if live == 0 and has_load(r) then return "reload" end
     if r.behavior == "fixed" then return "fire" end
-    if live <= 1 and has_load(r) then return "reload" end -- steady y tactical
+    -- steady y tactical recargan antes de gastar su última bala viva; steady con un arma de pocas
+    -- recámaras (RivalData.ai.steady_fire_last_capacity, Spec 015 R1.4) la dispara.
+    local fire_last = r.behavior == "steady" and cyl:size() <= RivalData.ai.steady_fire_last_capacity
+    if live <= 1 and has_load(r) and not fire_last then return "reload" end
     if r.behavior == "tactical" then
         if (cyl:is_spent(cyl.pointer) or not cyl:peek(0)) and r.spins_left > 0 and Conditions.spins_allowed(self) then
             return "spin"
@@ -1039,6 +1187,15 @@ function M:visible(side)
     if self:fighter(side).lassoed then
         for _, v in ipairs(list) do
             if v.intent == "fire" then v.lassoed = true break end
+        end
+    end
+    -- Respiro (Spec 015 R1.3): con el otro lado suelto, sus entradas de Lazo llevan lasso_resist = true
+    -- (el Lazo solo hará su daño), salvo la que será un clic.
+    if self:fighter(other(side)).lasso_free then
+        for _, v in ipairs(list) do
+            if v.intent == "fire" and v.bullet and not v.lassoed and Effects.find(v.bullet, "lasso") then
+                v.lasso_resist = true
+            end
         end
     end
     return list
@@ -1096,6 +1253,9 @@ function M:_visible(side)
         local loaded, reloaded, fired = has_load(self.rival), false, {}
         local action = M.rival_action(self)
         local nxt = cyl:index_ahead(0) -- recámara que dispararía en la siguiente entrada "fire"
+        -- Corte del rival (Spec 015 R4.2): su disparo sale de la recámara a la que cortará.
+        local cut_dir = action == "fire" and M.rival_cut(self) or nil
+        if cut_dir then nxt = cut_to(self.rival, cut_dir) end
         local first_fire = true
         local volley_left, skip_pending = 0, false -- recámaras que quedan del disparo en curso
         for n = 0, M.VISIBLE[side] - 1 do
@@ -1161,6 +1321,30 @@ function M:max_shots()
     return cyl.circular and cyl:size() or math.max(cyl:size() - cyl.pointer + 1, 1)
 end
 
+-- Primer turno (Spec 015 R2.3). first_turn_cap(side): recámaras que puede resolver como mucho un
+-- disparo de `side` (por defecto el jugador) ahora, en el primer turno de quien empieza; nil si no
+-- hay límite. Duel.first_turn_applies(weapon): el arma dispara más de esas recámaras de una vez
+-- (can_fire_all o shots_per_fire), leído de sus campos; sirve para la carga, antes de crear el duelo.
+-- first_turn_limited(side): las dos cosas, para el botón de disparo y la ayuda.
+function M:first_turn_cap(side)
+    side = side or "player"
+    local limit = RunData.first_turn_limit
+    if not limit or side ~= self.first or self.turn ~= 1 or self.phase == other(side) or self:is_over() then
+        return nil
+    end
+    return limit
+end
+
+function M.first_turn_applies(weapon)
+    local limit = RunData.first_turn_limit
+    return limit ~= nil and (weapon.can_fire_all == true or (weapon.shots_per_fire or 1) > limit)
+end
+
+function M:first_turn_limited(side)
+    side = side or "player"
+    return self:first_turn_cap(side) ~= nil and M.first_turn_applies(weapon_for(self, side))
+end
+
 -- El arma permite elegir cuántas recámaras disparar y ahora quedan al menos dos.
 function M:can_fire_all()
     return self:can_fire() and self.player_weapon.can_fire_all == true and self:max_shots() >= 2
@@ -1188,6 +1372,7 @@ function M:player_fire(n)
             if #slots == count then break end
         end
         if #slots ~= count then error("no quedan " .. count .. " caños cargados", 2) end
+        slots = barrel_order(self.player, slots) -- Corte de El Tahúr (Spec 015 R4.2)
     end
     record(self, { t = "fire", n = n })
     local events = {}
@@ -1214,7 +1399,8 @@ function M:player_fire_slots(slots)
     for k, slot in ipairs(slots) do logged[k] = slot end
     record(self, { t = "barrels", slots = logged })
     local events = {}
-    if not fire(self, events, "player", nil, slots) then self.phase = "rival" end
+    slots = barrel_order(self.player, logged) -- Corte de El Tahúr (Spec 015 R4.2); el registro guarda la petición
+    if not fire(self, events, "player", nil, slots, true) then self.phase = "rival" end
     return events
 end
 
@@ -1231,7 +1417,10 @@ local function rival_reload(self, events)
     for i = 1, r.cylinder:size() do copy[i] = r.last_load[i] or false end
     r.cylinder:reload(copy)
     r.last_fired = nil
+    r.lasso_free = false -- la recarga acaba el respiro del Lazo (Spec 015 R1.3)
     r.spun = false
+    r.cuts_left = r.cut_per_reload or 0 -- Corte (Spec 015 R4.2)
+    r.barrels_swapped = false
     local hot = r.hot
     r.hot = false
     local free = r.free_reload and not hot
@@ -1282,6 +1471,10 @@ function M:rival_turn()
                     local slot = self.rival.cylinder:spin(self.rng)
                     push(self, events, { type = "spin", who = "rival", slot = slot,
                         spins_left = self.rival.spins_left, voluntary = true })
+                else
+                    -- Corte de El Tahúr rival (Spec 015 R4.2): antes de disparar, como en su intención.
+                    local dir = M.rival_cut(self)
+                    if dir then apply_cut(self, events, self.rival, dir) end
                 end
                 if fire(self, events, "rival") then
                 return events
