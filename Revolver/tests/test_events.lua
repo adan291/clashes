@@ -206,16 +206,16 @@ end
 -- El bonus entra en el duelo siguiente (Duel.new) y solo en ese.
 function S.test_bonus_del_saloon_en_el_duelo_siguiente()
     local plomos = { "plomo", "plomo", "plomo", "plomo", "plomo", "plomo" }
-    local rival = { name = "R", hp = 30, bullets = { false, false, false, false, false, false } }
+    local rival = { name = "R", hp = 60, bullets = { false, false, false, false, false, false } }
     local function first_hit(bonus)
-        local d = Duel.new({ name = "J", hp = 10, bullets = plomos, bonus = bonus }, rival, 1)
+        local d = Duel.new({ name = "J", hp = 20, bullets = plomos, bonus = bonus }, rival, 1)
         for _, e in ipairs(d:player_fire()) do
             if e.type == "damage" and e.target == "rival" then return e.amount end
         end
     end
-    t.eq(first_hit(nil), 2)
-    t.eq(first_hit({ bullet_id = "plomo", amount = 1 }), 3, "+1 a la bala elegida")
-    t.eq(first_hit({ bullet_id = "fuego", amount = 1 }), 2, "otra bala no cambia")
+    t.eq(first_hit(nil), 4)
+    t.eq(first_hit({ bullet_id = "plomo", amount = 2 }), 6, "+2 a la bala elegida")
+    t.eq(first_hit({ bullet_id = "fuego", amount = 2 }), 4, "otra bala no cambia")
 
     local run = at_event("saloon")
     t.truthy(run:choose_event({ bonus = "plomo" }))

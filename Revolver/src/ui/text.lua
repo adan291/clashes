@@ -2,6 +2,9 @@
 -- los eventos de las reglas. Sin love.*: se prueba en tests/test_text.lua.
 -- Los números salen de src/data/bullets.lua; aquí no hay balance.
 local Data = require("src.data.bullets")
+local Effects = require("src.rules.effects")
+local Traits = require("src.rules.traits")
+local Rarities = require("src.data.rarities")
 
 local M = {}
 
@@ -10,38 +13,55 @@ function M.bullet_name(id)
     return Data[id].name
 end
 
+-- Cada función recibe e(kind): el efecto de ese tipo de la bala (src/data/bullets.lua, effects).
 local desc = {
-    plomo = function(d) return d.damage .. " de daño" end,
-    fogueo = function(d) return d.shield .. " de escudo" end,
-    rebote = function(d) return d.damage .. " de daño; tu siguiente disparo +" .. d.next_bonus end,
-    doble = function(d) return d.hits .. " impactos de " .. d.damage end,
-    fuego = function(d) return d.damage .. " de daño y quema " .. d.burn_turns .. " turnos (se suman, hasta " .. (d.burn_max or d.burn_turns) .. ")" end,
-    dinamita = function(d) return "mecha: " .. d.fuse_damage .. " de daño en " .. d.fuse_turns .. " turnos" end,
-    punta_hueca = function(d) return d.damage_no_shield .. " de daño, " .. d.damage .. " si hay escudo" end,
-    plata = function(d)
-        return d.damage .. " de daño +" .. d.per_empty .. " por recámara vacía o gastada (máx. +" .. d.max_bonus .. ")"
+    plomo = function(e) return e("damage").amount .. " de daño" end,
+    fogueo = function(e) return e("shield").amount .. " de escudo" end,
+    rebote = function(e) return e("damage").amount .. " de daño; tu siguiente disparo +" .. e("next_bonus").amount end,
+    doble = function(e) return e("damage").hits .. " impactos de " .. e("damage").amount end,
+    fuego = function(e)
+        local b = e("burn")
+        return e("damage").amount .. " de daño y quema " .. b.turns .. " turnos (se suman, hasta " .. (b.max or b.turns) .. ")"
+    end,
+    dinamita = function(e) return "mecha: " .. e("fuse").amount .. " de daño en " .. e("fuse").turns .. " turnos" end,
+    punta_hueca = function(e) return e("damage").no_shield .. " de daño, " .. e("damage").amount .. " si hay escudo" end,
+    plata = function(e)
+        local d = e("damage")
+        return d.amount .. " de daño +" .. d.per_dead .. " por recámara vacía o gastada (máx. +" .. d.max_bonus .. ")"
     end,
     esquiva = function() return "anula el siguiente daño que recibas" end,
-    whisky = function(d) return "cura " .. d.heal .. " de salud" end,
-    lazo = function(d) return d.damage .. " de daño; su siguiente disparo es clic" end,
+    whisky = function(e) return "cura " .. e("heal").amount .. " de salud" end,
+    lazo = function(e) return e("damage").amount .. " de daño; su siguiente disparo es clic" end,
     -- Balas de arma (Spec 012 R5.2, R5.7).
-    postas = function(d)
-        return d.damage .. " de daño; en una descarga doble, " .. d.hits_double .. " impactos de " .. d.damage
+    postas = function(e)
+        local d = e("damage")
+        return d.amount .. " de daño; en una descarga doble, " .. d.volley_hits .. " impactos de " .. d.amount
     end,
     -- Más corta que la de R5.2: la larga no cabía en la tarjeta de la recompensa (pisaba el botón).
-    cierre = function(d) return d.damage .. " de daño; última de la fila: recargas sin perder el turno" end,
-    metralla = function(d)
-        return d.damage .. " de daño; si toda su ráfaga hace daño, quema " .. d.burn_turns .. " turnos"
+    cierre = function(e) return e("damage").amount .. " de daño; última de la fila: recargas sin perder el turno" end,
+    metralla = function(e)
+        return e("damage").amount .. " de daño; si toda su ráfaga hace daño, quema " .. e("burn_if_volley_hits").turns .. " turnos"
     end,
-    trebol = function(d)
-        return d.damage .. " de daño; si sale tras tu giro, recuperas "
-            .. (d.refund_spins == 1 and "el giro" or (d.refund_spins .. " giros"))
+    trebol = function(e)
+        local n = e("refund_spin").amount
+        return e("damage").amount .. " de daño; si sale tras tu giro, recuperas "
+            .. (n == 1 and "el giro" or (n .. " giros"))
     end,
 }
 
 function M.bullet_desc(id)
     if not id then return "clic, no pasa nada" end
-    return desc[id](Data[id])
+    return desc[id](function(kind) return Effects.find(id, kind) end)
+end
+
+-- Rareza de una bala de las ofertas (Spec 014 R4.7): su nombre sale de src/data/rarities.lua.
+-- Plomo y Fogueo no llevan rareza: nil.
+function M.rarity_name(rarity)
+    return Rarities[rarity].name
+end
+
+function M.bullet_rarity(id)
+    return id and Data[id].rarity or nil
 end
 
 -- Textos de la previsión (Spec 005, D-056). Los números salen del resumen de src/rules/preview.lua
@@ -54,6 +74,13 @@ local TARGET = {
     player = { with = "tienes escudo", without = "no tienes escudo", shield = "tu escudo para " },
 }
 
+-- Daño por arma (Spec 014 R2.4): "-1 punta fina", "+1" sin nombre.
+function M.weapon_mod(n, name)
+    local s = (n > 0 and "+" or "") .. n
+    if name then s = s .. " " .. name end
+    return s
+end
+
 local function dead_text(n)
     return n .. (n == 1 and " recámara vacía o gastada" or " recámaras vacías o gastadas")
 end
@@ -62,6 +89,7 @@ end
 local function hit_text(h, i, s, o)
     local p = h.parts or {}
     local str = tostring(p.base or h.raw)
+    if p.weapon then str = str .. " " .. M.weapon_mod(p.weapon, p.weapon_name) end
     if (p.rebote or 0) > 0 then
         str = str .. " +" .. p.rebote .. (o.rebote_word and " Rebote" or "")
     end
@@ -87,8 +115,7 @@ end
 
 -- Lo que viene detrás del daño en la descripción de la bala (sin el número).
 local function tail(id)
-    local d = Data[id]
-    if id == "fuego" then return " y quema " .. d.burn_turns .. " turnos" end
+    if id == "fuego" then return " y quema " .. Effects.find(id, "burn").turns .. " turnos" end
     if id == "lazo" then return "; su siguiente disparo es clic" end
     return ""
 end
@@ -103,17 +130,17 @@ local function body(s, o)
         local strs = {}
         for i, h in ipairs(s.hits) do strs[i] = hit_text(h, i, s, o) end
         local b
-        if s.rebote or s.chain or s.saloon or s.twice or s.plata then
+        if s.rebote or s.chain or s.saloon or s.twice or s.plata or s.weapon then
             b = table.concat(strs, " y ")
-            if s.plata then b = b .. ", tope +" .. Data.plata.max_bonus end
+            if s.plata then b = b .. ", tope +" .. Effects.find("plata", "damage").max_bonus end
             if s.twice then b = b .. ", dos veces" end
             inner[#inner + 1] = b
         end
         if id == "punta_hueca" and o.both_values then
             -- los dos valores de la bala y, marcado con "ahora", el que aplica con el escudo de hoy
-            local d = Data.punta_hueca
+            local d = Effects.find("punta_hueca", "damage")
             local now = "ahora " .. s.total .. (b and (": " .. b) or "") .. ", " .. (s.shielded and T.with or T.without)
-            return d.damage_no_shield .. " sin escudo, " .. d.damage .. " con escudo (" .. now .. ")"
+            return d.no_shield .. " sin escudo, " .. d.amount .. " con escudo (" .. now .. ")"
         end
         if id == "punta_hueca" and not o.no_shield_note then
             local absorbed = 0
@@ -134,8 +161,8 @@ local function body(s, o)
     elseif s.heal then
         main = "cura " .. s.heal .. " de salud"
     elseif s.fuse then
-        main = "mecha: " .. s.fuse .. " de daño en " .. (s.fuse_turns or Data.dinamita.fuse_turns)
-            .. ((s.fuse_turns or Data.dinamita.fuse_turns) == 1 and " turno" or " turnos")
+        main = "mecha: " .. s.fuse .. " de daño en " .. (s.fuse_turns or Effects.find("dinamita", "fuse").turns)
+            .. ((s.fuse_turns or Effects.find("dinamita", "fuse").turns) == 1 and " turno" or " turnos")
     else
         return M.bullet_desc(id)
     end
@@ -147,8 +174,8 @@ local function body(s, o)
 end
 
 local function has_mods(s)
-    return s.rebote or s.chain or s.saloon or s.twice or s.bullet == "plata" or s.bullet == "punta_hueca"
-        or (s.fuse_turns and s.fuse_turns ~= Data.dinamita.fuse_turns)
+    return s.rebote or s.chain or s.saloon or s.twice or s.weapon or s.bullet == "plata" or s.bullet == "punta_hueca"
+        or (s.fuse_turns and s.fuse_turns ~= Effects.find("dinamita", "fuse").turns)
 end
 
 -- Texto de "Ahora", "Intención" y las opciones de El Tahúr a partir de Preview.current.
@@ -164,7 +191,7 @@ function M.shot_desc(s, opts)
     opts = opts or {}
     local text = body(s, { target = opts.target, rebote_word = true, both_values = opts.both_values })
     if id == "rebote" then
-        text = text .. "; " .. (opts.target == "player" and "su" or "tu") .. " siguiente disparo +" .. Data.rebote.next_bonus
+        text = text .. "; " .. (opts.target == "player" and "su" or "tu") .. " siguiente disparo +" .. Effects.find("rebote", "next_bonus").amount
     end
     return M.bullet_name(id) .. ": " .. text .. M.cross_note(s)
 end
@@ -221,22 +248,25 @@ function M.plan_desc(entry, plan)
     local self_only = entry.rebote_from == entry.slot and not (entry.chain or entry.saloon or entry.twice)
     if self_only then
         local base = 0
-        for _, h in ipairs(s.hits) do base = base + ((h.parts and h.parts.base) or h.raw) end
+        for _, h in ipairs(s.hits) do
+            local p = h.parts
+            base = base + (p and (p.base + (p.weapon or 0)) or h.raw)
+        end
         text = base .. " de daño"
-    elseif not (entry.rebote_from or entry.chain or entry.saloon or entry.twice or entry.fuse_turns or id == "plata") then
+    elseif not (entry.rebote_from or entry.chain or entry.saloon or entry.twice or entry.fuse_turns or entry.weapon or id == "plata") then
         if id ~= "rebote" then return M.bullet_desc(id) .. note end
         text = s.total .. " de daño"
     elseif id == "punta_hueca" then
         -- sin nota de escudo: en la carga no hay rival; se dan los dos valores de la bala
         local o = { rebote_word = not entry.rebote_from, rebote_from = entry.rebote_from, no_shield_note = true }
-        text = body(s, o) .. "; con escudo la base es " .. Data.punta_hueca.damage
-            .. " en vez de " .. Data.punta_hueca.damage_no_shield
+        text = body(s, o) .. "; con escudo la base es " .. Effects.find("punta_hueca", "damage").amount
+            .. " en vez de " .. Effects.find("punta_hueca", "damage").no_shield
     else
         text = body(s, { rebote_word = not entry.rebote_from, rebote_from = entry.rebote_from })
         if id == "plata" then text = text .. "; sube al gastar balas" end
     end
     if id == "rebote" then
-        local bonus = Data.rebote.next_bonus
+        local bonus = Effects.find("rebote", "next_bonus").amount
         local j = entry.gives_to
         if not j then
             text = text .. "; ninguna bala con daño recibe su +" .. bonus
@@ -522,15 +552,15 @@ function M.trait_text(character, weapon)
     if not weapon then return text end
     -- Mismo umbral que Duel:forced_reload_threshold: 0 sin tambor circular (Spec 013 R5) o por el
     -- tope capacidad - 2.
-    if character.trait == "free_forced_reload" and weapon.capacity
+    if Traits.free_forced_reload(character) and weapon.capacity
         and (weapon.circular == false
-            or math.min(character.forced_reload_at or 0, math.max(weapon.capacity - 2, 0)) < 1) then
+            or math.min(Traits.forced_reload_at(character), math.max(weapon.capacity - 2, 0)) < 1) then
         return "Recarga gratis sin balas; nunca por voluntad"
     end
-    if character.trait == "double_first_slot" and weapon.independent_barrels then
+    if Traits.has(character, "double_first_slot") and weapon.independent_barrels then
         return "El caño izquierdo dispara dos veces seguidas"
     end
-    if character.trait == "choose_spin" and not (weapon.spin_on_start or weapon.spin_on_reload
+    if Traits.chooses_spin(character) and not (weapon.spin_on_start or weapon.spin_on_reload
         or (weapon.voluntary_spins or 0) > 0) then
         return text .. " (sin efecto: " .. (weapon.name or "esta arma") .. " no gira)"
     end
@@ -574,6 +604,7 @@ local function fire_line(g, names)
     local shield, burn, fuse, target, twice, chain = 0, nil, nil, nil, false, nil
     local dodged, dodged_target, dodge, healed, lasso = 0, nil, nil, nil, nil
     local cross = false
+    local wmod = nil -- parts del primer impacto con daño por arma (Spec 014 R2.4)
     if g.lassoed then
         if not g.bullet then return subject .. ": clic, recámara vacía; el lazo se suelta." end
         return subject .. " " .. M.bullet_name(g.bullet) .. ": el lazo " .. (mine and "te" or "se")
@@ -594,6 +625,7 @@ local function fire_line(g, names)
             absorbed = absorbed + ev.absorbed
             hits = hits + 1
             target = ev.target
+            if not wmod and ev.parts and ev.parts.weapon then wmod = ev.parts end
         elseif ev.type == "shield" then
             shield = shield + ev.amount
         elseif ev.type == "burn" and not ev.combo then
@@ -621,6 +653,10 @@ local function fire_line(g, names)
     if hits > 0 then
         local p = dealt .. " de daño " .. to_whom(target, names)
         if hits > 1 then p = hits .. " impactos, " .. p end
+        if wmod then
+            p = p .. " (" .. wmod.base .. " " .. M.weapon_mod(wmod.weapon, wmod.weapon_name)
+                .. (hits > 1 and " por impacto" or "") .. ")"
+        end
         if absorbed > 0 then
             p = p .. " (" .. (target == "player" and "tu" or "su") .. " escudo para " .. absorbed .. ")"
         end
@@ -657,7 +693,7 @@ local function fire_line(g, names)
             .. " en " .. plural(fuse.turns, "turno", "turnos") .. ")"
     end
     if g.bullet == "rebote" then
-        parts[#parts + 1] = (mine and "tu" or "su") .. " siguiente disparo +" .. Data.rebote.next_bonus
+        parts[#parts + 1] = (mine and "tu" or "su") .. " siguiente disparo +" .. Effects.find("rebote", "next_bonus").amount
     end
     local line = subject .. " " .. M.bullet_name(g.bullet) .. ": " .. table.concat(parts, ", ")
     if twice then line = line .. " (recámara " .. g.slot .. ", dos veces)" end

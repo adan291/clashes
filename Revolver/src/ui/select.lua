@@ -10,6 +10,7 @@ local Screens = require("src.ui.screens")
 local Run = require("src.rules.run")
 local Daily = require("src.rules.daily")
 local Characters = require("src.data.characters")
+local Traits = require("src.rules.traits")
 local Rivals = require("src.data.rivals")
 local Balance = require("src.data.run")
 local Text = require("src.ui.text")
@@ -22,6 +23,7 @@ local Save = require("src.save")
 local Figure = require("src.ui.figure")
 local Figures = require("src.data.figures")
 local Weapons = require("src.data.weapons")
+local Gatling = require("src.ui.gatling")
 local Looks = require("src.ui.looks")
 local PhotosOnline = require("src.photos_online")
 
@@ -385,7 +387,7 @@ local function draw_card(c, F, hover, best, t, weapon, last)
     for slot = 1, 6 do
         local x = cx + (slot - 1) * 22
         Style.chamber(x, cy + 14, 1, ch.bullets[slot] or nil)
-        local double = slot == 1 and ch.trait == "double_first_slot"
+        local double = Traits.repeats(ch, slot)
         Style.color(double and "sello" or "tinta_suave")
         love.graphics.printf(double and "1x2" or tostring(slot), x - 2, cy + 34, 23, "center")
     end
@@ -437,6 +439,17 @@ function M:open_board()
     Screens.switch(require("src.ui.board_view"), self.seed, "day", "daily")
 end
 
+-- Dibujo pequeño del tambor de la ficha (Spec 014 R3): el mismo `layout` que la carga y el duelo.
+-- Círculo: recámaras repartidas igual; corona ("gatling"): grupos de `shots_per_fire` con huecos
+-- entre ellos y un cubo en el centro; fila: en línea.
+M.ICON = { r = 11, dot = 1.5, row_step = 4 }
+function M.tile_icon(w, W)
+    local I = M.ICON
+    if W.layout == "row" then
+        return Gatling.icon_points("row", W.capacity, nil, w.x + w.w - 8 - I.row_step * W.capacity / 2, w.y + w.h / 2, I.row_step)
+    end
+    return Gatling.icon_points(W.layout, W.capacity, W.shots_per_fire, w.x + w.w - 8 - I.r, w.y + w.h / 2, I.r)
+end
 -- Ficha de un arma: nombre con su tecla y capacidad o, si está bloqueada, la racha que pide.
 local function draw_tile(w, F, selected, hover)
     local W = Weapons[w.id]
@@ -457,6 +470,9 @@ local function draw_tile(w, F, selected, hover)
     else
         Style.color("tinta_suave")
         love.graphics.print(W.capacity .. " recámaras" .. (W.layout == "row" and ", en fila" or ""), w.x + 6, w.y + 12)
+        Style.color(selected and "sello" or "tinta")
+        if W.layout == "gatling" then love.graphics.circle("fill", w.x + w.w - 8 - M.ICON.r, w.y + w.h / 2, 2) end
+        for _, p in ipairs(M.tile_icon(w, W)) do love.graphics.circle("fill", p[1], p[2], M.ICON.dot) end
     end
 end
 

@@ -4,17 +4,18 @@
 -- escenario para la mecánica. Un archivo de pruebas que devuelve FIXTURE = "legacy_characters"
 -- corre con estos datos y el ejecutor restaura los reales al acabar. Las pruebas de datos
 -- (tests/test_characters.lua, test_loadout.lua...) no lo usan y miran los números reales.
+-- Salud con la escala x2 de la Spec 014 (R2.1).
 local M = {}
 M.legacy_characters = {
-    chico = { hp = 10, bandolier = { "plomo", "plomo", "plomo", "plomo", "rebote", "fogueo", "fogueo" },
+    chico = { hp = 20, bandolier = { "plomo", "plomo", "plomo", "plomo", "rebote", "fogueo", "fogueo" },
         bullets = { "plomo", "fogueo", "plomo", "rebote", "plomo", "plomo" } },
-    tahur = { hp = 11, bandolier = { "plomo", "plomo", "plomo", "fogueo", "fogueo", "doble", "rebote" },
+    tahur = { hp = 22, bandolier = { "plomo", "plomo", "plomo", "fogueo", "fogueo", "doble", "rebote" },
         bullets = { "plomo", "fogueo", "doble", "plomo", "rebote", "plomo" } },
-    viuda = { hp = 9, bandolier = { "plomo", "plomo", "plomo", "fogueo", "fogueo", "fuego", "punta_hueca" },
+    viuda = { hp = 18, bandolier = { "plomo", "plomo", "plomo", "fogueo", "fogueo", "fuego", "punta_hueca" },
         bullets = { "plomo", "fuego", "plomo", "punta_hueca", "fogueo", "plomo" } },
-    predicador = { hp = 9, bandolier = { "plomo", "plomo", "plomo", "plomo", "fogueo", "fogueo", "doble" },
+    predicador = { hp = 18, bandolier = { "plomo", "plomo", "plomo", "plomo", "fogueo", "fogueo", "doble" },
         bullets = { "plomo", "plomo", "plomo", "fogueo", "fogueo", "doble" } },
-    juana = { hp = 9, bandolier = { "plomo", "plomo", "plomo", "fogueo", "fogueo", "fogueo", "rebote" },
+    juana = { hp = 18, bandolier = { "plomo", "plomo", "plomo", "fogueo", "fogueo", "fogueo", "rebote" },
         bullets = { "plomo", "fogueo", "plomo", "rebote", "fogueo", "plomo" } },
 }
 -- Aplica la fixture y devuelve una función que deja los datos reales como estaban.

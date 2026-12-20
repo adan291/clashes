@@ -17,14 +17,15 @@ local function fill(list, n, with)
     return out
 end
 
--- Duelo con el arma `weapon` para los dos lados. El rival tiene 30 de salud y Fogueo (no hace daño).
+-- Duelo con el arma `weapon` para los dos lados. El rival tiene 60 de salud y Fogueo (no hace daño).
+-- Salud con la escala x2 de la Spec 014.
 -- Tras crearlo, el puntero del jugador queda en la recámara 1.
 local function duel(bullets, weapon, opts)
     opts = opts or {}
     local w = Weapons[weapon or "revolver"]
-    local p = { name = "J", hp = 20, bullets = fill(bullets, w.capacity), trait = opts.trait,
+    local p = { name = "J", hp = 40, bullets = fill(bullets, w.capacity), trait = opts.trait,
         forced_reload_at = opts.forced_reload_at }
-    local r = { name = "R", hp = 30, bullets = opts.rival or fill({}, w.capacity, "fogueo"), behavior = opts.behavior }
+    local r = { name = "R", hp = 60, bullets = opts.rival or fill({}, w.capacity, "fogueo"), behavior = opts.behavior }
     local d = Duel.new(p, r, opts.seed or 1, w, nil, w)
     if d:can_choose_spin() then d:player_choose_spin(1) end
     d.player.cylinder.pointer = 1
@@ -48,10 +49,10 @@ local function effects(events, effect)
 end
 
 function S.test_datos()
-    t.eq(BulletData.postas.damage, 1); t.eq(BulletData.postas.hits_double, 3)
-    t.eq(BulletData.cierre.damage, 1)
-    t.eq(BulletData.metralla.damage, 1); t.eq(BulletData.metralla.burn_turns, 2); t.eq(BulletData.metralla.burn_damage, 1)
-    t.eq(BulletData.trebol.damage, 2); t.eq(BulletData.trebol.refund_spins, 1)
+    t.eq(BulletData.postas.damage, 2); t.eq(BulletData.postas.hits_double, 3)
+    t.eq(BulletData.cierre.damage, 2)
+    t.eq(BulletData.metralla.damage, 2); t.eq(BulletData.metralla.burn_turns, 2); t.eq(BulletData.metralla.burn_damage, 2)
+    t.eq(BulletData.trebol.damage, 4); t.eq(BulletData.trebol.refund_spins, 1)
 end
 
 -- Postas --------------------------------------------------------------------------------------------
@@ -59,23 +60,23 @@ function S.test_postas_con_un_cano_un_impacto()
     local d = duel({ "postas", "plomo" }, "shotgun")
     local ev = d:player_fire_slots({ 1 })
     local hits = of_type(ev, "damage", "postas")
-    t.eq(#hits, 1); t.eq(hits[1].amount, 1)
+    t.eq(#hits, 1); t.eq(hits[1].amount, 2)
     t.eq(#effects(ev), 0)
-    t.eq(d.rival.hp, 29)
+    t.eq(d.rival.hp, 58)
 end
 
 function S.test_postas_en_descarga_doble_tres_impactos_con_escudo_por_impacto()
     local d = duel({ "postas", "plomo" }, "shotgun")
-    d.rival.shield = 2
+    d.rival.shield = 4
     local ev = d:player_fire_slots({ 1, 2 })
     local fx = effects(ev, "triple")
     t.eq(#fx, 1); t.eq(fx[1].who, "player"); t.eq(fx[1].bullet, "postas"); t.eq(fx[1].hits, 3)
     local hits = of_type(ev, "damage", "postas")
     t.eq(#hits, 3)
-    t.eq(hits[1].absorbed, 1); t.eq(hits[1].amount, 0)
-    t.eq(hits[2].absorbed, 1); t.eq(hits[2].amount, 0)
-    t.eq(hits[3].absorbed, 0); t.eq(hits[3].amount, 1)
-    t.eq(d.rival.hp, 30 - 1 - 2, "1 de las Postas y 2 del Plomo")
+    t.eq(hits[1].absorbed, 2); t.eq(hits[1].amount, 0)
+    t.eq(hits[2].absorbed, 2); t.eq(hits[2].amount, 0)
+    t.eq(hits[3].absorbed, 0); t.eq(hits[3].amount, 2)
+    t.eq(d.rival.hp, 60 - 2 - 4, "2 de las Postas y 4 del Plomo")
 end
 
 function S.test_postas_con_el_chico_cada_resolucion_mira_la_descarga()
@@ -192,13 +193,13 @@ function S.test_metralla_rafaga_entera_con_dano_quema()
     local fx = effects(ev, "burn")
     t.eq(#fx, 1); t.eq(fx[1].who, "player"); t.eq(fx[1].bullet, "metralla"); t.eq(fx[1].turns, 2)
     local burn = of_type(ev, "burn", "metralla")[1]
-    t.eq(burn.target, "rival"); t.eq(burn.turns, 2); t.eq(burn.amount, 1)
+    t.eq(burn.target, "rival"); t.eq(burn.turns, 2); t.eq(burn.amount, 2)
     t.eq(d.rival.burn_turns, 2, "renueva, no acumula")
 end
 
 function S.test_metralla_un_impacto_parado_por_escudo_no_quema()
     local d = duel({ "metralla", "plomo", "plomo" }, "gatling")
-    d.rival.shield = 1
+    d.rival.shield = 2
     local ev = d:player_fire()
     t.eq(#effects(ev), 0)
     t.eq(d.rival.burn_turns, 0)
@@ -234,7 +235,7 @@ function S.test_trebol_tras_giro_voluntario_recupera_el_giro()
     t.eq(#fx, 1); t.eq(fx[1].who, "player"); t.eq(fx[1].bullet, "trebol"); t.eq(fx[1].amount, 1)
     t.eq(fx[1].spins_left, 2)
     t.eq(d.spins_left, 2)
-    t.eq(of_type(ev, "damage", "trebol")[1].amount, 2)
+    t.eq(of_type(ev, "damage", "trebol")[1].amount, 4)
 end
 
 function S.test_trebol_sin_giro_o_tras_giro_de_recarga_no_devuelve()
@@ -272,7 +273,7 @@ function S.test_trebol_en_otro_tambor_solo_dano()
     local d = duel({ "trebol" }, "carbine")
     local ev = d:player_fire()
     t.eq(#effects(ev), 0)
-    t.eq(of_type(ev, "damage", "trebol")[1].amount, 2)
+    t.eq(of_type(ev, "damage", "trebol")[1].amount, 4)
     t.eq(d.spins_left, 0)
 end
 

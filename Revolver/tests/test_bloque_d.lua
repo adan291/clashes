@@ -36,7 +36,7 @@ end
 
 function S.test_salud_subida_10()
     local base = { chico = 10, tahur = 11, viuda = 9, juana = 9, predicador = 9 }
-    for id, hp in pairs(base) do t.eq(Characters[id].hp, hp + 10, id) end
+    for id, hp in pairs(base) do t.eq(Characters[id].hp, (hp + 10) * 2, id .. " (D-123; x2, Spec 014)") end
 end
 function S.test_salud_real_con_la_trilladora()
     -- Spec 013 R1.7: Trilladora con max_hp_mod (-3 provisional, antes -9 por D-140).
@@ -50,8 +50,8 @@ end
 
 function S.test_rivales_escalan_desde_el_duelo_2()
     t.eq(Opponents.bonus_hp(1), 0)
-    t.eq(Opponents.bonus_hp(2), 1); t.eq(Opponents.bonus_hp(3), 1)
-    t.eq(Opponents.bonus_hp(4), 2); t.eq(Opponents.bonus_hp(10), 5)
+    t.eq(Opponents.bonus_hp(2), 2); t.eq(Opponents.bonus_hp(3), 2)
+    t.eq(Opponents.bonus_hp(4), 4); t.eq(Opponents.bonus_hp(10), 10)
     t.truthy(Rivals.juez.hp + Opponents.bonus_hp(10) > Rivals.capitan.hp + Opponents.bonus_hp(5),
         "el jefe final tiene más salud que el primero")
 end

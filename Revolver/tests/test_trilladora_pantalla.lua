@@ -157,10 +157,12 @@ function S.test_intencion_caliente_en_el_panel()
     t.truthy(texts.intent:find("^Caliente: espera"), texts.intent)
     t.eq(Text.hot_intent("reload", false), "Caliente: recarga")
 end
--- Textos de la selección (D-142): sin los 9 de antes ni los 3 turnos, con la salud del arma.
+-- Textos de la selección (D-142, Spec 014 R1.8): 9 recámaras, sin los 3 turnos de recarga, con la
+-- punta fina y la salud del arma.
 function S.test_textos_de_la_seleccion()
-    t.truthy(G.pro:find("6 recámaras", 1, true), G.pro)
-    t.truthy(not G.con:find("3 turnos", 1, true) and not G.con:find("9", 1, true), G.con)
+    t.truthy(G.pro:find("9 recámaras", 1, true), G.pro)
+    t.truthy(not G.con:find("3 turnos", 1, true), G.con)
+    t.truthy(G.con:find("Punta fina: " .. tostring(-G.damage_mod) .. " de daño menos", 1, true), G.con)
     t.truthy(G.con:find("calienta", 1, true), G.con)
     t.truthy(G.con:find(tostring(-G.max_hp_mod) .. " de salud menos", 1, true), "la salud del arma: " .. G.con)
 end

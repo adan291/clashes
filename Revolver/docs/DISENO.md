@@ -1,6 +1,6 @@
 # Revolver: diseño
 
-Estado: v0.9 (2026-12-18). Describe el juego tal como está en el código tras las Specs 001 a 009 y la Spec 012 (salvo Vistazo, aplazado, y su prueba del usuario). La v0.7 añadió el diseño del online (sección "En línea", Spec 011); la v0.8, el de la Spec 012 (combos y sucesos, D-125 a D-130), ya construido; la v0.9 pone al día los rivales y añade el diseño de la Spec 013 (armas con identidad y combos por arma, D-141 a D-145), que no está construido. Lo diseñado y sin construir se marca **(no hecho)**. Todos los números son provisionales y viven en `src/data/`. Las decisiones detalladas están en `DECISIONES.md`; el registro de trabajo, en `BITACORA.md`.
+Estado: v0.10 (2026-12-18). Describe el juego tal como está en el código tras las Specs 001 a 009 y la Spec 012 (salvo Vistazo, aplazado, y su prueba del usuario). La v0.7 añadió el diseño del online (sección "En línea", Spec 011); la v0.8, el de la Spec 012 (combos y sucesos, D-125 a D-130), ya construido; la v0.9 pone al día los rivales y añade el diseño de la Spec 013 (armas con identidad y combos por arma, D-141 a D-145), que ya está construido (salvo lo que dice su sección); la v0.10 añade el diseño de la Spec 014 (Trilladora de 9, escala ×2, daño por arma, rarezas y efectos en datos, D-156 a D-161), **(no hecho)**. Lo diseñado y sin construir se marca **(no hecho)**. Todos los números son provisionales y viven en `src/data/`. Las decisiones detalladas están en `DECISIONES.md`; el registro de trabajo, en `BITACORA.md`.
 
 ## Gancho
 
@@ -103,7 +103,7 @@ El jugador elige arma en la selección (Q W E R), junto al personaje. Parámetro
 | Revólver | 6 en círculo | Sí | 2 | 1 recámara | 1 turno | +0 | Desde el principio |
 | Recortada | 2 caños independientes | No | 0 | Izquierdo, derecho o ambos (Espacio / D / F) | 1 turno | -2 | Mejor racha de 3 |
 | Carabina | 8 en fila, no circular | No (recargar vuelve a la 1) | 0 | 1 recámara | 1 turno | +0 | Mejor racha de 6 |
-| Trilladora | 6 en círculo (2 ráfagas, D-142) | No | 0 | 3 recámaras seguidas, con calentón | 1 turno | -3 provisional (D-142) | Mejor racha de 10 |
+| Trilladora | 6 en círculo (2 ráfagas, D-142); **(no hecho)** Spec 014: 9 en corona (3 ráfagas, D-156) | No | 0 | 3 recámaras seguidas, con calentón | 1 turno | -3 provisional (D-142); **(no hecho)** ×2 y -1 de daño por impacto (D-157) | Mejor racha de 10 |
 
 - Desbloqueo con la mejor racha de cualquier personaje. Las bloqueadas se ven en la selección con su condición.
 - **Arma no circular:** sin balas por delante del puntero, la recarga es obligatoria. La Recortada es la excepción: recarga solo cuando sus dos caños están gastados o vacíos.
@@ -126,6 +126,17 @@ Las reglas leen campos de `src/data/weapons.lua`, nunca el id del arma.
   - Las fotos locales con Trilladora que no caben en 6 recámaras (alguna bala más allá de la recámara 6) se descartan al leerlas.
 - **Carabina: Palanca (hipótesis, D-144):** con un arma con `lever`, una vez por turno, G salta la recámara actual sin dispararla (también un hueco). Queda gastada sin efecto hasta la siguiente recarga, cuenta como hueco para la Plata y el Salto de plata, y el turno sigue. Sin bala por delante, la recarga es obligatoria. Mediodía no la prohíbe. El rival y las fotos no la usan. G no choca con otra tecla: con la Carabina no hay giros ni "Cerrar sin girar". Botón "[G] Palanca: saltar Plomo"; evento `lever` y acción en el registro para la repetición. Se mide y se puede limitar (una por recarga) o quitar.
 - **Equilibrio:** objetivo: ninguna combinación de personaje y arma debe tener una racha mediana de más del doble que la peor. Tras D-093, el `check.ps1` de 200 partidas mide 3,00 (El Chico con Recortada 9,0 frente a La Viuda con Trilladora 3,0): **fuera de rango**. Es una consecuencia medida de devolver la elección de caño; no se ha aplicado otro ajuste de balance sin decisión del usuario. La medida se revisa en la futura Spec 009. Con `--sim 2000` (Spec 009, D-103) mide 2,75 (El Chico con Trilladora 11,0 frente a La Viuda con Revólver 4,0): sigue **fuera de rango**. Con la Trilladora en -9 de salud (D-140) y los umbrales del bot corregidos (Spec 012, cierre B) mide 2,00 (Juana con Trilladora 14 frente a El Tahúr con Revólver 7): dentro, justo en el límite.
+
+### Spec 014: Trilladora de 9, escala, daño por arma, rarezas y datos (no hecho)
+
+Aprobada el 2026-12-18 (D-156 a D-161). Lo que sigue sustituye lo de arriba en cuanto se construya; hasta entonces vale lo de arriba. Diseño técnico en `.kiro/specs/014-armas-rarezas-y-datos/design.md`.
+
+- **Trilladora de 9 con calentón (D-156) (no hecho):** 9 recámaras en 3 ráfagas de 3. El calentón no cambia: tras cada ráfaga el turno propio siguiente es caliente (esperar, o recargar sin que cueste el siguiente turno), recarga de 1 turno, sin giros y 1 mecha. Una ráfaga es un solo turno: quemaduras, mechas, escudo y suceso avanzan una vez por turno. Sin regla nueva para la ráfaga vacía: con la cartuchera inicial (5 balas) tras la segunda ráfaga no quedan balas y la recarga obligatoria cae en el turno caliente, que para el jugador es perder el turno. El Molinero vuelve a un tambor de 9 e Hilario Hierro a una carga de 9. Cambia solo la capacidad de D-142 (6 a 9).
+- **Escala ×2 (D-157) (no hecho):** salud de personajes y rivales, daño, escudo, curación, quemadura, mecha, bonos, curación entre duelos, castigos de salud y `max_hp_mod` se escriben multiplicados por 2 en `src/data/`. No se multiplican los turnos, los topes de mechas ni el mínimo de 1. Los números de este documento siguen en la escala de hoy hasta que se construya.
+- **Daño por arma (D-157) (no hecho):** `damage_mod` y `damage_mod_name` en `src/data/weapons.lua`. Se suma a la base de cada impacto de daño directo del arma del tirador, para los dos lados, sin bajar de 1. No toca escudo, curación, quemaduras ni mechas. Trilladora: -1 ("punta fina", provisional; con la escala su Plomo hace 3). Las demás armas, 0 hasta medir.
+- **Dibujo de la Trilladora (D-158) (no hecho):** `layout = "gatling"`: nueve cañones en corona en tres grupos de tres, marca común en las tres recámaras de la próxima ráfaga y aspecto propio en turno caliente. La pantalla elige el dibujo por `layout`, no por capacidad. Sustituye D-146 punto 6 y D-147 punto 3.
+- **Rarezas (D-159) (no hecho):** `src/data/rarities.lua` con Común 30, Poco común 25, Rara 25 y Legendaria 20 (medidos en la Spec 014 tarea 13, D-164; antes 55 / 28 / 14 / 3). Común: Rebote, Doble, Fuego, Esquiva, Whisky. Poco común: Lazo, Plata. Rara: Punta hueca y las balas de arma (Postas, Cierre, Metralla, Trébol). Legendaria: Dinamita. Plomo y Fogueo, sin rareza. Jefe y Most Wanted usan pesos propios 20 / 20 / 30 / 30 (D-164; antes 30 / 30 / 28 / 12). `weapon_pool` sigue como en D-130 y D-139. El sorteo hace las mismas tiradas que hoy; cambia qué balas salen.
+- **Efectos en datos (D-160) (no hecho):** balas, armas, personajes, combos, rivales y rarezas en `src/data/`, con efectos de un catálogo cerrado y un solo intérprete (`src/rules/effects.lua`) llamado desde `duel.lua` en momentos fijos. Los datos eligen efectos y números; un efecto nuevo se programa una vez con su prueba. Los rasgos de personaje son una tabla con tipo y números. Las reglas no nombran ids de balas, armas ni personajes (prueba). Datos validados con mensajes en español. Sin cambio de comportamiento, comprobado con una huella de eventos guardada antes. Guía `docs/COMO-CAMBIAR.md`.
 
 ### El arma del rival
 
@@ -266,7 +277,7 @@ Datos en `src/data/rivals.lua` (D-047, D-096 a D-101, D-123). Cada rival lleva s
 | La Riflera | 11 | Carabina | `steady` | Plomo, Plomo, Doble, Rebote, Plomo, Plomo, Fogueo, Plomo | Tramo 2 |
 | El Ventajista | 10 | Revólver | `tactical` | Fogueo, Plata, Plomo, Rebote, Punta hueca, Plomo | Tramo 3 |
 | La Correcaminos | 10 | Carabina | `tactical` | Rebote, Punta hueca, Plomo, Fuego, Plomo, Doble, Fogueo, Plomo | Tramo 3 |
-| El Molinero | 15 (Spec 013 R7, D-151) | Trilladora | `tactical` | Plomo, Rebote, Punta hueca, Fuego, Plomo, Doble | Tramo 3 |
+| El Molinero | 40 (Spec 014 tarea 13, D-164; 15 en la Spec 013, D-151, antes de la escala ×2) | Trilladora | `tactical` | Plomo, Rebote, Punta hueca, Fuego, Plomo, Doble | Tramo 3 |
 | El Capitán del Riel (jefe) | 21 | Revólver | `steady` | Fogueo, Rebote, Punta hueca, Plomo, Doble, Plomo | Duelos 5, 15, 25... con Mediodía |
 | El Juez (jefe) | 19 | Revólver | `tactical` | Lazo, Fuego, Dinamita, Rebote, Punta hueca, Plata | Duelos 10, 20, 30... con Emboscada |
 

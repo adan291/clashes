@@ -107,8 +107,7 @@ local function fighter_def(side, load)
     local c, w = Characters[photo.character], Weapons[photo.weapon]
     local hp = Health.max({ character = c, weapon = w })
     return { name = side.name, hp = hp, max_hp = hp, bullets = load, bandolier = copy_list(photo.bandolier.bullets),
-        trait = c.trait, chain_bonus = c.chain_bonus, cross_shield = c.cross_shield, cross_damage = c.cross_damage,
-        forced_reload_at = c.forced_reload_at }
+        trait = c.trait } -- con sus números (src/rules/traits.lua)
 end
 
 -- Creación ----------------------------------------------------------------------------------------

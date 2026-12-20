@@ -8,6 +8,8 @@ local Characters = require("src.data.characters")
 local Incidents = require("src.data.incidents")
 local ComboData = require("src.data.combos")
 local Combos = require("src.rules.combos")
+local Rarities = require("src.data.rarities")
+local BulletData = require("src.data.bullets")
 local S = {}
 
 local N = 20
@@ -126,13 +128,77 @@ function S.test_informe_013_cuadra()
         local s = d.spins
         t.truthy(s.same_slot <= s.same_bullet and s.same_bullet <= s.n, tag .. ": giros")
         t.truthy(s.exp_slot <= s.exp_bullet + 1e-9 and s.exp_bullet <= s.n + 1e-9, tag .. ": esperado")
-        if Characters[r.id].trait == "choose_spin" then t.eq(s.n, 0, tag .. ": El Tahúr no cuenta") end
+        if Characters[r.id].trait.kind == "choose_spin" then t.eq(s.n, 0, tag .. ": El Tahúr no cuenta") end
         local a = d.after_boss
         t.truthy(a.n <= d.duels and a.hp <= a.max, tag .. ": salud tras el jefe")
         t.eq(r.detail.player_turns / math.max(r.detail.duels, 1), r.avg_duel_turns, tag .. ": turnos por duelo")
         spins, hot = spins + s.n, hot + d.hot
     end
     t.truthy(spins > 0 and hot > 0, "con 20 partidas hay giros voluntarios y calentones")
+end
+
+-- Spec 014 (tarea 12, design.md "Bot y simulación"): el informe sale con sus secciones y sin
+-- divisiones por cero, y sus totales cuadran con los del informe y con las partidas.
+function S.test_informe_014_sale_con_todas_las_secciones()
+    local text = Sim.format_spec014(get())
+    for _, head in ipairs({ "Daño por impacto (Spec 014 R2.3", "Rarezas en las ofertas (R4.8",
+        "Turnos con arma de calentón (R1.4)" }) do
+        t.truthy(text:find(head, 1, true), "falta la sección " .. head)
+    end
+    for _, w in ipairs(Weapons.order) do t.truthy(text:find(Weapons[w].name, 1, true), "falta el arma " .. w) end
+    for _, rid in ipairs(Rarities.order) do t.truthy(text:find(Rarities[rid].name, 1, true), "falta la rareza " .. rid) end
+    t.truthy(text:find("  Todas ", 1, true), "falta la línea de todas las armas")
+    t.truthy(text:find("recarga obligatoria", 1, true), "falta el reparto de turnos")
+    t.truthy(not text:find("[%s%-]nan") and not text:find("[%s%-]inf"), "sin divisiones por cero")
+end
+
+function S.test_informe_014_cuadra()
+    local offered, picked = 0, 0
+    for _, r in ipairs(get()) do
+        local d, tag = r.detail, r.name .. "/" .. r.weapon
+        t.truthy(d.offers > 0, tag .. ": ofertas")
+        t.truthy(d.impact_modded <= d.impacts, tag .. ": impactos con modificador")
+        t.truthy(d.impact_damage >= d.impacts, tag .. ": cada impacto hace 1 o más")
+        local mod = Weapons[r.weapon].damage_mod or 0
+        if mod == 0 then t.eq(d.impact_modded, 0, tag .. ": sin modificador")
+        elseif mod < 0 then t.truthy(d.impact_weapon <= 0, tag .. ": signo del modificador") end
+        -- Cada turno propio es de un solo tipo; las recargas gratis siguen el turno y no cuentan.
+        local kinds = d.fire_turns + d.waits + d.reload_hot + d.reload_forced + d.reload_cold
+        t.truthy(kinds <= d.player_turns, tag .. ": tipos de turno " .. kinds .. " de " .. d.player_turns)
+        t.truthy(d.reload_forced_hot <= d.reload_forced, tag .. ": obligatorias en caliente")
+        t.truthy(d.reload_hot + d.reload_forced_hot <= d.hot_reloads, tag .. ": recargas en caliente")
+        if not Weapons[r.weapon].overheat then
+            t.eq(d.waits + d.reload_hot + d.reload_forced_hot, 0, tag .. ": sin calentón")
+        end
+        for bullet, b in pairs(d.bullets) do
+            if BulletData[bullet] and BulletData[bullet].rarity then offered, picked = offered + b.offered, picked + b.picked end
+        end
+    end
+    t.truthy(offered > 0 and picked > 0 and picked <= offered, "con 20 partidas hay ofertas y elecciones por rareza")
+end
+-- R4.8: las ofertas de balas del Vendedor y la Diligencia cuentan igual que las de recompensa.
+function S.test_event_picks_cuenta_lo_que_entra_en_la_cartuchera()
+    local offer = { "a", "b", "c" }
+    t.eq(#Bot.event_picks({ id = "vendedor", offer = offer }, nil), 0, "pasar: ninguna")
+    local sw = Bot.event_picks({ id = "vendedor", offer = offer }, { swaps = { { give = 1, take = 3 }, { give = 2, take = 1 } } })
+    t.eq(table.concat(sw, ","), "c,a", "vendedor: una por cambio")
+    t.eq(table.concat(Bot.event_picks({ id = "diligencia", offer = offer }, { take = 2 }), ","), "b", "diligencia: la elegida")
+    t.eq(table.concat(Bot.event_picks({ id = "diligencia", offer = offer }, { rob = true, discards = {} }), ","), "a,b,c", "asalto: todas")
+    t.eq(#Bot.event_picks({ id = "saloon" }, { heal = true }), 0, "sin oferta: ninguna")
+end
+
+function S.test_ofertas_incluyen_vendedor_y_diligencia()
+    local extra, checked = 0, 0
+    for seed = 1, N do
+        local s = Bot.play_run("chico", seed, false, Weapons.default)
+        -- Una recompensa por duelo ganado (duels - 1); lo que sobra son ofertas de eventos.
+        t.truthy(s.offers >= s.duels - 1, "semilla " .. seed .. ": ofertas " .. s.offers .. " de " .. s.duels)
+        extra, checked = extra + s.offers - (s.duels - 1), checked + 1
+        local offered, picked = 0, 0
+        for _, b in pairs(s.bullets) do offered, picked = offered + b.offered, picked + b.picked end
+        t.truthy(picked <= offered, "semilla " .. seed .. ": elegidas de más")
+    end
+    t.truthy(checked == N and extra > 0, "con 20 partidas hay ofertas de Vendedor o Diligencia")
 end
 
 -- Palancas y giros voluntarios del informe = acciones del registro de la partida.

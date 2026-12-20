@@ -23,6 +23,7 @@ local Text = require("src.ui.text")
 local Preview = require("src.rules.preview")
 local Cylinder = require("src.rules.cylinder")
 local Combos = require("src.rules.combos")
+local Traits = require("src.rules.traits")
 local Rivals = require("src.data.rivals")
 local Opponents = require("src.rules.opponents")
 local Balance = require("src.data.run")
@@ -30,6 +31,7 @@ local Style = require("src.ui.style")
 local Figure = require("src.ui.figure")
 local Figures = require("src.data.figures")
 local Weapons = require("src.data.weapons")
+local Gatling = require("src.ui.gatling")
 local Looks = require("src.ui.looks")
 local Session = require("src.session")
 
@@ -60,6 +62,10 @@ M.L = {
     figure = { x = 252, y = 62 },                   -- pistolero x1 (40x56), arriba a la derecha del tambor
 }
 
+-- Corona de la Trilladora: el cuerpo llega a R + body, el arco de la ráfaga va a R + arc y los números
+-- de recámara a R + num_out (todo fuera de las recámaras y sin pisarse).
+M.GATLING = { body = 18, arc = 25, num_out = 36, hub = 17 }
+
 M.INFO_GROW = 14  -- alto de una línea del panel de la bala (lo que crece con la línea del combo)
 M.FX_TIME = 0.3   -- animación de entrada de una bala
 M.DROP_TIME = 0.12 -- parte en la que el cartucho baja a la recámara
@@ -69,7 +75,8 @@ M.DRAG_MIN = 3    -- píxeles del lienzo para que una pulsación cuente como arr
 -- Geometría -----------------------------------------------------------------------------------
 
 -- Geometría del tambor según el arma (R3.3): "sprite" = el tambor de 6 recámaras de siempre; "disk" =
--- tambor circular de otra capacidad (disco dibujado); "row" = fila de recámaras (recortada, carabina).
+-- tambor circular de otra capacidad (disco dibujado); "gatling" = corona de grupos de una ráfaga
+-- (Trilladora, Spec 014 R3, M.GATLING); "row" = fila de recámaras (recortada, carabina).
 -- g.centers[i] = centro de la recámara; g.num[i] = { x = centro, y = arriba } del número; g.scale = tamaño
 -- del sprite de recámara; g.r = radio para acertar; g.side[i] = -1/1 lado de las marcas.
 local geo_cache = {}
@@ -88,6 +95,16 @@ local function make_geo(weapon)
             g.centers[i] = { D.x + (c + ox) * s + s / 2, D.y + (c + oy) * s + s / 2 }
             g.num[i] = { x = D.x + (c + ox * 1.75) * s - 2 + 3, y = D.y + (c + oy * 1.75) * s - 4 }
             g.side[i] = ox < 0 and -1 or 1
+        end
+    elseif layout == "gatling" then
+        g.kind, g.scale, g.r, g.R = "gatling", 2, 18, 76
+        g.per = weapon.shots_per_fire
+        for i = 1, n do
+            local a = Gatling.slot_angle(i, 1, n, g.per) -- el tambor se carga con la recámara 1 arriba
+            g.centers[i] = { Gatling.point(cx, cy, g.R, a) }
+            local nx, ny = Gatling.point(cx, cy, g.R + M.GATLING.num_out, a)
+            g.num[i] = { x = nx, y = ny - 5 }
+            g.side[i] = math.sin(a) < -0.01 and -1 or 1
         end
     elseif layout == "circle" then
         g.kind, g.scale, g.r, g.R = "disk", 2, 18, 76
@@ -509,7 +526,7 @@ function M:plan()
     local opts
     if self.reload then
         local f = self.run.duel.player
-        opts = { trait = f.trait, chain_bonus = f.chain_bonus, bonus = f.bonus, spent = {} }
+        opts = { trait = f.trait_def, chain_bonus = f.chain_bonus, bonus = f.bonus, spent = {} }
     else
         local ch = self.run.character
         opts = { trait = ch.trait, chain_bonus = ch.chain_bonus, bonus = self.run.bonus_next_duel }
@@ -583,6 +600,55 @@ local function draw_body(self, g)
         color("sombra", 0.35)
         love.graphics.circle("fill", D.x + (c + 1) * s + 6, D.y + (c + 1) * s + 6, 39 * s)
         Sprites.draw("drum", D.x, D.y, s)
+    elseif g.kind == "gatling" then
+        local G = M.GATLING
+        local rb = g.R + G.body
+        color("sombra", 0.35)
+        love.graphics.circle("fill", g.cx + 5, g.cy + 5, rb)
+        color("acero_osc")
+        love.graphics.circle("fill", g.cx, g.cy, rb)
+        color("acero")
+        love.graphics.circle("fill", g.cx, g.cy, rb - 3)
+        love.graphics.setLineStyle("rough")
+        -- ranuras entre grupos: separan las tres ráfagas
+        for _, a in ipairs(Gatling.gaps(1, g.n, g.per)) do
+            local x0, y0 = Gatling.point(g.cx, g.cy, G.hub, a)
+            local x1, y1 = Gatling.point(g.cx, g.cy, rb - 3, a)
+            color("acero_osc")
+            love.graphics.setLineWidth(9)
+            love.graphics.line(x0, y0, x1, y1)
+            color("tinta")
+            love.graphics.setLineWidth(1)
+            love.graphics.line(x0, y0, x1, y1)
+        end
+        -- cañones: una varilla del eje a cada recámara
+        for i = 1, g.n do
+            color("acero_osc")
+            love.graphics.setLineWidth(6)
+            love.graphics.line(g.cx, g.cy, g.centers[i][1], g.centers[i][2])
+        end
+        love.graphics.setLineWidth(1)
+        -- cubo del eje
+        color("tinta")
+        love.graphics.rectangle("fill", g.cx - G.hub - 2, g.cy - G.hub - 2, 2 * G.hub + 4, 2 * G.hub + 4)
+        color("acero_osc")
+        love.graphics.rectangle("fill", g.cx - G.hub, g.cy - G.hub, 2 * G.hub, 2 * G.hub)
+        color("acero_claro")
+        love.graphics.rectangle("fill", g.cx - 6, g.cy - 6, 12, 12)
+        color("tinta")
+        love.graphics.circle("line", g.cx, g.cy, rb)
+        -- marca de la ráfaga: arco común por fuera de las tres recámaras que dispararán primero
+        local burst = Gatling.burst(Cylinder.new(self.load:bullets(), self.slots, true), g.per)
+        local a0, a1 = Gatling.burst_arc(burst, 1, g.n, g.per)
+        local pad = math.rad(14)
+        local pts = Gatling.arc_points(g.cx, g.cy, g.R + G.arc, a0 - pad, a1 + pad)
+        color("tinta")
+        love.graphics.setLineWidth(7)
+        love.graphics.line(pts)
+        color("fogonazo")
+        love.graphics.setLineWidth(3)
+        love.graphics.line(pts)
+        love.graphics.setLineWidth(1)
     elseif g.kind == "disk" then
         color("sombra", 0.35)
         love.graphics.circle("fill", g.cx + 5, g.cy + 5, g.R + 22)
@@ -703,7 +769,7 @@ local function draw_drum(self, F)
         love.graphics.rectangle("fill", sx - 1, sy - 1, 3, 3)
     end
     -- rasgo de El Chico: la recámara 1 dispara dos veces
-    local chico = self.run.character.trait == "double_first_slot"
+    local chico = Traits.has(self.run.character, "double_first_slot")
     local function num_right(i) -- x justo a la derecha del número de la recámara i
         return g.num[i].x + M.number_width(tostring(i), 2) / 2 + 6
     end
@@ -925,7 +991,7 @@ end
 -- Qué pasa al cerrar la recarga: gira y pierde el turno, salvo La Viuda en recarga obligatoria.
 function M:reload_note()
     local p = self.run.duel.player
-    local keeps = self.run.duel.reload_forced and p.trait == "free_forced_reload"
+    local keeps = self.run.duel.reload_forced and Traits.free_forced_reload(p)
     local w = self.weapon
     local spins = w.spin_on_reload ~= false and "gira al azar" or "no gira"
     if keeps then return "Al cerrar " .. spins .. " y sigue tu turno." end
@@ -937,7 +1003,7 @@ end
 -- (el giro ya lo dicen los botones).
 function M:reload_note_short()
     local p = self.run.duel.player
-    if self.run.duel.reload_forced and p.trait == "free_forced_reload" then
+    if self.run.duel.reload_forced and Traits.free_forced_reload(p) then
         return { "Al cerrar sigue tu turno.", "El orden se conserva." }
     end
     local w = self.weapon

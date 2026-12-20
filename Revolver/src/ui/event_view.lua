@@ -33,7 +33,7 @@ local Cfg = Balance.events
 
 M.L = {
     card_y = 88,
-    card_h = 100,
+    card_h = 102,
     info = { x = 20, y = 278, w = 600, h = 32 },
     back = { x = 20, y = 318, w = 150, h = 20 },
     confirm = { x = 230, y = 318, w = 180, h = 20 },
@@ -171,7 +171,7 @@ function M:cards()
             local used
             for _, p in ipairs(self.pairs) do if p.take == k then used = true end end
             local picked = self.take == k
-            add({ kind = "offer", k = k, id = id, title = Text.bullet_name(id):upper(),
+            add({ kind = "offer", k = k, id = id, rarity = Text.bullet_rarity(id), title = Text.bullet_name(id):upper(),
                 text = capital(Text.bullet_desc(id)) .. ".",
                 enabled = used or picked or #self.pairs < Cfg.vendedor.swaps,
                 state = used and "used" or (picked and "picked" or nil),
@@ -180,7 +180,7 @@ function M:cards()
     elseif ev.id == "diligencia" then
         for k, id in ipairs(ev.offer) do
             local picked = self.mode == "discard" and self.take == k
-            add({ kind = "take", k = k, id = id, title = Text.bullet_name(id):upper(),
+            add({ kind = "take", k = k, id = id, rarity = Text.bullet_rarity(id), title = Text.bullet_name(id):upper(),
                 text = capital(Text.bullet_desc(id)) .. ".", state = picked and "picked" or nil,
                 label = picked and "Elegida" or ("[" .. k .. "] Coger") })
         end
@@ -473,30 +473,40 @@ local function draw_card(self, F, c, n)
     local picked = c.state == "picked"
     local dim = not c.enabled or c.state == "used"
     local lit = picked or (hover and not dim)
-    Style.card(r, lit and "sello" or (dim and "papel_quemado" or "tinta"), lit and 2 or 1)
+    local bullet = c.id and c.rarity
+    if bullet then
+        -- Bala del vendedor o de la diligencia: marco y nombre de su rareza (Spec 014 R4.7).
+        Style.rarity_card(r, c.rarity, lit)
+    else
+        Style.card(r, lit and "sello" or (dim and "papel_quemado" or "tinta"), lit and 2 or 1)
+    end
     local tint = dim and Palette.papel_osc or nil
     -- Tarjetas estrechas (4): icono pequeño y texto a todo el ancho bajo el título, para que una
     -- frase de 3 líneas no quede bajo el botón (M1).
     local narrow = r.w < 160
     local s, tx = narrow and 1 or 2, narrow and 24 or 36
-    if c.id then
+    if bullet then
+        Reward.card_text(F, r, c.id, c.title, c.text, c.rarity, dim)
+    elseif c.id then
         Sprites.draw("cart_" .. c.id, r.x + 10, r.y + 10, s, tint)
     else
         Sprites.draw("icon_" .. c.icon, r.x + 9, r.y + 12, s, tint)
     end
-    local font = F.name:getWidth(c.title) <= r.w - tx - 10 and F.name or F.body
-    love.graphics.setFont(font)
-    Style.color(dim and "papel_quemado" or "tinta")
-    love.graphics.print(c.title, r.x + tx, r.y + 10)
-    love.graphics.setFont(F.body)
-    Style.color(dim and "papel_quemado" or "tinta_suave")
-    if narrow then
-        Style.wrap(c.text, r.x + 8, r.y + 32, r.w - 16, "left")
-    else
-        Style.wrap(c.text, r.x + 36, r.y + 30, r.w - 46, "left")
+    if not bullet then
+        local font = F.name:getWidth(c.title) <= r.w - tx - 10 and F.name or F.body
+        love.graphics.setFont(font)
+        Style.color(dim and "papel_quemado" or "tinta")
+        love.graphics.print(c.title, r.x + tx, r.y + 10)
+        love.graphics.setFont(F.body)
+        Style.color(dim and "papel_quemado" or "tinta_suave")
+        if narrow then
+            Style.wrap(c.text, r.x + 8, r.y + 32, r.w - 16, "left")
+        else
+            Style.wrap(c.text, r.x + 36, r.y + 30, r.w - 46, "left")
+        end
     end
     -- botón bajo: deja 4 líneas de texto (las tarjetas de 4 son estrechas)
-    local b = { label = c.label, x = r.x + (r.w - 110) / 2, y = r.y + r.h - 21, w = 110, h = 17 }
+    local b = { label = c.label, x = r.x + (r.w - 110) / 2, y = r.y + r.h - 19, w = 110, h = 17 }
     Style.button(b, F.body, hover and not dim and not picked, not dim and not picked)
 end
 

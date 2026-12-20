@@ -10,6 +10,8 @@ local M = {
     tinta_suave = { 0.38, 0.27, 0.17 },
     sello = { 0.68, 0.15, 0.12 },
     sello_claro = { 0.87, 0.34, 0.22 },
+    sello_osc = { 0.45, 0.13, 0.09 }, -- rojo apagado: el eje de la Trilladora en el turno caliente
+    brasa = { 0.78, 0.30, 0.16 },
     sombra = { 0.08, 0.05, 0.04 },
     cura = { 0.36, 0.62, 0.30 }, -- salud recuperada entre duelos
     -- fondo de madera
@@ -23,6 +25,11 @@ local M = {
     acero_claro = { 0.72, 0.73, 0.74 },
     acero_osc = { 0.25, 0.25, 0.28 },
     plata = { 0.88, 0.91, 0.98 }, -- acabado plata del arma (aspecto weapon_plata)
+    -- marco y nombre de cada rareza de bala (Spec 014 R4.7): una por id de src/data/rarities.lua
+    rareza_comun = { 0.42, 0.37, 0.32 },
+    rareza_poco_comun = { 0.22, 0.52, 0.26 },
+    rareza_rara = { 0.18, 0.38, 0.76 },
+    rareza_legendaria = { 0.88, 0.48, 0.04 },
     -- pistoleros (Spec 006): piel y telas
     piel = { 0.87, 0.64, 0.46 },
     piel_osc = { 0.66, 0.43, 0.29 },

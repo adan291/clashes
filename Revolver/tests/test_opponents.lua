@@ -98,12 +98,12 @@ end
 -- (también a los jefes).
 function S.test_escalado_de_salud()
     local s = Rivals.scaling
-    t.eq(s.from_duel, 2); t.eq(s.every, 2); t.eq(s.amount, 1)
+    t.eq(s.from_duel, 2); t.eq(s.every, 2); t.eq(s.amount, 2) -- x2 (Spec 014)
     t.eq(Opponents.bonus_hp(1), 0, "duelo 1")
-    t.eq(Opponents.bonus_hp(2), 1); t.eq(Opponents.bonus_hp(3), 1)
-    t.eq(Opponents.bonus_hp(4), 2); t.eq(Opponents.bonus_hp(20), 10)
+    t.eq(Opponents.bonus_hp(2), 2); t.eq(Opponents.bonus_hp(3), 2)
+    t.eq(Opponents.bonus_hp(4), 4); t.eq(Opponents.bonus_hp(20), 20)
     local boss = Opponents.pick(20, nil, Rng.new(1))
-    t.eq(boss.hp, Rivals[boss.id].hp + 10, "el jefe del duelo 20 también escala")
+    t.eq(boss.hp, Rivals[boss.id].hp + 20, "el jefe del duelo 20 también escala")
     local def = Opponents.definition(boss)
     t.eq(def.hp, boss.hp); t.eq(def.max_hp, boss.hp); t.eq(def.name, Rivals[boss.id].name)
     t.eq(Rivals[boss.id].hp, Rivals.juez.hp, "los datos no se modifican")

@@ -105,39 +105,39 @@ function S.test_rebote_pendiente_en_ahora()
         run.duel:rival_turn()
     end }
     local text, real, run = now_and_real("chico", CHICO, o)
-    t.eq(run.duel.player.next_bonus, 2, "Rebote pendiente")
-    t.eq(real, 4, "disparo real")
+    t.eq(run.duel.player.next_bonus, 4, "Rebote pendiente")
+    t.eq(real, 8, "disparo real")
     check(text, real, { "Rebote" }, "Ahora con Rebote pendiente")
 end
 
 -- 1.5: Plomo en la recámara 1 de El Chico.
 function S.test_doble_de_el_chico_en_ahora()
     local text, real = now_and_real("chico", CHICO, { pointer = 1 })
-    t.eq(real, 4, "disparo real")
+    t.eq(real, 8, "disparo real")
     check(text, real, { "dos veces" }, "Ahora en la recámara 1 de El Chico")
 end
 
 -- Caso límite (D-011): el rival a 1 de salud; El Chico solo resuelve una vez.
 function S.test_doble_de_el_chico_con_rival_a_1()
     local text, real = now_and_real("chico", CHICO, { pointer = 1, rival_hp = 1 })
-    t.eq(real, 2, "disparo real")
+    t.eq(real, 4, "disparo real")
     check(text, real, {}, "Ahora con el rival a 1")
-    t.truthy(not has_number(text, 4), "no debe prometer 4: " .. tostring(text))
+    t.truthy(not has_number(text, 8), "no debe prometer 8: " .. tostring(text))
 end
 
 -- 1.4: Plata con 2 recámaras gastadas.
 function S.test_plata_con_recamaras_gastadas()
     local bullets = { "plomo", "fuego", "plata", "punta_hueca", "fogueo", "plomo" }
     local text, real = now_and_real("viuda", bullets, { add = { "plata" }, pointer = 3, spent = { 1, 2 } })
-    t.eq(real, 3, "disparo real")
+    t.eq(real, 6, "disparo real")
     check(text, real, { "2 recámaras" }, "Ahora con Plata")
 end
 
 -- 1.6: Punta hueca con el rival con escudo.
 function S.test_punta_hueca_con_escudo()
-    local text, real = now_and_real("viuda", VIUDA, { pointer = 4, rival_shield = 3 })
-    t.eq(real, 1, "disparo real")
-    check(text, real, { ": 1 de daño", "con escudo" }, "Ahora con Punta hueca")
+    local text, real = now_and_real("viuda", VIUDA, { pointer = 4, rival_shield = 6 })
+    t.eq(real, 2, "disparo real")
+    check(text, real, { ": 2 de daño", "con escudo" }, "Ahora con Punta hueca")
 end
 
 -- 1.7: El Predicador repite Plomo.
@@ -148,27 +148,27 @@ function S.test_cadena_de_el_predicador()
     end }
     local text, real, run = now_and_real("predicador", PREDICADOR, o)
     t.eq(run.duel.player.last_fired, "plomo", "cadena abierta")
-    t.eq(real, 3, "disparo real")
-    check(text, real, { "+1", "cadena" }, "Ahora con la cadena")
+    t.eq(real, 6, "disparo real")
+    check(text, real, { "+2", "cadena" }, "Ahora con la cadena")
 end
 
 -- 1.8: Saloon en Plomo.
 function S.test_saloon_en_ahora()
-    local text, real = now_and_real("chico", CHICO, { pointer = 3, bonus = { bullet_id = "plomo", amount = 1 } })
-    t.eq(real, 3, "disparo real")
-    check(text, real, { "+1", "Saloon" }, "Ahora con Saloon")
+    local text, real = now_and_real("chico", CHICO, { pointer = 3, bonus = { bullet_id = "plomo", amount = 2 } })
+    t.eq(real, 6, "disparo real")
+    check(text, real, { "+2", "Saloon" }, "Ahora con Saloon")
 end
 
--- 1.9: "Luego" en el duelo, la bala que recibe el +2 del Rebote actual.
+-- 1.9: "Luego" en el duelo, la bala que recibe el +4 del Rebote actual.
 function S.test_luego_tras_rebote()
     local run, events = make("chico", CHICO, { pointer = 4 })
     local texts = DuelView.panel_texts(view_of(run, events))
-    t.truthy(has(texts.later, "+2"), "Luego debe marcar +2 (texto: \"" .. tostring(texts.later) .. "\")")
+    t.truthy(has(texts.later, "+4"), "Luego debe marcar +4 (texto: \"" .. tostring(texts.later) .. "\")")
 end
 
 -- 1.9: intención del rival con bonus de Rebote pendiente.
 function S.test_intencion_con_rebote_pendiente()
-    local o = { rival_next_bonus = 2, rival_set_current = "plomo" }
+    local o = { rival_next_bonus = 4, rival_set_current = "plomo" }
     local run, events = make("chico", CHICO, o)
     local text = DuelView.panel_texts(view_of(run, events)).intent
     -- real: en el mismo estado el jugador dispara una recámara vacía y juega el rival
@@ -177,19 +177,19 @@ function S.test_intencion_con_rebote_pendiente()
     d.player.cylinder:set(d.player.cylinder:index_ahead(0), false)
     d:player_fire()
     local real = raw_damage(d:rival_turn(), "rival")
-    t.eq(real, 4, "disparo real del rival")
+    t.eq(real, 8, "disparo real del rival")
     check(text, real, { "Rebote" }, "Intención con Rebote pendiente")
 end
 
 -- 1.10: opciones de El Tahúr con bonus de Rebote pendiente.
 function S.test_opciones_de_el_tahur()
     local TAHUR = { "plomo", "fogueo", "doble", "plomo", "rebote", "plomo" }
-    local run, events = make("tahur", TAHUR, { next_bonus = 2 })
+    local run, events = make("tahur", TAHUR, { next_bonus = 4 })
     local d = run.duel
     t.eq(d.phase, "choose", "El Tahúr elige el giro inicial")
     local texts = DuelView.panel_texts(view_of(run, events))
     for i = 1, 2 do
-        local run2 = make("tahur", TAHUR, { next_bonus = 2 })
+        local run2 = make("tahur", TAHUR, { next_bonus = 4 })
         run2.duel:player_choose_spin(i)
         local real = raw_damage(run2.duel:player_fire(), "player")
         if real > 0 then
@@ -203,7 +203,7 @@ end
 function S.test_propiedad_ahora_muestra_dano_real()
     local checked = 0
     for seed = 1, 12 do
-        local o = { seed = seed, pointer = (seed - 1) % 6 + 1, next_bonus = 2 }
+        local o = { seed = seed, pointer = (seed - 1) % 6 + 1, next_bonus = 4 }
         local text, real = now_and_real("chico", CHICO, o)
         if real > 0 then
             check(text, real, {}, "semilla " .. seed .. ", recámara " .. o.pointer)
@@ -228,11 +228,11 @@ end
 function S.test_carga_bala_tras_rebote()
     local info = load_info(5)
     t.eq(info.id, "plomo")
-    t.truthy(has(info.desc, "+2"), "carga, recámara 5: debe decir +2 (texto: \"" .. tostring(info.desc) .. "\")")
+    t.truthy(has(info.desc, "+4"), "carga, recámara 5: debe decir +4 (texto: \"" .. tostring(info.desc) .. "\")")
     t.truthy(has(info.desc, "recámara 4"), "carga, recámara 5: debe nombrar la recámara 4 (texto: \"" .. tostring(info.desc) .. "\")")
 end
 
--- 1.3: el Rebote dice quién recibe su +2.
+-- 1.3: el Rebote dice quién recibe su +4.
 function S.test_carga_rebote_nombra_receptora()
     local info = load_info(4)
     t.eq(info.id, "rebote")

@@ -90,10 +90,11 @@ function M.from_photo(photo, most_wanted)
     local bullets = {}
     for i = 1, w.capacity do bullets[i] = photo.load[i] or false end
     local hp = Health.max({ character = c, weapon = w })
+    -- El rasgo sale del personaje (tabla de src/data/characters.lua); la foto no lo guarda y un
+    -- photo.trait suelto no se lee.
     -- most_wanted (R4.8): la foto está en el muro "Se busca"; ganarle da el botín especial.
     return { id = "photo", name = photo.name, hp = hp, boss = false, condition = nil, photo = photo,
-        bullets = bullets, weapon = photo.weapon, trait = c.trait, chain_bonus = c.chain_bonus,
-        cross_shield = c.cross_shield, cross_damage = c.cross_damage, most_wanted = most_wanted == true }
+        bullets = bullets, weapon = photo.weapon, trait = c.trait, most_wanted = most_wanted == true }
 end
 
 -- Nombre para mostrar del rival de la partida: el de la foto o el de su ficha en rivals.lua.
@@ -105,6 +106,8 @@ end
 -- Definición para Duel.new: copia del rival con la salud escalada (los datos no se modifican).
 function M.definition(o)
     if o.photo then
+        -- trait en tabla; un rival guardado con el formato viejo (texto y números sueltos) lo
+        -- convierte Duel.new (src/rules/traits.lua).
         return { name = o.name, hp = o.hp, max_hp = o.hp, bullets = o.bullets, trait = o.trait,
             chain_bonus = o.chain_bonus, cross_shield = o.cross_shield, cross_damage = o.cross_damage }
     end

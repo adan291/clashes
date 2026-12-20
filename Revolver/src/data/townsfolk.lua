@@ -29,7 +29,7 @@ local DEFS = {
     { name = "Marga Tres Dedos", character = "tahur", weapon = "revolver", streak = 6,
         look = { hat = "hat_chistera" }, extra = { "doble", "plata" } },
     { name = "Hilario Hierro", character = "predicador", weapon = "gatling", streak = 7,
-        extra = { "plomo", "plomo", "fogueo" } },
+        extra = { "plomo", "plomo", "plomo", "fogueo" } }, -- Spec 014 R1.6: 9 balas para las 9 recámaras
     { name = "La Zurda", character = "viuda", weapon = "revolver", streak = 8,
         look = { weapon = "weapon_plata" }, extra = { "fuego", "punta_hueca", "esquiva" } },
     { name = "Bruno Barril", character = "chico", weapon = "carbine", streak = 9,

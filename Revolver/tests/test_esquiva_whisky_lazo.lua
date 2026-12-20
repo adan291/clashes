@@ -13,11 +13,11 @@ local S = {}
 local NONE = { false, false, false, false, false, false }
 
 local function def(hp, bullets, trait)
-    return { name = "X", hp = hp or 10, bullets = bullets or NONE, trait = trait }
+    return { name = "X", hp = hp or 20, bullets = bullets or NONE, trait = trait } -- salud x2 (Spec 014)
 end
 
 local function duel(pbullets, rbullets, trait, rhp)
-    local d = Duel.new(def(10, pbullets, trait), def(rhp or 20, rbullets), 1)
+    local d = Duel.new(def(20, pbullets, trait), def(rhp or 20, rbullets), 1)
     d.player.cylinder.pointer = 1
     d.rival.cylinder.pointer = 1
     return d
@@ -54,7 +54,7 @@ local PLOMOS = { "plomo", "plomo", "plomo", "plomo", "plomo", "plomo" }
 function S.test_lazo_el_siguiente_disparo_del_rival_es_clic_y_gasta_la_bala()
     local d = duel({ "lazo", "plomo", "plomo", "plomo", "plomo", "plomo" }, PLOMOS)
     d:player_fire()
-    t.eq(d.rival.hp, 19)
+    t.eq(d.rival.hp, 18)
     t.eq(d.rival.lassoed, true)
     t.eq(d:visible("rival")[1].lassoed, true, "la intención avisa del clic")
     local ev = d:rival_turn()
@@ -63,12 +63,12 @@ function S.test_lazo_el_siguiente_disparo_del_rival_es_clic_y_gasta_la_bala()
     t.truthy(find(ev, "click", { source = "rival", lasso = true }), "clic por el lazo")
     t.truthy(find(ev, "spent", { who = "rival", slot = 1 }), "la bala se gasta")
     t.eq(count(ev, "damage"), 0)
-    t.eq(d.player.hp, 10)
+    t.eq(d.player.hp, 20)
     t.eq(d.rival.lassoed, false, "el lazo se consume")
     t.truthy(d.rival.cylinder:is_spent(1))
     d:player_fire()
     d:rival_turn()
-    t.eq(d.player.hp, 8, "el siguiente disparo del rival vuelve a dañar")
+    t.eq(d.player.hp, 16, "el siguiente disparo del rival vuelve a dañar")
 end
 
 function S.test_lazo_sobre_recamara_vacia_se_consume_igual()
@@ -92,20 +92,20 @@ function S.test_lazo_espera_a_que_el_rival_recargue()
     d:player_fire()
     ev = d:rival_turn()
     t.eq(find(ev, "fire", { who = "rival" }).lassoed, true, "el primer disparo tras recargar es clic")
-    t.eq(d.player.hp, 10)
+    t.eq(d.player.hp, 20)
 end
 
 function S.test_el_chico_con_lazo_en_la_1_dana_dos_veces_y_enlaza_una()
     local d = duel({ "lazo", "plomo", "plomo", "plomo", "plomo", "plomo" }, PLOMOS, "double_first_slot")
     local ev = d:player_fire()
-    t.eq(d.rival.hp, 18)
+    t.eq(d.rival.hp, 16)
     t.eq(count(ev, "lasso"), 2)
     t.truthy(find(ev, "lasso", { already = true }), "el segundo no acumula")
     d:rival_turn()
-    t.eq(d.player.hp, 10, "un solo clic del rival")
+    t.eq(d.player.hp, 20, "un solo clic del rival")
     d:player_fire()
     d:rival_turn()
-    t.eq(d.player.hp, 8)
+    t.eq(d.player.hp, 16)
 end
 
 function S.test_el_chico_enlazado_hace_un_solo_clic_en_la_1()
@@ -142,8 +142,8 @@ function S.test_esquiva_anula_el_disparo_del_rival_en_el_duelo()
     t.truthy(find(ev, "dodge", { target = "player" }))
     t.eq(d.rival.hp, 20)
     ev = d:rival_turn()
-    t.eq(find(ev, "damage", { target = "player" }).dodged, 2)
-    t.eq(d.player.hp, 10)
+    t.eq(find(ev, "damage", { target = "player" }).dodged, 4)
+    t.eq(d.player.hp, 20)
     t.eq(d.player.dodge, false)
 end
 
@@ -163,10 +163,10 @@ function S.test_el_chico_con_esquiva_en_la_1_no_acumula()
     t.eq(count(ev, "dodge"), 2)
     t.truthy(find(ev, "dodge", { already = true }))
     d:rival_turn()
-    t.eq(d.player.hp, 10)
+    t.eq(d.player.hp, 20)
     d:player_fire()
     d:rival_turn()
-    t.eq(d.player.hp, 8, "solo anula un disparo")
+    t.eq(d.player.hp, 16, "solo anula un disparo")
 end
 
 function S.test_esquiva_anula_la_quemadura_al_empezar_el_turno()
@@ -175,9 +175,9 @@ function S.test_esquiva_anula_la_quemadura_al_empezar_el_turno()
     d.player.cylinder.pointer = 2
     d:player_fire()
     local ev = d:rival_turn()
-    t.eq(find(ev, "damage", { target = "player", cause = nil }).dodged, 1, "el impacto del Fuego anulado")
-    t.eq(find(ev, "damage", { cause = "burn" }).amount, 1, "la quemadura se pone igual y hace su tick")
-    t.eq(d.player.hp, 9)
+    t.eq(find(ev, "damage", { target = "player", cause = nil }).dodged, 2, "el impacto del Fuego anulado")
+    t.eq(find(ev, "damage", { cause = "burn" }).amount, 2, "la quemadura se pone igual y hace su tick")
+    t.eq(d.player.hp, 18)
     t.eq(d.player.burn_turns, 1)
     -- con una Esquiva pendiente, la quemadura del inicio de turno también la gasta
     local d2 = duel(PLOMOS, NONE)
@@ -185,23 +185,23 @@ function S.test_esquiva_anula_la_quemadura_al_empezar_el_turno()
     d2.player.burn_turns = 1
     d2:player_fire()
     ev = d2:rival_turn()
-    t.eq(find(ev, "damage", { cause = "burn" }).dodged, 1)
-    t.eq(d2.player.hp, 10)
+    t.eq(find(ev, "damage", { cause = "burn" }).dodged, 2)
+    t.eq(d2.player.hp, 20)
 end
 
 -- Whisky -----------------------------------------------------------------------------------
 
 function S.test_whisky_cura_en_el_duelo_y_el_chico_cura_dos_veces()
     local d = duel({ "whisky", "plomo", "plomo", "plomo", "plomo", "plomo" }, NONE, "double_first_slot")
-    d.player.hp = 4
+    d.player.hp = 8
     local ev = d:player_fire()
     t.eq(count(ev, "heal"), 2)
-    t.eq(d.player.hp, 8)
+    t.eq(d.player.hp, 16)
     t.eq(d.rival.hp, 20)
     local d2 = duel({ "whisky", "plomo", "plomo", "plomo", "plomo", "plomo" }, NONE, "double_first_slot")
-    d2.player.hp = 9
+    d2.player.hp = 18
     d2:player_fire()
-    t.eq(d2.player.hp, 10, "sin pasar del máximo")
+    t.eq(d2.player.hp, 20, "sin pasar del máximo")
 end
 
 -- Presentación -----------------------------------------------------------------------------
@@ -227,7 +227,7 @@ local NAMES = { player = "El Chico", rival = "El Forastero" }
 
 function S.test_registro_explica_cada_bala()
     local d = duel({ "esquiva", "whisky", "lazo", "plomo", "plomo", "plomo" }, { "plomo", "plomo", "plomo", "plomo", "plomo", "plomo" })
-    d.player.hp = 5
+    d.player.hp = 10
     local lines = {}
     local function add(ev) for _, l in ipairs((Text.describe(ev, NAMES))) do lines[#lines + 1] = l end end
     add(d:player_fire()) -- Esquiva
@@ -238,9 +238,9 @@ function S.test_registro_explica_cada_bala()
     add(d:rival_turn()) -- clic por el lazo
     local all = table.concat(lines, "\n")
     t.truthy(has(all, "Disparas Esquiva: esquivarás el siguiente daño."), all)
-    t.truthy(has(all, "El Forastero dispara Plomo: lo esquivas (2 de daño anulado)."), all)
-    t.truthy(has(all, "Disparas Whisky: te curas 2."), all)
-    t.truthy(has(all, "Disparas Lazo: 1 de daño al Forastero, lo enlazas."), all)
+    t.truthy(has(all, "El Forastero dispara Plomo: lo esquivas (4 de daño anulado)."), all)
+    t.truthy(has(all, "Disparas Whisky: te curas 4."), all)
+    t.truthy(has(all, "Disparas Lazo: 2 de daño al Forastero, lo enlazas."), all)
     t.truthy(has(all, "El Forastero dispara Plomo: el lazo se lo impide, clic y la bala se gasta."), all)
 end
 

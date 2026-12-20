@@ -47,10 +47,10 @@ end
 
 function S.test_personajes_segun_diseno()
     local chico, tahur = Characters.chico, Characters.tahur
-    t.eq(chico.name, "El Chico"); t.eq(chico.hp, 20); t.eq(chico.trait, "double_first_slot") -- D-123
+    t.eq(chico.name, "El Chico"); t.eq(chico.hp, 40); t.eq(chico.trait.kind, "double_first_slot") -- D-123; x2 Spec 014
     t.truthy(same_list(chico.bullets, { "plomo", "plomo", "fogueo", "plomo", "plomo", false }), "tambor del Chico")
     t.truthy(same_list(chico.bandolier, { "plomo", "plomo", "plomo", "plomo", "fogueo" }), "cartuchera del Chico")
-    t.eq(tahur.name, "El Tahúr"); t.eq(tahur.hp, 21); t.eq(tahur.trait, "choose_spin") -- D-052, D-123
+    t.eq(tahur.name, "El Tahúr"); t.eq(tahur.hp, 42); t.eq(tahur.trait.kind, "choose_spin") -- D-052, D-123; x2 Spec 014
     t.truthy(same_list(tahur.bullets, { "plomo", "plomo", "fogueo", "plomo", "plomo", false }), "tambor del Tahúr")
     t.truthy(same_list(tahur.bandolier, { "plomo", "plomo", "plomo", "plomo", "fogueo" }), "cartuchera del Tahúr")
     t.eq(#Characters.order, 4)
@@ -79,9 +79,9 @@ end
 
 function S.test_rivales_segun_diseno()
     local f, c = Rivals.forastero, Rivals.cuatrero
-    t.eq(f.name, "El Forastero"); t.eq(f.hp, 12); t.eq(f.trait, nil)
+    t.eq(f.name, "El Forastero"); t.eq(f.hp, 24); t.eq(f.trait, nil)
     t.truthy(same_list(f.bullets, { "plomo", false, "plomo", "fogueo", false, "plomo" }), "tambor del Forastero")
-    t.eq(c.name, "El Cuatrero"); t.eq(c.hp, 11); t.eq(c.trait, nil) -- D-052
+    t.eq(c.name, "El Cuatrero"); t.eq(c.hp, 22); t.eq(c.trait, nil) -- D-052; x2 Spec 014
     t.truthy(same_list(c.bullets, { "fuego", "plomo", "dinamita", false, "doble", "fogueo" }), "tambor del Cuatrero")
     t.eq(Rivals.order[1], "cobrador"); t.eq(Rivals.order[2], "farolero")
 end
@@ -122,8 +122,8 @@ function S.test_chico_recamara_1_dispara_dos_veces()
     local ev = d:player_fire()
     t.eq(count(ev, "fire"), 1, "un solo disparo")
     t.eq(count(ev, "trait", { who = "player", trait = "double_first_slot", slot = 1 }), 1)
-    t.eq(count(ev, "damage", { target = "rival", amount = 2, bullet = "plomo" }), 2)
-    t.eq(d.rival.hp, 16)
+    t.eq(count(ev, "damage", { target = "rival", amount = 4, bullet = "plomo" }), 2)
+    t.eq(d.rival.hp, 12)
     t.eq(d.player.cylinder.pointer, 2, "el puntero avanza una sola vez")
     -- El evento del rasgo va entre las dos resoluciones.
     t.eq(ev[2].type, "damage"); t.eq(ev[3].type, "trait"); t.eq(ev[4].type, "damage")
@@ -134,21 +134,21 @@ function S.test_chico_otras_recamaras_disparan_una_vez()
     d.player.cylinder.pointer = 2
     local ev = d:player_fire()
     t.eq(count(ev, "trait"), 0)
-    t.eq(d.rival.hp, 18)
+    t.eq(d.rival.hp, 16)
 end
 
 function S.test_chico_rebote_en_recamara_1_aprovecha_su_propio_bonus()
     local d = chico_duel({ "rebote" })
     d:player_fire()
-    -- 1 de daño, después 1 + 2 de bonus, y deja otro bonus.
-    t.eq(d.rival.hp, 16)
-    t.eq(d.player.next_bonus, 2)
+    -- 2 de daño, después 2 + 4 de bonus, y deja otro bonus.
+    t.eq(d.rival.hp, 12)
+    t.eq(d.player.next_bonus, 4)
 end
 
 function S.test_chico_fogueo_en_recamara_1_suma_escudo()
     local d = chico_duel({ "fogueo" })
     d:player_fire()
-    t.eq(d.player.shield, 6)
+    t.eq(d.player.shield, 12)
 end
 
 function S.test_chico_vacia_en_recamara_1_da_un_clic()
@@ -186,16 +186,16 @@ function S.test_chico_las_dos_resoluciones_salen_de_una_bala()
 end
 
 function S.test_chico_plata_en_recamara_1_misma_cuenta_y_tope()
-    -- 1 vacía + 2 gastadas = +3 en las dos resoluciones (la 1 no cuenta: aún no está gastada).
+    -- 1 vacía + 2 gastadas = +6 en las dos resoluciones (la 1 no cuenta: aún no está gastada).
     local d = chico_duel({ "plata", "plomo", "plomo", "plomo", "plomo" })
     d.player.cylinder:spend(2); d.player.cylinder:spend(3)
     d:player_fire()
-    t.eq(d.rival.hp, 20 - 4 - 4)
+    t.eq(d.rival.hp, 20 - 8 - 8)
     t.truthy(d.player.cylinder:is_spent(1))
 end
 
 function S.test_chico_no_resuelve_la_segunda_si_el_rival_cae()
-    local d = chico_duel({ "plomo" }, EMPTY, 2)
+    local d = chico_duel({ "plomo" }, EMPTY, 4)
     local ev = d:player_fire()
     t.eq(count(ev, "damage"), 1)
     t.eq(count(ev, "trait"), 0)
@@ -204,12 +204,12 @@ end
 
 function S.test_rasgo_del_chico_es_solo_suyo()
     -- Una bala en la 6 para que no sea recarga obligatoria (Spec 003 R2.2); se dispara la 1, vacía.
-    local d = Duel.new(def(10, { false, false, false, false, false, "plomo" }), def(20, { "plomo" }), 1)
+    local d = Duel.new(def(20, { false, false, false, false, false, "plomo" }), def(20, { "plomo" }), 1)
     d.player.cylinder.pointer = 1
     d.rival.cylinder.pointer = 1
     d:player_fire()
     d:rival_turn()
-    t.eq(d.player.hp, 8, "un rival sin rasgo dispara una vez")
+    t.eq(d.player.hp, 16, "un rival sin rasgo dispara una vez")
 end
 
 -- El Tahúr

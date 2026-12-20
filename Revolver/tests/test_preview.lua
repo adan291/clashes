@@ -153,7 +153,7 @@ end
 
 local CHICO_REBOTE_1 = { "rebote", "fogueo", "plomo", "plomo", "plomo", "plomo" }
 
--- Rebote en la recámara 1 de El Chico: 1 y 3 (la segunda gasta el +2 de la primera).
+-- Rebote en la recámara 1 de El Chico: 2 y 6 (la segunda gasta el +4 de la primera).
 function S.test_rebote_en_la_1_de_el_chico()
     local d = chico_slot1(CHICO_REBOTE_1)
     t.eq(d.phase, "player")
@@ -162,13 +162,13 @@ function S.test_rebote_en_la_1_de_el_chico()
     t.eq(s.bullet, "rebote")
     t.eq(s.twice, true, "dos veces")
     t.eq(#s.hits, 2, "dos impactos")
-    t.eq(s.hits[1].raw, 1, "primer impacto")
-    t.eq(s.hits[2].raw, 3, "segundo impacto")
-    t.eq(s.hits[2].parts.rebote, 2, "el segundo lleva el +2")
-    t.eq(s.rebote, 2)
-    t.eq(s.total, 4)
+    t.eq(s.hits[1].raw, 2, "primer impacto")
+    t.eq(s.hits[2].raw, 6, "segundo impacto")
+    t.eq(s.hits[2].parts.rebote, 4, "el segundo lleva el +4")
+    t.eq(s.rebote, 4)
+    t.eq(s.total, 8)
     local d2 = chico_slot1(CHICO_REBOTE_1)
-    t.eq(raw_damage(d2:player_fire(), "player"), 4, "disparo real")
+    t.eq(raw_damage(d2:player_fire(), "player"), 8, "disparo real")
 end
 
 -- D-011: con el rival a 1 de salud, Plomo en la 1 de El Chico se resuelve una vez.
@@ -178,13 +178,13 @@ function S.test_el_chico_con_rival_a_1_resuelve_una_vez()
     local s = Preview.current(d, "player")
     t.eq(s.twice, nil, "sin segunda resolución")
     t.eq(#s.hits, 1)
-    t.eq(s.total, 2)
+    t.eq(s.total, 4)
     local d2 = chico_slot1(bullets, 1)
-    t.eq(raw_damage(d2:player_fire(), "player"), 2, "disparo real")
-    -- Rebote en la 1 con el rival a 1: un solo impacto de 1.
+    t.eq(raw_damage(d2:player_fire(), "player"), 4, "disparo real")
+    -- Rebote en la 1 con el rival a 1: un solo impacto de 2.
     local s2 = Preview.current(chico_slot1(CHICO_REBOTE_1, 1), "player")
     t.eq(#s2.hits, 1)
-    t.eq(s2.total, 1)
+    t.eq(s2.total, 2)
 end
 
 -- Huella del estado que la previsión no debe tocar.
@@ -261,7 +261,7 @@ function S.test_plan_carga_inicial_de_el_chico()
     t.eq(p[5].rebote_from, 4, "la 5 recibe de la 4")
     t.eq(p[5].rebote, REB)
     t.eq(p[5].nominal.total, BD.plomo.damage + REB, "nominal de la 5")
-    t.eq(p[5].nominal.total, 4, "ejemplo del diseño")
+    t.eq(p[5].nominal.total, 8, "ejemplo del diseño (x2, Spec 014)")
     t.eq(p[1].twice, true, "x2 en la 1")
     t.eq(p[1].nominal.total, 2 * BD.plomo.damage)
     t.eq(p[1].rebote_from, nil)

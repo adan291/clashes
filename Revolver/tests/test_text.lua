@@ -162,36 +162,37 @@ local function shot(bullet, hits, fields)
 end
 
 function S.test_shot_desc_examples()
-    t.eq(Text.shot_desc(shot("plomo", { hit(2, { rebote = 2 }) }, { rebote = 2 })), "Plomo: 4 de daño (2 +2 Rebote)")
-    t.eq(Text.shot_desc(shot("plomo", { hit(2), hit(2) }, { twice = true, slot = 1 })),
-        "Plomo: 4 de daño (2 y 2, dos veces)")
-    t.eq(Text.shot_desc(shot("rebote", { hit(1), hit(1, { rebote = 2 }) }, { twice = true, slot = 1, rebote = 2 })),
-        "Rebote: 4 de daño (1 y 1 +2 Rebote, dos veces); tu siguiente disparo +2")
-    t.eq(Text.shot_desc(shot("plata", { hit(1, { plata = 2, dead = 2 }) }, { plata = 2, dead = 2 })),
-        "Plata: 3 de daño (1 +2 por 2 recámaras vacías o gastadas, tope +3)")
-    t.eq(Text.shot_desc(shot("plata", { hit(1, { plata = 1, dead = 1 }) }, { plata = 1, dead = 1 })),
-        "Plata: 2 de daño (1 +1 por 1 recámara vacía o gastada, tope +3)")
-    local ph = hit(1, { shielded = true })
-    ph.absorbed = 1
+    -- Números con la escala x2 de la Spec 014 (R2.1).
+    t.eq(Text.shot_desc(shot("plomo", { hit(4, { rebote = 4 }) }, { rebote = 4 })), "Plomo: 8 de daño (4 +4 Rebote)")
+    t.eq(Text.shot_desc(shot("plomo", { hit(4), hit(4) }, { twice = true, slot = 1 })),
+        "Plomo: 8 de daño (4 y 4, dos veces)")
+    t.eq(Text.shot_desc(shot("rebote", { hit(2), hit(2, { rebote = 4 }) }, { twice = true, slot = 1, rebote = 4 })),
+        "Rebote: 8 de daño (2 y 2 +4 Rebote, dos veces); tu siguiente disparo +4")
+    t.eq(Text.shot_desc(shot("plata", { hit(2, { plata = 4, dead = 2 }) }, { plata = 4, dead = 2 })),
+        "Plata: 6 de daño (2 +4 por 2 recámaras vacías o gastadas, tope +6)")
+    t.eq(Text.shot_desc(shot("plata", { hit(2, { plata = 2, dead = 1 }) }, { plata = 2, dead = 1 })),
+        "Plata: 4 de daño (2 +2 por 1 recámara vacía o gastada, tope +6)")
+    local ph = hit(2, { shielded = true })
+    ph.absorbed = 2
     t.eq(Text.shot_desc(shot("punta_hueca", { ph }, { shielded = true })),
-        "Punta hueca: 1 de daño (rival con escudo; su escudo para 1)")
-    t.eq(Text.shot_desc(shot("punta_hueca", { hit(4, { shielded = false }) }, { shielded = false })),
-        "Punta hueca: 4 de daño (rival sin escudo)")
-    t.eq(Text.shot_desc(shot("plomo", { hit(2, { extra = 1 }) }, { chain = 1 })), "Plomo: 3 de daño (2 +1 cadena)")
-    t.eq(Text.shot_desc(shot("plomo", { hit(2, { extra = 1 }) }, { saloon = 1 })), "Plomo: 3 de daño (2 +1 Saloon)")
-    t.eq(Text.shot_desc(shot("fuego", { hit(1, { rebote = 2 }) }, { rebote = 2 })),
-        "Fuego: 3 de daño (1 +2 Rebote) y quema 2 turnos")
-    t.eq(Text.shot_desc(shot("fogueo", {}, { shield = 4, saloon = 1 })), "Fogueo: 4 de escudo (+1 Saloon)")
+        "Punta hueca: 2 de daño (rival con escudo; su escudo para 2)")
+    t.eq(Text.shot_desc(shot("punta_hueca", { hit(8, { shielded = false }) }, { shielded = false })),
+        "Punta hueca: 8 de daño (rival sin escudo)")
+    t.eq(Text.shot_desc(shot("plomo", { hit(4, { extra = 2 }) }, { chain = 2 })), "Plomo: 6 de daño (4 +2 cadena)")
+    t.eq(Text.shot_desc(shot("plomo", { hit(4, { extra = 2 }) }, { saloon = 2 })), "Plomo: 6 de daño (4 +2 Saloon)")
+    t.eq(Text.shot_desc(shot("fuego", { hit(2, { rebote = 4 }) }, { rebote = 4 })),
+        "Fuego: 6 de daño (2 +4 Rebote) y quema 2 turnos")
+    t.eq(Text.shot_desc(shot("fogueo", {}, { shield = 8, saloon = 2 })), "Fogueo: 8 de escudo (+2 Saloon)")
 end
 
 function S.test_shot_desc_without_modifiers_is_bullet_desc()
     for _, id in ipairs({ "plomo", "fuego", "doble", "lazo", "rebote" }) do
-        local hits = id == "doble" and { hit(1), hit(1) } or { hit(id == "plomo" and 2 or 1) }
+        local hits = id == "doble" and { hit(2), hit(2) } or { hit(id == "plomo" and 4 or 2) }
         t.eq(Text.shot_desc(shot(id, hits)), Text.bullet_name(id) .. ": " .. Text.bullet_desc(id), id)
     end
-    t.eq(Text.shot_desc(shot("fogueo", {}, { shield = 3 })), "Fogueo: " .. Text.bullet_desc("fogueo"))
-    t.eq(Text.shot_desc(shot("dinamita", {}, { fuse = 5 })), "Dinamita: " .. Text.bullet_desc("dinamita"))
-    t.eq(Text.shot_desc(shot("whisky", {}, { heal = 2 })), "Whisky: " .. Text.bullet_desc("whisky"))
+    t.eq(Text.shot_desc(shot("fogueo", {}, { shield = 6 })), "Fogueo: " .. Text.bullet_desc("fogueo"))
+    t.eq(Text.shot_desc(shot("dinamita", {}, { fuse = 10 })), "Dinamita: " .. Text.bullet_desc("dinamita"))
+    t.eq(Text.shot_desc(shot("whisky", {}, { heal = 4 })), "Whisky: " .. Text.bullet_desc("whisky"))
     t.eq(Text.shot_desc(shot("esquiva", {})), "Esquiva: " .. Text.bullet_desc("esquiva"))
     t.eq(Text.shot_desc({ click = true, slot = 3 }), nil)
     t.eq(Text.shot_desc({ lassoed = true, slot = 3 }), nil)
@@ -203,31 +204,31 @@ function S.test_shot_desc_numbers_come_from_summary()
     s.total = 99
     t.eq(Text.shot_desc(s), "Plomo: 99 de daño (97 +2 Rebote)")
     local p = shot("plata", { hit(7, { plata = 5, dead = 9 }) }, { plata = 5, dead = 9 })
-    t.eq(Text.shot_desc(p), "Plata: 12 de daño (7 +5 por 9 recámaras vacías o gastadas, tope +3)")
+    t.eq(Text.shot_desc(p), "Plata: 12 de daño (7 +5 por 9 recámaras vacías o gastadas, tope +6)")
 end
 
 function S.test_shot_desc_both_values()
-    local ph = hit(1, { shielded = true })
-    ph.absorbed = 1
+    local ph = hit(2, { shielded = true })
+    ph.absorbed = 2
     t.eq(Text.shot_desc(shot("punta_hueca", { ph }, { shielded = true }), { target = "player", both_values = true }),
-        "Punta hueca: 4 sin escudo, 1 con escudo (ahora 1, tienes escudo)")
-    t.eq(Text.shot_desc(shot("punta_hueca", { hit(4, { rebote = 2, shielded = false }) }, { shielded = false, rebote = 2 }),
+        "Punta hueca: 8 sin escudo, 2 con escudo (ahora 2, tienes escudo)")
+    t.eq(Text.shot_desc(shot("punta_hueca", { hit(8, { rebote = 4, shielded = false }) }, { shielded = false, rebote = 4 }),
         { target = "player", both_values = true }),
-        "Punta hueca: 4 sin escudo, 1 con escudo (ahora 6: 4 +2 Rebote, no tienes escudo)")
-    t.eq(Text.shot_desc(shot("rebote", { hit(1, { rebote = 2 }) }, { rebote = 2 }), { target = "player" }),
-        "Rebote: 3 de daño (1 +2 Rebote); su siguiente disparo +2")
+        "Punta hueca: 8 sin escudo, 2 con escudo (ahora 12: 8 +4 Rebote, no tienes escudo)")
+    t.eq(Text.shot_desc(shot("rebote", { hit(2, { rebote = 4 }) }, { rebote = 4 }), { target = "player" }),
+        "Rebote: 6 de daño (2 +4 Rebote); su siguiente disparo +4")
 end
 
 local CHICO = { "plomo", "fogueo", "plomo", "rebote", "plomo", "plomo" }
 
 function S.test_plan_desc_chico_load()
     local plan = Preview.plan(CHICO, { trait = "double_first_slot" })
-    t.eq(Text.plan_desc(plan[5], plan), "4 de daño tras el Rebote de la recámara 4 (2 +2)")
-    t.eq(Text.plan_desc(plan[4], plan), "1 de daño; da +2 a Plomo (recámara 5)")
-    t.eq(Text.plan_desc(plan[1], plan), "4 de daño (2 y 2, dos veces)")
+    t.eq(Text.plan_desc(plan[5], plan), "8 de daño tras el Rebote de la recámara 4 (4 +4)")
+    t.eq(Text.plan_desc(plan[4], plan), "2 de daño; da +4 a Plomo (recámara 5)")
+    t.eq(Text.plan_desc(plan[1], plan), "8 de daño (4 y 4, dos veces)")
     t.eq(Text.plan_desc(plan[3], plan), Text.bullet_desc("plomo"))
     t.eq(Text.plan_desc(plan[2], plan), Text.bullet_desc("fogueo"))
-    t.eq(Text.plan_tag(plan[5]), "+2")
+    t.eq(Text.plan_tag(plan[5]), "+4")
     t.eq(Text.plan_tag(plan[1]), "x2")
     t.eq(Text.plan_tag(plan[3]), nil)
     t.eq(Text.plan_tag(plan[4]), nil)
@@ -235,28 +236,28 @@ end
 
 function S.test_plan_desc_rebote_cases()
     local only = Preview.plan({ "rebote", "fogueo", false, "whisky", false, false })
-    t.eq(Text.plan_desc(only[1], only), "1 de daño; da +2 a sí mismo en la vuelta siguiente")
+    t.eq(Text.plan_desc(only[1], only), "2 de daño; da +4 a sí mismo en la vuelta siguiente")
     -- sin receptora: entrada fija (Preview.plan siempre encuentra al propio Rebote)
-    local e = { slot = 2, bullet = "rebote", nominal = shot("rebote", { hit(1) }) }
-    t.eq(Text.plan_desc(e), "1 de daño; ninguna bala con daño recibe su +2")
+    local e = { slot = 2, bullet = "rebote", nominal = shot("rebote", { hit(2) }) }
+    t.eq(Text.plan_desc(e), "2 de daño; ninguna bala con daño recibe su +4")
     local first = Preview.plan({ "rebote", "plomo" }, { trait = "double_first_slot" })
-    t.eq(Text.plan_desc(first[1], first), "4 de daño (1 y 1 +2 Rebote, dos veces); da +2 a Plomo (recámara 2)")
+    t.eq(Text.plan_desc(first[1], first), "8 de daño (2 y 2 +4 Rebote, dos veces); da +4 a Plomo (recámara 2)")
 end
 
 function S.test_plan_desc_chain_saloon_plata_punta()
-    local chain = Preview.plan({ "plomo", "plomo", false, false, false, false }, { trait = "chain_bonus", chain_bonus = 1 })
-    t.eq(Text.plan_desc(chain[2], chain), "3 de daño (2 +1 cadena)")
-    t.eq(Text.plan_tag(chain[2]), "+1")
-    local saloon = Preview.plan({ "plomo", "fogueo", false, false, false, false }, { bonus = { bullet_id = "plomo", amount = 1 } })
-    t.eq(Text.plan_desc(saloon[1], saloon), "3 de daño (2 +1 Saloon)")
-    t.eq(Text.plan_tag(saloon[1]), "+1")
+    local chain = Preview.plan({ "plomo", "plomo", false, false, false, false }, { trait = "chain_bonus", chain_bonus = 2 })
+    t.eq(Text.plan_desc(chain[2], chain), "6 de daño (4 +2 cadena)")
+    t.eq(Text.plan_tag(chain[2]), "+2")
+    local saloon = Preview.plan({ "plomo", "fogueo", false, false, false, false }, { bonus = { bullet_id = "plomo", amount = 2 } })
+    t.eq(Text.plan_desc(saloon[1], saloon), "6 de daño (4 +2 Saloon)")
+    t.eq(Text.plan_tag(saloon[1]), "+2")
     local plata = Preview.plan({ "plata", "plomo", false, false, "plomo", "plomo" }, { spent = { [6] = true } })
     t.eq(Text.plan_desc(plata[1], plata),
-        "4 de daño (1 +3 por 3 recámaras vacías o gastadas, tope +3); sube al gastar balas")
+        "8 de daño (2 +6 por 3 recámaras vacías o gastadas, tope +6); sube al gastar balas")
     local ph = Preview.plan({ "punta_hueca", "fogueo", "plomo", "plomo", "plomo", "plomo" })
     t.eq(Text.plan_desc(ph[1], ph), Text.bullet_desc("punta_hueca"))
     local ph2 = Preview.plan({ "rebote", "punta_hueca", "fogueo", "plomo", "plomo", "plomo" })
-    t.eq(Text.plan_desc(ph2[2], ph2), "6 de daño tras el Rebote de la recámara 1 (4 +2); con escudo la base es 1 en vez de 4")
+    t.eq(Text.plan_desc(ph2[2], ph2), "12 de daño tras el Rebote de la recámara 1 (8 +4); con escudo la base es 2 en vez de 8")
     t.eq(Text.plan_desc(false), nil)
     t.eq(Text.plan_tag(false), nil)
 end
@@ -271,7 +272,7 @@ end
 
 -- Spec 008 R5.5: la Plata dice que cuentan también las gastadas y su tope (números de datos).
 function S.test_texto_de_plata_con_gastadas_y_tope()
-    t.eq(Text.bullet_desc("plata"), "1 de daño +1 por recámara vacía o gastada (máx. +3)")
+    t.eq(Text.bullet_desc("plata"), "2 de daño +2 por recámara vacía o gastada (máx. +6)")
 end
 -- El escudo que se pierde al empezar el turno tiene línea en el registro (antes pasaba sin explicar).
 function S.test_escudo_perdido_tiene_linea()
@@ -332,16 +333,16 @@ end
 -- Spec 012 R2.7 y R2.10: frases del aviso, recordatorio y botones; los números salen de
 -- src/data/incidents.lua.
 function S.test_textos_de_los_sucesos()
-    t.eq(Text.incident_warn("bandidos"), "Bandidos en la cresta: gasta un Plomo o pierde 2 de salud.")
-    t.eq(Text.incident_warn("estampida"), "Estampida: gasta un Fogueo para cubrirte o pierde 3 de salud.")
+    t.eq(Text.incident_warn("bandidos"), "Bandidos en la cresta: gasta un Plomo o pierde 4 de salud.")
+    t.eq(Text.incident_warn("estampida"), "Estampida: gasta un Fogueo para cubrirte o pierde 6 de salud.")
     t.eq(Text.incident_warn("granero"), "Fuego en el granero: gasta una bala que no sea Plomo o te quemas 2 turnos.")
-    t.eq(Text.incident_warn("cazarrecompensas"), "Cazarrecompensas: gasta dos balas o pierde 4 de salud.")
-    t.eq(Text.incident_short("bandidos"), "Bandidos: 1 Plomo o 2 de salud")
+    t.eq(Text.incident_warn("cazarrecompensas"), "Cazarrecompensas: gasta dos balas o pierde 8 de salud.")
+    t.eq(Text.incident_short("bandidos"), "Bandidos: 1 Plomo o 4 de salud")
     t.eq(Text.incident_short("granero"), "Granero: 1 bala (no Plomo) o quemado 2 turnos")
-    t.eq(Text.incident_short("cazarrecompensas"), "Cazarrecompensas: 2 balas o 4 de salud")
+    t.eq(Text.incident_short("cazarrecompensas"), "Cazarrecompensas: 2 balas o 8 de salud")
     t.eq(Text.incident_bullet_button({ "plomo" }, { 5 }), "[1] Gastar Plomo (recámara 5)")
     t.eq(Text.incident_bullet_button({ "fuego", "plomo" }, { 5, 4 }), "[1] Gastar 2 balas (recámaras 5 y 4)")
-    t.eq(Text.incident_penalty_button("bandidos"), "[2] Perder 2 de salud")
+    t.eq(Text.incident_penalty_button("bandidos"), "[2] Perder 4 de salud")
     t.eq(Text.incident_penalty_button("granero"), "[2] Quemarte 2 turnos")
     for _, id in ipairs(require("src.data.incidents").list) do
         t.truthy(Text.incident_name(id), "nombre de " .. id)
@@ -373,11 +374,11 @@ function S.test_registro_del_pago_del_suceso()
     -- Sin balas válidas: castigo al empezar el turno (el evento turn va antes).
     local lack = Text.describe({
         { type = "turn", who = "player", turn = 5 },
-        { type = "incident_pay", who = "player", id = "bandidos", method = "penalty", amount = 2 },
-        { type = "hp_loss", who = "player", amount = 2 },
+        { type = "incident_pay", who = "player", id = "bandidos", method = "penalty", amount = 4 },
+        { type = "hp_loss", who = "player", amount = 4 },
     }, cob)
     t.eq(#lack, 1, "la pérdida de salud va en la línea del pago")
-    t.eq(lack[1], "No tienes Plomo: pierdes 2 de salud.")
+    t.eq(lack[1], "No tienes Plomo: pierdes 4 de salud.")
     local low = Text.describe({
         { type = "turn", who = "rival", turn = 4 },
         { type = "incident_pay", who = "rival", id = "estampida", method = "penalty", amount = 1 },
@@ -386,10 +387,10 @@ function S.test_registro_del_pago_del_suceso()
     t.eq(low[1], "El Cobrador no tiene Fogueo: pierde 1 de salud (la salud no baja de 1).")
     -- Elegido con [2]: el pago llega solo.
     local chosen = Text.describe({
-        { type = "incident_pay", who = "player", id = "bandidos", method = "penalty", amount = 2 },
-        { type = "hp_loss", who = "player", amount = 2 },
+        { type = "incident_pay", who = "player", id = "bandidos", method = "penalty", amount = 4 },
+        { type = "hp_loss", who = "player", amount = 4 },
     }, cob)
-    t.eq(chosen[1], "Pierdes 2 de salud por los bandidos.")
+    t.eq(chosen[1], "Pierdes 4 de salud por los bandidos.")
     local burn = Text.describe({
         { type = "incident_pay", who = "player", id = "granero", method = "penalty", amount = 2 },
         { type = "burn", target = "player", turns = 2, amount = 2, incident = true },

@@ -11,7 +11,7 @@
 --   * Recompensa: coge la mejor bala ofrecida; con la cartuchera llena descarta la peor si la
 --     nueva vale más, si no pasa (M.pick_reward).
 --   * Eventos (Spec 004 R4, M.choose_event): vendedor cambia si mejora; diligencia asalta con
---     salud > 6; saloon cura con salud < 6 (si no, +1 a su mejor bala); enterrador quita la peor
+--     salud > 12; saloon cura con salud < 12 (si no, +2 a su mejor bala); enterrador quita la peor
 --     con más de 7. Con Mediodía y Emboscada carga igual.
 --   * Sucesos (Spec 012 R2.8, M.incident_method): paga con bala salvo con mucha salud y una bala
 --     que no sea Plomo ni Fogueo.
@@ -20,7 +20,8 @@ local Run = require("src.rules.run")
 local Duel = require("src.rules.duel")
 local Bandolier = require("src.rules.bandolier")
 local Weapons = require("src.data.weapons")
-local BulletData = require("src.data.bullets")
+local Effects = require("src.rules.effects")
+local Traits = require("src.rules.traits")
 local EventData = require("src.data.run").events
 local Incidents = require("src.data.incidents")
 local ComboData = require("src.data.combos")
@@ -54,9 +55,29 @@ M.SPIN_BELOW = 2 -- gira si la bala actual vale menos que esto
 
 local active = M.VALUE -- tabla de valores en uso (M.with_values la cambia un momento)
 
-function M.value(bullet)
+-- Daño por arma (Spec 014 R2.3) de `weapon` (id o tabla de src/data/weapons.lua; nil = 0).
+local function damage_mod(weapon)
+    if type(weapon) == "string" then weapon = Weapons[weapon] end
+    return weapon and weapon.damage_mod or 0
+end
+
+-- Base de un impacto de `amount` con el daño por arma `mod`, con la regla del efecto damage.
+local function with_mod(amount, mod)
+    if mod == 0 then return amount end
+    return math.max(1, amount + mod)
+end
+
+-- weapon (opcional, id o tabla): con daño por arma, la bala que hace daño vale en proporción a lo
+-- que cambia la base de su impacto (Plomo 4 con -1: 3/4 de su valor). Sin él, el valor de la tabla.
+function M.value(bullet, weapon)
     if not bullet then return 0 end
-    return active[bullet] or 2
+    local v = active[bullet] or 2
+    local mod = damage_mod(weapon)
+    if mod ~= 0 then
+        local d = Effects.find(bullet, "damage")
+        if d and d.amount > 0 then v = v * with_mod(d.amount, mod) / d.amount end
+    end
+    return v
 end
 
 -- Ejecuta fn() con otra tabla de valores de bala (R6.2: bot con valores variables) y restaura la
@@ -85,18 +106,19 @@ end
 -- Balas cuyo único efecto es el daño directo: si el escudo lo absorbe todo, el disparo no sirve.
 -- Fuego (quemadura), Rebote (bonus), Dinamita (mecha) y Fogueo (escudo propio) siempre hacen algo.
 local function direct_damage(duel, bullet)
-    local d = BulletData[bullet]
+    local d = Effects.find(bullet, "damage")
     local p = duel.player
     local bonus = p.next_bonus or 0
-    if bullet == "plomo" then return d.damage + bonus end
-    if bullet == "doble" then return d.damage * d.hits + bonus end
+    local mod = p.damage_mod or 0
+    if bullet == "plomo" then return with_mod(d.amount, mod) + bonus end
+    if bullet == "doble" then return with_mod(d.amount, mod) * d.hits + bonus end
     if bullet == "punta_hueca" then
-        return (duel.rival.shield > 0 and d.damage or d.damage_no_shield) + bonus
+        return with_mod(duel.rival.shield > 0 and d.amount or d.no_shield, mod) + bonus
     end
     if bullet == "plata" then
         local cyl = p.cylinder
         local dead = cyl:empty_count() + cyl:spent_count()
-        return d.damage + math.min(d.per_empty * dead, d.max_bonus) + bonus
+        return with_mod(d.amount, mod) + math.min(d.per_dead * dead, d.max_bonus) + bonus
     end
     return nil
 end
@@ -152,7 +174,7 @@ function M.incident_method(duel)
     local slots = duel:incident_slots("player")
     if not slots then return "penalty" end
     local p = Incidents[duel.incident.id].penalty
-    local cost = p.hp or (p.burn_turns * BulletData.fuego.burn_damage)
+    local cost = p.hp or (p.burn_turns * Effects.find("fuego", "burn").amount)
     if duel.player.hp <= M.PENALTY_TIMES * cost then return "bullet" end
     for _, slot in ipairs(slots) do
         local b = duel.player.cylinder:get(slot)
@@ -188,7 +210,7 @@ end
 local spin_probe = nil
 local function spin(duel)
     local p, cyl = spin_probe, duel.player.cylinder
-    if not p or duel.player.trait == "choose_spin" then return duel:player_spin() end
+    if not p or Traits.chooses_spin(duel.player) then return duel:player_spin() end
     local from, before, cap = cyl.pointer, cyl:current() or false, cyl:size()
     local same = 0
     for i = 1, cap do
@@ -295,9 +317,10 @@ function M.pass_event(run)
     if run.phase == "event" then run:skip_event() end
 end
 
--- Umbrales del bot en los eventos (heurística del bot, no balance del juego).
-M.ROB_ABOVE = 6   -- diligencia: asalta si la salud es mayor que esto
-M.HEAL_BELOW = 6  -- saloon: cura si la salud es menor que esto; si no, +1 a su mejor bala
+-- Umbrales del bot en los eventos (heurística del bot, no balance del juego). Los de salud viven en
+-- src/data/run.lua para que la escala de Spec 014 R2.1 se aplique solo en src/data/.
+M.ROB_ABOVE = EventData.diligencia.bot_rob_above -- diligencia: asalta si la salud es mayor que esto
+M.HEAL_BELOW = EventData.saloon.bot_heal_below   -- saloon: cura si la salud es menor que esto; si no, +bonus
 M.BURY_ABOVE = 7  -- enterrador: quita la peor bala si la cartuchera tiene más que esto
 
 -- Posiciones de las `n` peores balas de la lista (la última en los empates), sin repetir. Las
@@ -400,6 +423,21 @@ end
 function M.event_choice(run)
     local ev = run:event_info()
     return decide[ev.id](run, ev, EventData[ev.id])
+end
+
+-- Balas de la oferta de un evento que la elección mete en la cartuchera (Spec 014 R4.8): las de cada
+-- cambio del Vendedor, la elegida de la Diligencia o todas si asalta. choice nil (pasar): ninguna.
+function M.event_picks(ev, choice)
+    local out = {}
+    if not choice or not ev.offer then return out end
+    if choice.swaps then
+        for _, s in ipairs(choice.swaps) do out[#out + 1] = ev.offer[s.take] end
+    elseif choice.rob then
+        for _, id in ipairs(ev.offer) do out[#out + 1] = id end
+    elseif choice.take then
+        out[1] = ev.offer[choice.take]
+    end
+    return out
 end
 
 -- Elige en el evento (si lo hay); la partida queda en fase "reward".
@@ -617,7 +655,7 @@ function M.load(bandolier, character, capacity, per, start, circular, weapon)
     local idx = {}
     for i = 1, #list do idx[i] = i end
     table.sort(idx, function(a, b)
-        local va, vb = M.value(list[a]), M.value(list[b])
+        local va, vb = M.value(list[a], weapon), M.value(list[b], weapon)
         if va ~= vb then return va > vb end
         return a < b
     end)
@@ -727,7 +765,7 @@ function M.play_run(character_id, seed, random, weapon_id, photos, max_streak)
     local inc0 = function() return { bullet = 0, penalty = 0 } end
     local stats = { result = nil, duels_won = 0, duels = 1, player_turns = 0, damage_dealt = 0, damage_taken = 0,
         reloads = 0, max_shot = 0, max_shot_bullet = nil, wanted_fought = 0, wanted_won = 0,
-        bullets = {}, -- por bala: shots (disparos), damage (al rival), offered y picked (recompensas)
+        bullets = {}, -- por bala: shots (disparos), damage (al rival), offered y picked (ofertas)
         incidents = { warned = 0, by = {}, state = { warned = 0, player = inc0(), rival = inc0() } },
         combos = {}, holds = 0, live1_reloads = 0, free_reloads = 0, effects = {},
         -- Spec 013 (informe de --sim): hot = turnos calientes del jugador (veces que se calentó),
@@ -737,7 +775,16 @@ function M.play_run(character_id, seed, random, weapon_id, photos, max_streak)
         -- el duelo que sigue a un jefe).
         hot = 0, waits = 0, hot_reloads = 0, levers = 0,
         spins = { n = 0, same_slot = 0, exp_slot = 0, var_slot = 0, same_bullet = 0, exp_bullet = 0, var_bullet = 0 },
-        combos_by = { player = {}, rival = {} }, rival_duels = {}, after_boss = { n = 0, hp = 0, max = 0 } }
+        combos_by = { player = {}, rival = {} }, rival_duels = {}, after_boss = { n = 0, hp = 0, max = 0 },
+        -- Spec 014 (informe de --sim): offers = pantallas con balas ofrecidas (recompensa, Vendedor y\n        -- Diligencia) con el bot (no el aleatorio);
+        -- impacts = impactos de bala del jugador que dan (sin esquivar), impact_damage su daño bruto
+        -- (daño + absorbido), impact_modded los que llevan modificador del arma e impact_weapon la
+        -- suma de ese modificador; el reparto de los turnos del jugador por su primera acción:
+        -- fire_turns (disparo), waits (arriba), reload_hot (recarga voluntaria en caliente),
+        -- reload_forced (obligatoria), reload_forced_hot (de ellas, en caliente) y reload_cold
+        -- (voluntaria en frío); la recarga gratis del Cierre (free) no cuenta como primera acción.
+        offers = 0, impacts = 0, impact_damage = 0, impact_modded = 0, impact_weapon = 0,
+        fire_turns = 0, reload_hot = 0, reload_forced = 0, reload_forced_hot = 0, reload_cold = 0 }
     local pw = Combos.weapon_id(run.weapon) or "?"
     local rw -- arma del rival del duelo en curso
     local function new_duel()
@@ -758,6 +805,12 @@ function M.play_run(character_id, seed, random, weapon_id, photos, max_streak)
         return b
     end
     local shot, shot_bullet, shot_combo = nil, nil, false
+    local turn_kind = nil -- primera acción del turno propio en curso (reparto de turnos de la Spec 014)
+    local function first_action(kind) -- cuenta el turno una vez, por su primera acción
+        if turn_kind then return end
+        turn_kind = kind
+        if stats[kind] then stats[kind] = stats[kind] + 1 end
+    end
     -- Mechas del jugador ({ turns, combo }) que copian la cuenta del duelo, para saber si la que
     -- estalla vino de un combo; due: las que estallan en este turno, en orden. rival_burn: bala de
     -- la quemadura actual del rival (la última la renueva; la de un suceso no es de ninguna bala).
@@ -766,6 +819,7 @@ function M.play_run(character_id, seed, random, weapon_id, photos, max_streak)
         for _, e in ipairs(list) do
             if e.type == "turn" and e.who == "player" then
                 stats.player_turns = stats.player_turns + 1
+                turn_kind = nil
                 local left = {}
                 due = {}
                 for _, f in ipairs(fuses) do
@@ -777,8 +831,15 @@ function M.play_run(character_id, seed, random, weapon_id, photos, max_streak)
             if e.type == "reload" and e.who == "player" then
                 stats.reloads = stats.reloads + 1
                 if e.live_left == 1 then stats.live1_reloads = stats.live1_reloads + 1 end
-                if e.free then stats.free_reloads = stats.free_reloads + 1 end
+                if e.free then stats.free_reloads = stats.free_reloads + 1
+                elseif e.forced then
+                    if not turn_kind and e.hot then stats.reload_forced_hot = stats.reload_forced_hot + 1 end
+                    first_action("reload_forced")
+                elseif e.hot then first_action("reload_hot")
+                else first_action("reload_cold") end
             end
+            if e.type == "fire" and e.who == "player" then first_action("fire_turns") end
+            if e.type == "wait" and e.who == "player" then first_action("waits_turn") end
             if e.type == "fire" or e.type == "turn" then
                 shot = (e.type == "fire" and e.who == "player") and 0 or nil
                 shot_bullet = e.bullet
@@ -831,6 +892,14 @@ function M.play_run(character_id, seed, random, weapon_id, photos, max_streak)
                     -- bala que la puso (Fuego o Metralla).
                     local owner = (e.cause == "fuse" and "dinamita") or (e.cause == "burn" and rival_burn)
                         or (not e.cause and shot and shot_bullet) or nil
+                    if shot and not e.cause and not e.dodged then
+                        stats.impacts = stats.impacts + 1
+                        stats.impact_damage = stats.impact_damage + e.amount + (e.absorbed or 0)
+                        if e.parts and e.parts.weapon then
+                            stats.impact_modded = stats.impact_modded + 1
+                            stats.impact_weapon = stats.impact_weapon + e.parts.weapon
+                        end
+                    end
                     local combo = (not e.cause and shot and shot_combo) or false
                     if e.cause == "fuse" and e.combo == "cuenta_atras" then
                         -- Cuenta atrás (Spec 013 R3.5): estalla al recargar, fuera de su cuenta.
@@ -889,10 +958,22 @@ function M.play_run(character_id, seed, random, weapon_id, photos, max_streak)
             stats.wanted_fought = stats.wanted_fought + 1
             if run.phase ~= "over" then stats.wanted_won = stats.wanted_won + 1 end
         end
-        if rng then M.random.choose_event(run, rng) else M.choose_event(run) end
+        if rng then M.random.choose_event(run, rng) else
+            if run.phase == "event" then -- Vendedor y Diligencia también ofrecen balas (R4.8)
+                local ev = run:event_info()
+                if ev.offer then
+                    local picks = M.event_picks(ev, M.event_choice(run))
+                    stats.offers = stats.offers + 1
+                    for _, id in ipairs(ev.offer) do per(id).offered = per(id).offered + 1 end
+                    for _, id in ipairs(picks) do per(id).picked = per(id).picked + 1 end
+                end
+            end
+            M.choose_event(run)
+        end
         if run.phase == "reward" then
             if rng then M.random.choose_reward(run, rng) else
                 local opts = run:reward_options()
+                stats.offers = stats.offers + 1
                 for _, id in ipairs(opts) do per(id).offered = per(id).offered + 1 end
                 local pick = M.pick_reward(opts, run.bandolier)
                 if pick then per(pick).picked = per(pick).picked + 1 end

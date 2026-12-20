@@ -27,8 +27,8 @@ M.music_key = "reward"
 
 M.L = {
     heal = { x = 110, y = 47, w = 180, h = 14 },
-    card = { y = 80, w = 188, h = 100, xs = { 20, 226, 432 } },
-    card4 = { y = 80, w = 141, h = 100, x0 = 20, dx = 153 }, -- 4 ofertas, tras un jefe (Spec 004 R2.2)
+    card = { y = 80, w = 188, h = 108, xs = { 20, 226, 432 } },
+    card4 = { y = 80, w = 141, h = 108, x0 = 20, dx = 153 }, -- 4 ofertas, tras un jefe (Spec 004 R2.2)
     belt = { x = 159, y = 208, w = 322, h = 52 },
     loop = { x0 = 166, dx = 31, y = 214, w = 18, h = 40 },
     info = { x = 20, y = 278, w = 600, h = 32 },
@@ -263,31 +263,40 @@ end
 
 -- Dibujo -------------------------------------------------------------------------------------
 
+-- Texto de una tarjeta de bala (recompensa, vendedor y diligencia): cartucho, nombre, rareza en su
+-- color bajo el nombre (Spec 014 R4.7) y la descripción. Mide en r (tarjeta ancha o estrecha, M1).
+-- La descripción de 3 líneas acaba antes del botón: lo comprueba tests/test_rarezas_pantalla.lua.
+M.RARITY_DY = 26   -- línea de la rareza, bajo el nombre
+M.DESC_DY = 40     -- descripción en tarjeta ancha
+M.DESC_DY_NARROW = 42
+function M.card_text(F, r, id, title, text, rarity, dim)
+    local narrow = r.w < 160
+    local tx = narrow and 24 or 36
+    Sprites.draw("cart_" .. id, r.x + 10, r.y + 10, narrow and 1 or 2, dim and Palette.papel_osc or nil)
+    local font = F.name:getWidth(title) <= r.w - tx - 10 and F.name or F.body
+    love.graphics.setFont(font)
+    Style.color(dim and "papel_quemado" or "tinta")
+    love.graphics.print(title, r.x + tx, r.y + 10)
+    love.graphics.setFont(F.body)
+    Style.color(Style.rarity_color(rarity))
+    love.graphics.print(Text.rarity_name(rarity), r.x + tx, r.y + M.RARITY_DY)
+    Style.color(dim and "papel_quemado" or "tinta_suave")
+    if narrow then
+        Style.wrap(text, r.x + 8, r.y + M.DESC_DY_NARROW, r.w - 16, "left")
+    else
+        Style.wrap(text, r.x + 36, r.y + M.DESC_DY, r.w - 46, "left")
+    end
+end
+
 local function draw_card(self, F, i, id)
     local r = M.card_rect(i, #self.options)
     local picked = self.step == "discard" and self.chosen == id
     local dim = self.step == "discard" and not picked
     local hover = Style.inside(r, self.mx, self.my)
-    Style.card(r, (picked or (hover and not dim)) and "sello" or (dim and "papel_quemado" or "tinta"),
-        (picked or hover) and 2 or 1)
-    -- Tarjetas estrechas (4, tras un jefe): cartucho pequeño y texto a todo el ancho (M1).
-    local narrow = r.w < 160
-    local tx = narrow and 24 or 36
-    Sprites.draw("cart_" .. id, r.x + 10, r.y + 10, narrow and 1 or 2, dim and Palette.papel_osc or nil)
-    local name = Text.bullet_name(id):upper()
-    local font = F.name:getWidth(name) <= r.w - tx - 10 and F.name or F.body
-    love.graphics.setFont(font)
-    Style.color(dim and "papel_quemado" or "tinta")
-    love.graphics.print(name, r.x + tx, r.y + 10)
-    love.graphics.setFont(F.body)
-    Style.color(dim and "papel_quemado" or "tinta_suave")
-    if narrow then
-        Style.wrap(Text.bullet_desc(id) .. ".", r.x + 8, r.y + 32, r.w - 16, "left")
-    else
-        Style.wrap(Text.bullet_desc(id) .. ".", r.x + 36, r.y + 30, r.w - 46, "left")
-    end
+    Style.rarity_card(r, Text.bullet_rarity(id), picked or (hover and not dim))
+    M.card_text(F, r, id, Text.bullet_name(id):upper(), Text.bullet_desc(id) .. ".", Text.bullet_rarity(id), dim)
     local b = { label = picked and "Elegida" or ("[" .. i .. "] Elegir"), x = r.x + (r.w - 110) / 2,
-        y = r.y + r.h - 26, w = 110, h = 20 }
+        y = r.y + r.h - 24, w = 110, h = 20 }
     Style.button(b, F.body, hover and not picked, not dim and not picked)
 end
 

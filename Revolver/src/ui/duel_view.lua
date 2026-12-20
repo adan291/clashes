@@ -16,8 +16,10 @@ local Fonts = require("src.ui.fonts")
 local Duel = require("src.rules.duel")
 local Preview = require("src.rules.preview")
 local Cylinder = require("src.rules.cylinder")
+local Gatling = require("src.ui.gatling")
 local Combos = require("src.rules.combos")
-local BulletData = require("src.data.bullets")
+local Effects = require("src.rules.effects")
+local Traits = require("src.rules.traits")
 local Rivals = require("src.data.rivals")
 local Text = require("src.ui.text")
 local Anim = require("src.ui.anim")
@@ -143,6 +145,7 @@ function M:enter(run, events, seed)
     end
     -- Cartel de la condición al empezar el duelo (D-155): unos segundos, sin bloquear nada.
     self.cond_t = run.duel.condition and 3.5 or 0
+    self.hot_age = { player = 0, rival = 0 }
     self.anim:reset(run.duel)
     self:absorb(events)
 end
@@ -226,6 +229,12 @@ end
 function M:update(dt)
     if (self.cond_t or 0) > 0 then self.cond_t = self.cond_t - dt end
     self.anim:update(dt * Settings.anim_speed())
+    -- Tiempo que lleva caliente cada lado (el tinte y el humo de la corona entran poco a poco).
+    local hot = M.hot_marks(self.run.duel, self.anim:busy())
+    self.hot_age = self.hot_age or { player = 0, rival = 0 }
+    for _, side in ipairs({ "player", "rival" }) do
+        self.hot_age[side] = hot[side] and self.hot_age[side] + dt or 0
+    end
     if not self.anim:busy() then self.anim:sync(self.run.duel) end
 end
 
@@ -529,7 +538,8 @@ local function plural(n, one, many)
 end
 
 -- Geometría del tambor según el arma (R3.3): "drum6" = el tambor de 6 recámaras con su sprite;
--- "disk" = circular de otra capacidad (9), recámaras más pequeñas sobre un disco; "hrow" = fila corta
+-- "disk" = circular de otra capacidad, recámaras más pequeñas sobre un disco; "gatling" = la corona de la
+-- Trilladora (Spec 014 R3, src/ui/gatling.lua): 9 recámaras en grupos de una ráfaga; "hrow" = fila corta
 -- horizontal (2 caños); "col" = fila larga (8) en columna junto al borde del cartel, porque en horizontal
 -- no cabe entre el tambor y el pistolero. s = tamaño de píxel de la recámara.
 M.COL_MARGIN = 40 -- ancho que se quita a los textos de debajo cuando hay columna
@@ -539,10 +549,14 @@ local function drum_geo(weapon)
         if n <= 4 then return { kind = "hrow", n = n, s = S, pitch = 44 } end
         return { kind = "col", n = n, s = 2, pitch = 24, small = true }
     end
+    if weapon.layout == "gatling" then
+        return { kind = "gatling", n = n, s = 2, R = 47, small = true, per = weapon.shots_per_fire, body = 60 }
+    end
     if n == 6 then return { kind = "drum6", n = n, s = S } end
     return { kind = "disk", n = n, s = 2, R = 48, small = true }
 end
 M.drum_geo = drum_geo
+M.GATLING_ARC = 63 -- radio del arco de la ráfaga (justo por fuera de las recámaras)
 
 -- Centro de la recámara `slot` con el tambor en la posición `rot` (decimal mientras gira).
 -- n: recámaras del tambor (capacidad del arma). El sprite del tambor solo dibuja 6.
@@ -557,6 +571,8 @@ local function chamber_center(D, slot, rot, n, geo)
     elseif geo.kind == "disk" then
         local a = -math.pi / 2 + (slot - rot) * 2 * math.pi / n
         return cx + geo.R * math.cos(a), cy + geo.R * math.sin(a)
+    elseif geo.kind == "gatling" then
+        return Gatling.point(cx, cy, geo.R, Gatling.slot_angle(slot, rot, n, geo.per))
     end
     local k = slot - rot
     local ox, oy
@@ -568,6 +584,7 @@ local function chamber_center(D, slot, rot, n, geo)
     end
     return D.x + (DRUM_C + ox) * S + S / 2, D.y + (DRUM_C + oy) * S + S / 2
 end
+M.chamber_center = chamber_center
 -- Parejas de combo del modelo mostrado f (slots y spent) de un arma (Combos.links, Spec 012 R3.8),
 -- para el cordón entre recámaras. Solo los combos de ese arma (Spec 013 R3.9). Sin love.*: se
 -- prueba sin ventana.
@@ -622,7 +639,7 @@ local function draw_head(name, f, H, is_player, a, side)
     -- Estados
     local st = {}
     if f.burn_turns > 0 then
-        st[#st + 1] = "Quemado: " .. BulletData.fuego.burn_damage .. " de daño en " .. plural(f.burn_turns, "turno", "turnos")
+        st[#st + 1] = "Quemado: " .. Effects.find("fuego", "burn").amount .. " de daño en " .. plural(f.burn_turns, "turno", "turnos")
     end
     for _, fuse in ipairs(f.fuses) do
         if is_player then
@@ -656,7 +673,9 @@ end
 -- f: modelo mostrado de ese lado (slots y spent); una recámara gastada se dibuja como casquillo
 -- oscuro y una vacía como hueco limpio (R10.1).
 -- links (opcional): parejas de combo (M.drum_links); se dibujan solo si se ven las dos recámaras.
-local function draw_drum(f, D, rot, seen, marks, show_x2, muzzle, kick, geo, links)
+-- hot (opcional, solo la corona): { on = turno caliente, age = segundos desde que se calentó }; tiñe el cubo
+-- de rojo apagado y suelta humo por las ranuras entre grupos.
+local function draw_drum(f, D, rot, seen, marks, show_x2, muzzle, kick, geo, links, hot)
     local n = #f.slots
     geo = geo or drum_geo({ capacity = n, layout = "circle" })
     local kind = geo.kind
@@ -664,11 +683,12 @@ local function draw_drum(f, D, rot, seen, marks, show_x2, muzzle, kick, geo, lin
     local cx, cy = D.x + DRUM_HALF, D.y + DRUM_HALF
     local cs = geo.small and "tchamber_" or "schamber_" -- sprite de recámara
     local h = (geo.small and TS or DS).chamber * gs / 2 -- media recámara en el lienzo
-    local circular = kind == "drum6" or kind == "disk"
+    local circular = kind == "drum6" or kind == "disk" or kind == "gatling"
+    local heat = (hot and hot.on) and math.min(1, hot.age / 0.35) or 0 -- 0 a 1: el tinte entra en un momento
 
-    if kind == "drum6" or kind == "disk" then
+    if circular then
         color("sombra", 0.35)
-        love.graphics.circle("fill", cx + 4, cy + 4, (DS.radius + 1) * S)
+        love.graphics.circle("fill", cx + 4, cy + 4, kind == "gatling" and geo.body + 3 or (DS.radius + 1) * S)
     end
     if kind == "drum6" then
         -- Cuerpo: simétrico cada sexto de vuelta, así que solo se gira la parte decimal.
@@ -691,6 +711,55 @@ local function draw_drum(f, D, rot, seen, marks, show_x2, muzzle, kick, geo, lin
         love.graphics.setLineStyle("rough")
         color("tinta")
         love.graphics.circle("line", cx, cy, DS.radius * S)
+    elseif kind == "gatling" then
+        -- Trilladora: corona de 9 cañones en 3 grupos de una ráfaga, con un cubo en el eje.
+        local rb = geo.body
+        color("acero_osc")
+        love.graphics.circle("fill", cx, cy, rb)
+        color("acero")
+        love.graphics.circle("fill", cx, cy, rb - 2)
+        if heat > 0 then
+            color("sello_osc", 0.5 * heat)
+            love.graphics.circle("fill", cx, cy, rb - 2)
+        end
+        love.graphics.setLineStyle("rough")
+        for _, ga in ipairs(Gatling.gaps(rot, n, geo.per)) do -- ranuras entre grupos
+            local x0, y0 = Gatling.point(cx, cy, 12, ga)
+            local x1, y1 = Gatling.point(cx, cy, rb - 2, ga)
+            color("acero_osc")
+            love.graphics.setLineWidth(6)
+            love.graphics.line(x0, y0, x1, y1)
+            color("tinta")
+            love.graphics.setLineWidth(1)
+            love.graphics.line(x0, y0, x1, y1)
+        end
+        color("acero_osc")
+        love.graphics.setLineWidth(4)
+        for slot = 1, n do -- un cañón del eje a cada recámara
+            local x, y = chamber_center(D, slot, rot, n, geo)
+            love.graphics.line(cx, cy, x, y)
+        end
+        love.graphics.setLineWidth(1)
+        color("tinta")
+        love.graphics.rectangle("fill", cx - 11, cy - 11, 22, 22)
+        if heat > 0 then
+            color("sello_osc")
+        else
+            color("acero_osc")
+        end
+        love.graphics.rectangle("fill", cx - 9, cy - 9, 18, 18)
+        if heat > 0 then
+            color("brasa")
+        else
+            color("acero_claro")
+        end
+        love.graphics.rectangle("fill", cx - 4, cy - 4, 8, 8)
+        color("laton_osc")
+        love.graphics.setLineWidth(3)
+        love.graphics.circle("line", cx, cy, rb - 1)
+        love.graphics.setLineWidth(1)
+        color("tinta")
+        love.graphics.circle("line", cx, cy, rb + 1)
     elseif kind == "hrow" then
         -- Recortada vista de frente: un cañón redondo por recámara, unidos por la banda de arriba.
         love.graphics.setLineStyle("rough")
@@ -816,6 +885,44 @@ local function draw_drum(f, D, rot, seen, marks, show_x2, muzzle, kick, geo, lin
         end
     end
 
+    if kind == "gatling" then
+        -- Humo del turno caliente: motas que salen del eje por las ranuras entre grupos.
+        if heat > 0 then
+            for gi, ga in ipairs(Gatling.gaps(rot, n, geo.per)) do
+                for j = 0, 3 do
+                    local life = (hot.age * 0.8 + j / 4 + gi * 0.17) % 1
+                    local px, py = Gatling.point(cx, cy, 13 + life * (geo.body - 19), ga)
+                    local wob = math.sin(hot.age * 6 + j * 2 + gi) * 3
+                    local size = 3 + math.floor(life * 4)
+                    color("papel_claro", math.min(1, (1.3 - life) * heat))
+                    love.graphics.rectangle("fill", math.floor(px + wob * math.cos(ga) - size / 2),
+                        math.floor(py + wob * math.sin(ga) - size / 2), size, size)
+                end
+            end
+        end
+        -- Marca de la ráfaga: arco común por fuera de las recámaras de index_ahead(0..per-1). Solo si se
+        -- ven todas (en el rival, las de su intención).
+        local cyl = Cylinder.new(f.slots, n, true)
+        cyl.pointer = f.pointer or 1
+        local burst = Gatling.burst(cyl, geo.per)
+        local all = #burst > 0
+        for _, s in ipairs(burst) do
+            if not seen[s] then all = false end
+        end
+        if all then
+            local a0, a1 = Gatling.burst_arc(burst, rot, n, geo.per)
+            local pad = math.rad(11)
+            local pts = Gatling.arc_points(cx, cy, M.GATLING_ARC, a0 - pad, a1 + pad)
+            color("tinta")
+            love.graphics.setLineWidth(5)
+            love.graphics.line(pts)
+            color("fogonazo")
+            love.graphics.setLineWidth(3)
+            love.graphics.line(pts)
+            love.graphics.setLineWidth(1)
+        end
+    end
+
     for _, p in ipairs(sparks) do
         local sx, sy = math.floor(p[1] + 0.5), math.floor(p[2] + 0.5)
         color("tinta")
@@ -837,7 +944,7 @@ local function draw_drum(f, D, rot, seen, marks, show_x2, muzzle, kick, geo, lin
         if kind == "drum6" then
             nx, ny = cx + (x - cx) * 0.36, cy + (y - cy) * 0.36
             disc = 6
-        elseif kind == "disk" then
+        elseif kind == "disk" or kind == "gatling" then
             -- Radios alternos (0,44 y 0,56 del de la recámara) para que los de dos cifras no se pisen
             -- entre sí ni toquen las recámaras ni el eje.
             local k = (slot % 2 == 0) and 0.56 or 0.44
@@ -886,7 +993,7 @@ local function draw_drum(f, D, rot, seen, marks, show_x2, muzzle, kick, geo, lin
     muzzle = muzzle * Settings.flash_factor()
     if muzzle > 0 then
         local fx, fy = cx, cy - DS.chamber_r * S
-        if kind == "disk" then fy = cy - geo.R end
+        if kind == "disk" or kind == "gatling" then fy = cy - geo.R end
         if not circular then
             local cur = math.max(1, math.min(n, math.floor(rot + 0.5)))
             fx, fy = chamber_center(D, cur, rot, n, geo)
@@ -941,6 +1048,7 @@ M.GUN_ART = {
         "......kk...........kk.......",
     },
 }
+M.GUN_ART.gatling = M.GUN_ART.disk -- la Trilladora usa su silueta (el kind "disk" ya no lo usa ningún arma)
 local GUN_INK = { k = "tinta", a = "acero", A = "acero_claro", m = "madera", h = "laton" }
 -- Dibuja la silueta con la esquina superior izquierda en (x, y); flip = mirando a la izquierda.
 local function draw_gun(kind, x, y, flip)
@@ -1142,7 +1250,8 @@ end
 -- Plan del tambor vivo de un combatiente (nominal por orden, D-056).
 local function live_plan(f)
     local cyl = f.cylinder
-    return Preview.plan(cyl.slots, { trait = f.trait, chain_bonus = f.chain_bonus, bonus = f.bonus, spent = cyl.spent })
+    return Preview.plan(cyl.slots, { trait = f.trait_def, chain_bonus = f.chain_bonus, bonus = f.bonus, spent = cyl.spent,
+        damage_mod = f.damage_mod, damage_mod_name = f.damage_mod_name })
 end
 
 -- Texto corto ("Luego", "Después") con la marca de Text.plan_tag si la recámara recibe un bonus.
@@ -1344,12 +1453,14 @@ function M:draw()
 
     local geo = { player = drum_geo(d.player_weapon), rival = drum_geo(d.rival_weapon) }
     local colw = geo.player.kind == "col" and M.COL_MARGIN or 0 -- la columna ocupa el borde exterior
-    draw_drum(ps, L.player.drum, a.rot.player, pseen, pmarks, d.player.trait == "double_first_slot", a.muzzle.player, a.kick.player, geo.player,
-        M.drum_links(ps, d.player_weapon))
-    draw_drum(rs, L.rival.drum, a.rot.rival, rseen, rmarks, false, a.muzzle.rival, a.kick.rival, geo.rival,
-        M.drum_links(rs, d.rival_weapon))
-    -- Calentón (Spec 013 R1.11): sello "CALIENTE" sobre el tambor de quien tiene el turno caliente.
+    -- Calentón (Spec 013 R1.11): quién tiene el turno caliente; la corona se tiñe y humea (Spec 014 R3.4).
     local hot = M.hot_marks(d, a:busy())
+    local hot_age = self.hot_age or { player = 0, rival = 0 }
+    draw_drum(ps, L.player.drum, a.rot.player, pseen, pmarks, Traits.has(d.player, "double_first_slot"), a.muzzle.player, a.kick.player, geo.player,
+        M.drum_links(ps, d.player_weapon), { on = hot.player, age = hot_age.player })
+    draw_drum(rs, L.rival.drum, a.rot.rival, rseen, rmarks, false, a.muzzle.rival, a.kick.rival, geo.rival,
+        M.drum_links(rs, d.rival_weapon), { on = hot.rival, age = hot_age.rival })
+    -- Sello "CALIENTE" sobre el tambor de quien tiene el turno caliente.
     for _, side in ipairs({ "player", "rival" }) do
         if hot[side] then
             local D = L[side].drum
@@ -1497,7 +1608,7 @@ function M:draw()
         local live = d:player_live_left()
         headline = Text.forced_headline(live)
         forced_flag = true
-        sub = Text.forced_sub(live, d.player.trait == "free_forced_reload")
+        sub = Text.forced_sub(live, Traits.free_forced_reload(d.player))
     elseif iv and iv.stage == "warned" then
         -- Turno del aviso: el cartel con la frase; se paga al empezar el turno siguiente.
         headline = Text.INCIDENT_HEADLINE

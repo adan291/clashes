@@ -11,8 +11,8 @@ return {
     -- Balas que ofrece la recompensa tras ganar a un jefe (Spec 004 R2.2).
     boss_reward_count = 4,
     -- Salud que se recupera al ganar un duelo, sin pasar del máximo (D-014; D-052: 4 -> 6 por R7;
-    -- D-100: 6 -> 9, Spec 009 tarea 8; D-123: 9 -> 12, con la salud de los personajes +10).
-    heal_between_duels = 12,
+    -- D-100: 6 -> 9, Spec 009 tarea 8; D-123: 9 -> 12, con la salud de los personajes +10; Spec 014 R2.1: x2, 24).
+    heal_between_duels = 24,
     -- D-153: tras ganar a un jefe la salud vuelve al máximo (en lugar de heal_between_duels).
     heal_after_boss_full = true,
     -- El Camino (D-122): partida con final. duels: duelos que hay que ganar; el último es el del
@@ -56,10 +56,11 @@ return {
         chance = { 1, 4 },
         list = { "vendedor", "diligencia", "saloon", "enterrador" },
         vendedor = { offer = 4, swaps = 2 },        -- ofrece 4; cambias hasta 2
-        diligencia = { offer = 3, rob_cost = 3 },   -- trae 3; asaltarla cuesta 3 (sin bajar de 1)
-        -- Curar 3, o pagar 2 para que una bala haga +1 el duelo siguiente. no_bonus: balas sin
+        -- bot_rob_above / bot_heal_below: umbrales de salud del bot de --sim; se escalan como la salud.
+        diligencia = { offer = 3, rob_cost = 6, bot_rob_above = 12 }, -- trae 3; asaltarla cuesta 6 (sin bajar de 1)
+        -- Curar 6, o pagar 4 para que una bala haga +2 el duelo siguiente. no_bonus: balas sin
         -- número al que sumar (no se pueden elegir).
-        saloon = { heal = 3, cost = 2, bonus = 1, no_bonus = { "esquiva" } },
+        saloon = { heal = 6, cost = 4, bonus = 2, no_bonus = { "esquiva" }, bot_heal_below = 12 },
         enterrador = { min = 4 },                   -- la cartuchera nunca baja de 4 (D-123)
     },
 }

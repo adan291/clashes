@@ -15,8 +15,8 @@ return {
     warn_turn_from = 2,
     warn_turn_to = 4,
     list = { "bandidos", "estampida", "granero", "cazarrecompensas" },
-    bandidos = { pay = { bullet = "plomo" }, penalty = { hp = 2 } },
-    estampida = { pay = { bullet = "fogueo" }, penalty = { hp = 3 } },
+    bandidos = { pay = { bullet = "plomo" }, penalty = { hp = 4 } },
+    estampida = { pay = { bullet = "fogueo" }, penalty = { hp = 6 } },
     granero = { pay = { not_bullet = "plomo" }, penalty = { burn_turns = 2 } },
-    cazarrecompensas = { pay = { any = 2 }, penalty = { hp = 4 } },
+    cazarrecompensas = { pay = { any = 2 }, penalty = { hp = 8 } },
 }

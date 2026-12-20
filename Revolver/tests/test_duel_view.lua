@@ -166,7 +166,7 @@ local function raw_damage(events, side)
 end
 
 -- R2.1, R2.4, R2.5: con el Rebote disparado, "Ahora" (Plomo) da el total real y nombra el Rebote;
--- antes de dispararlo, "Luego" lleva la marca "+2".
+-- antes de dispararlo, "Luego" lleva la marca "+4".
 function S.test_rebote_pendiente_en_panel()
     local v, run = rebote_state(7)
     local before = DuelView.panel_texts(v)
@@ -176,16 +176,16 @@ function S.test_rebote_pendiente_en_panel()
     v:skip()
     local d = run.duel
     t.eq(d.phase, "player", "vuelve tu turno")
-    t.eq(d.player.next_bonus, 2, "Rebote pendiente")
+    t.eq(d.player.next_bonus, 4, "Rebote pendiente")
     t.eq(d.player.cylinder.pointer, 5)
     local text = DuelView.panel_texts(v).now
-    t.eq(text, "Plomo: 4 de daño (2 +2 Rebote)")
+    t.eq(text, "Plomo: 8 de daño (4 +4 Rebote)")
     -- el número es el del disparo real
     local Preview = require("src.rules.preview")
     local copy = Preview.deep_copy(d.player)
     local target = Preview.deep_copy(d.rival)
     local Duel = require("src.rules.duel")
-    t.eq(raw_damage(Duel.resolve_shot(copy, target, "plomo", 5, 0), "player"), 4)
+    t.eq(raw_damage(Duel.resolve_shot(copy, target, "plomo", 5, 0), "player"), 8)
 end
 
 -- R3.5: mientras se anima el intercambio, el panel sale del modelo animado y sin previsión.
@@ -205,8 +205,8 @@ function S.test_sin_prevision_durante_la_animacion()
     end
     t.truthy(seen, "se ha visto el Plomo actual durante la animación")
     t.truthy(not v:busy(), "la animación termina")
-    t.eq(DuelView.panel_texts(v).now, "Plomo: 4 de daño (2 +2 Rebote)", "con la animación parada, la previsión")
-    t.eq(run.duel.player.next_bonus, 2)
+    t.eq(DuelView.panel_texts(v).now, "Plomo: 8 de daño (4 +4 Rebote)", "con la animación parada, la previsión")
+    t.eq(run.duel.player.next_bonus, 4)
 end
 
 -- R2.10: cada opción de El Tahúr da la previsión de esa recámara (Rebote pendiente: +2).
@@ -337,11 +337,11 @@ function S.test_suceso_aviso_eleccion_y_pago()
     iv = DuelView.incident_view(v)
     t.eq(iv.stage, "choice")
     t.eq(table.concat(iv.slots, ","), "5")
-    t.eq(DuelView.center_info(v.run, iv).condition, "Bandidos: 1 Plomo o 2 de salud.", "recordatorio bajo el titular")
+    t.eq(DuelView.center_info(v.run, iv).condition, "Bandidos: 1 Plomo o 4 de salud.", "recordatorio bajo el titular")
     local list = v:buttons()
     t.eq(keys(list), "1,2")
     t.eq(list[1].label, "[1] Gastar Plomo (recámara 5)")
-    t.eq(list[2].label, "[2] Perder 2 de salud")
+    t.eq(list[2].label, "[2] Perder 4 de salud")
     for _, b in ipairs(list) do
         t.truthy(b.x >= 12 and b.x + b.w <= 628, "dentro del cartel: " .. b.label)
     end
@@ -377,14 +377,14 @@ function S.test_suceso_castigo_anima_la_perdida_de_salud()
     for _ = 1, 120 do
         v:update(1 / 60)
         for _, f in ipairs(v.anim.floaters) do
-            if f.kind == "loss" and f.side == "player" and f.text == "-2 salud" and v:busy() then
-                seen = v.anim.shown.player.hp == hp - 2
+            if f.kind == "loss" and f.side == "player" and f.text == "-4 salud" and v:busy() then
+                seen = v.anim.shown.player.hp == hp - 4
             end
         end
     end
     t.truthy(seen, "baja con hp_loss durante la animación, con su texto")
-    t.eq(d.player.hp, hp - 2)
-    t.truthy(has_line(v, "Pierdes 2 de salud por los bandidos."), "línea del castigo elegido")
+    t.eq(d.player.hp, hp - 4)
+    t.truthy(has_line(v, "Pierdes 4 de salud por los bandidos."), "línea del castigo elegido")
 end
 
 -- Mecánica con las cargas de antes del bloque D (tests/fixtures.lua, D-123).

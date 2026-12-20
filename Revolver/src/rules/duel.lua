@@ -76,9 +76,9 @@ local Cylinder = require("src.rules.cylinder")
 local Bandolier = require("src.rules.bandolier")
 local Loadout = require("src.rules.loadout")
 local Bullets = require("src.rules.bullets")
-local BulletData = require("src.data.bullets")
+local Effects = require("src.rules.effects")
 local Weapons = require("src.data.weapons")
-local CharData = require("src.data.characters")
+local Traits = require("src.rules.traits")
 local Conditions = require("src.rules.conditions")
 local Incidents = require("src.data.incidents")
 local Combos = require("src.rules.combos")
@@ -90,6 +90,7 @@ M.__index = M
 M.VISIBLE = { player = 3, rival = 2 }
 
 local function make_fighter(side, def, weapon)
+    local trait = Traits.normalize(def) -- tabla de src/data/characters.lua; el texto viejo se convierte
     local load, owned = {}, {}
     for i = 1, weapon.capacity do
         load[i] = (def.bullets and def.bullets[i]) or false
@@ -110,14 +111,14 @@ local function make_fighter(side, def, weapon)
         barrels = weapon.independent_barrels or nil, -- caños sin puntero: el Salto de plata no hace nada
         reload_wait = 0, -- turnos propios que aún pierde tras recargar (reload_turns - 1)
         turns = 0, -- turnos reales empezados (start_turn); los de reload_wait no cuentan (sucesos)
-        trait = def.trait,
+        -- El combatiente conserva su forma de antes: trait es el kind en texto (el del evento "trait")
+        -- y forced_reload_at el umbral; la tabla con sus números va en trait_def (src/rules/traits.lua).
+        trait = trait and trait.kind,
+        trait_def = trait,
+        forced_reload_at = trait and trait.at, -- solo free_forced_reload lleva `at`
         behavior = def.behavior or "fixed", -- IA del rival: fixed, steady o tactical (Spec 009 R3)
         spins_left = weapon.voluntary_spins or 0,
-        chain_bonus = def.chain_bonus,
-        forced_reload_at = def.forced_reload_at, -- La Viuda (Spec 012 R1): umbral de recarga obligatoria
         threshold_reloaded = false, -- ya recargó por el umbral en este turno (solo una vez por turno)
-        cross_shield = def.cross_shield, -- Juana Desastre (cross_rounds): escudo extra de su Plomo
-        cross_damage = def.cross_damage, -- y daño extra de su Fogueo
         last_fired = nil, -- id de la bala del disparo anterior (nil tras clic o recarga); chain_bonus
         dodge = false, -- Esquiva pendiente: anula el siguiente daño (D-048)
         lassoed = false, -- Lazo: su siguiente disparo es clic y gasta la bala (D-048)
@@ -127,6 +128,8 @@ local function make_fighter(side, def, weapon)
         hot = false, -- calentón (Spec 013 R1.3): su turno propio siguiente es caliente
         lever_used = false, -- ya usó la palanca en este turno (Spec 013 R4.1)
         max_fuses = weapon.max_fuses, -- tope de mechas del arma (R1.6); nil = el de la Dinamita
+        damage_mod = weapon.damage_mod or 0, -- daño por impacto del arma (Spec 014 R2.3)
+        damage_mod_name = weapon.damage_mod_name,
         weapon_id = Combos.weapon_id(weapon), -- combos de su arma (Spec 013 R3); nil = los de la base
     }
 end
@@ -233,10 +236,11 @@ local function pay_incident(self, events, side, method)
         push(self, events, { type = "incident_pay", who = side, id = inc.id, method = method, amount = loss })
         push(self, events, { type = "hp_loss", who = side, amount = loss })
     else
-        f.burn_turns = penalty.burn_turns -- como la bala de Fuego: se renueva, no se acumula
+        f.burn_turns = penalty.burn_turns -- quemadura normal: se renueva, no se acumula
+        f.burn_amount = Effects.default_burn()
         push(self, events, { type = "incident_pay", who = side, id = inc.id, method = method, amount = penalty.burn_turns })
         push(self, events, { type = "burn", target = side, turns = penalty.burn_turns,
-            amount = BulletData.fuego.burn_damage, incident = true })
+            amount = f.burn_amount, incident = true })
     end
 end
 
@@ -270,7 +274,7 @@ local function start_turn(self, events, side)
 
     if actor.burn_turns > 0 then
         actor.burn_turns = actor.burn_turns - 1
-        local ev = Bullets.deal_damage(actor, BulletData.fuego.burn_damage)
+        local ev = Bullets.deal_damage(actor, Effects.burn_amount(actor))
         ev.source = other(side)
         ev.cause = "burn"
         ev.turns_left = actor.burn_turns
@@ -310,8 +314,8 @@ local function start_turn(self, events, side)
 end
 
 -- Cuenta atrás (Spec 013 R3.5): cuando `side` recarga, antes de cerrar la carga, cada mecha suya
--- con countdown estalla ya, con su daño normal: damage { cause = "fuse", combo = "cuenta_atras",
--- source }. Después sale de la lista (una que ya estalló por sus turnos no hace nada más). Devuelve
+-- con countdown estalla ya, con su daño normal: damage { cause = "fuse", combo = id del combo que la
+-- puso (fuse.combo), source }. Después sale de la lista (una que ya estalló por sus turnos no hace nada más). Devuelve
 -- true si el duelo termina.
 local function countdown_burst(self, events, side)
     local actor, foe = self:fighter(side), self:fighter(other(side))
@@ -321,7 +325,7 @@ local function countdown_burst(self, events, side)
             local ev = Bullets.deal_damage(foe, fuse.damage)
             ev.source = side
             ev.cause = "fuse"
-            ev.combo = "cuenta_atras"
+            ev.combo = fuse.combo
             push(self, events, ev)
             burst = true
         else
@@ -359,30 +363,6 @@ local function resolve_bullet(out, bullet, shooter, target, dead_slots, extra, f
     end
 end
 
--- Rasgo cross_rounds (Juana Desastre, D-074): tras resolver su Plomo gana además escudo, y tras su
--- Fogueo hace además daño al rival (si sigue en pie). Emite un "trait" y el efecto extra, con source
--- y bullet como los de la bala, así que el registro y la vista previa lo suman a la misma línea.
--- Los números (cross_shield, cross_damage) están en src/data/characters.lua.
-local function cross_rounds(events, bullet, shooter, target, slot)
-    if shooter.trait ~= "cross_rounds" then return end
-    local def = CharData.juana
-    local side = shooter.side
-    if bullet == "plomo" then
-        local amount = shooter.cross_shield or def.cross_shield
-        shooter.shield = shooter.shield + amount
-        events[#events + 1] = { type = "trait", who = side, trait = "cross_rounds", slot = slot, bullet = bullet, amount = amount }
-        events[#events + 1] = { type = "shield", target = side, amount = amount, source = side, bullet = bullet, cross = true,
-            parts = { base = amount, extra = 0 } }
-    elseif bullet == "fogueo" and target.hp > 0 then
-        local amount = shooter.cross_damage or def.cross_damage
-        events[#events + 1] = { type = "trait", who = side, trait = "cross_rounds", slot = slot, bullet = bullet, amount = amount }
-        local ev = Bullets.deal_damage(target, amount)
-        ev.parts = { base = amount, rebote = 0, extra = 0 }
-        ev.source, ev.bullet, ev.cross = side, bullet, true
-        events[#events + 1] = ev
-    end
-end
-
 -- Resolución de un disparo, del evento "fire" (no incluido) al gasto (no incluido): cadena de
 -- El Predicador con su "trait", last_fired, Saloon, resolución de la bala y doble de El Chico con
 -- su "trait". Devuelve la lista ordenada de eventos (los de la bala con source y bullet).
@@ -403,32 +383,21 @@ end
 -- Por arma (Spec 013 R3, D-141): Combos.find con shooter.weapon_id. Variantes: Trilladora, la Mecha
 -- corta con effect "burn_turns": solo si el blanco está quemado con menos de burn_turns turnos, su
 -- quemadura pasa a burn_turns (se fija, no se suma) y sale { type = "burn", target, turns, amount,
--- source, bullet = "fuego", combo }; la mecha dura lo de siempre. Recortada, volley_only: la vecina
+-- source, bullet = la vecina del combo, combo }; la mecha dura lo de siempre. Recortada, volley_only: la vecina
 -- tiene que estar en `volley` (recámaras del disparo en curso, si tiene 2 o más). Carabina, Cuenta
 -- atrás ("on_reload"): solo si la mecha va a prender (por debajo del tope); esa mecha lleva
 -- countdown = true y estalla cuando su tirador recarga (countdown_burst).
+-- Spec 014 R5: qué hace cada efecto de combo y cuándo actúa lo ejecuta src/rules/effects.lua
+-- (combo_ready y run_combo); aquí solo se busca el combo y se emite su evento "combo". Devuelve el
+-- fuse_turns del combo y el id del combo de la Cuenta atrás (o nil).
 local function apply_combo(events, shooter, target, bullet, slot, volley)
     local id, neighbor = Combos.find(shooter.cylinder, bullet, slot, nil, shooter.weapon_id, volley)
     if not id then return nil end
     local c = Combos.spec(id, shooter.weapon_id)
-    if c.effect == "shield_break" and target.shield <= 0 then return nil end
-    if c.effect == "pointer_skip" and shooter.barrels then return nil end
-    if c.effect == "burn_turns" and not (target.burn_turns > 0 and target.burn_turns < c.burn_turns) then return nil end
-    if c.effect == "on_reload" then
-        local max = shooter.max_fuses or (BulletData[bullet] and BulletData[bullet].max_fuses)
-        if max and #shooter.fuses >= max then return nil end
-    end
-    local side = shooter.side
-    events[#events + 1] = { type = "combo", who = side, combo = id, slot = slot, neighbor_slot = neighbor }
-    if c.effect == "shield_break" then
-        events[#events + 1] = { type = "shield_break", who = side, target = target.side, amount = target.shield }
-        target.shield = 0
-    elseif c.effect == "burn_turns" then
-        target.burn_turns = c.burn_turns
-        events[#events + 1] = { type = "burn", target = target.side, turns = c.burn_turns,
-            amount = BulletData.fuego.burn_damage, source = side, bullet = "fuego", combo = id }
-    end
-    return c.effect == "fuse_turns" and c.fuse_turns or nil, c.effect == "on_reload" or nil
+    local ctx = { shooter = shooter, target = target, bullet = bullet }
+    if not Effects.combo_ready(c, ctx) then return nil end
+    events[#events + 1] = { type = "combo", who = shooter.side, combo = id, slot = slot, neighbor_slot = neighbor }
+    return Effects.run_combo(id, c, ctx, events)
 end
 
 -- volley_of (opcional, 1 por defecto): recámaras del disparo del que forma parte; Postas hace sus 3
@@ -441,9 +410,8 @@ function M.resolve_shot(shooter, target, bullet, slot, dead_slots, volley_of, vo
     local fuse_turns, countdown = apply_combo(events, shooter, target, bullet, slot, volley)
     -- Rasgo chain_bonus (El Predicador, R7.2): misma bala que en su disparo anterior = +N, sin
     -- acumular. Un clic (vacía o gastada) rompe la cadena; la recarga también (ver reloads).
-    local extra
-    if bullet and shooter.trait == "chain_bonus" and bullet == shooter.last_fired then
-        extra = shooter.chain_bonus or CharData.predicador.chain_bonus
+    local extra = Traits.chain(shooter, bullet)
+    if extra then
         events[#events + 1] = { type = "trait", who = side, trait = "chain_bonus", slot = slot, bullet = bullet, amount = extra }
     end
     shooter.last_fired = bullet
@@ -452,12 +420,12 @@ function M.resolve_shot(shooter, target, bullet, slot, dead_slots, volley_of, vo
     local saloon = bullet and shooter.bonus and shooter.bonus.bullet_id == bullet and shooter.bonus.amount or nil
     if saloon then extra = (extra or 0) + saloon end
     resolve_bullet(events, bullet, shooter, target, dead_slots, extra, fuse_turns, volley_of, countdown)
-    cross_rounds(events, bullet, shooter, target, slot)
-    if bullet and shooter.trait == "double_first_slot" and slot == 1 and target.hp > 0 then
+    Traits.cross(events, bullet, shooter, target, slot)
+    if bullet and Traits.repeats(shooter, slot) and target.hp > 0 then
         events[#events + 1] = { type = "trait", who = side, trait = "double_first_slot", slot = slot, bullet = bullet }
         fuse_turns, countdown = apply_combo(events, shooter, target, bullet, slot, volley)
         resolve_bullet(events, bullet, shooter, target, dead_slots, saloon, fuse_turns, volley_of, countdown)
-        cross_rounds(events, bullet, shooter, target, slot)
+        Traits.cross(events, bullet, shooter, target, slot)
     end
     return events
 end
@@ -508,16 +476,11 @@ function M.shot_events(shooter, target, volley, volley_of, selected_slot, togeth
     if bullet and cyl:spend(slot) then
         events[#events + 1] = { type = "spent", who = side, slot = slot, bullet = bullet }
     end
-    -- Cierre (Spec 012 R5): si tras dispararla no queda ninguna bala viva por delante (con caños
-    -- independientes, ninguna cargada), la siguiente recarga del tirador no le cuesta el turno.
-    -- No se acumula: con una pendiente, el evento lleva already = true.
-    if bullet == "cierre" then
-        local live = shooter.barrels and cyl:live_count() or cyl:live_ahead()
-        if live == 0 then
-            events[#events + 1] = { type = "bullet_effect", who = side, bullet = bullet, effect = "free_reload",
-                slot = slot, already = shooter.free_reload and true or nil }
-            shooter.free_reload = true
-        end
+    -- Momento after_chamber (Cierre, D-162): con las balas vivas que le quedan al tirador por delante
+    -- (con caños independientes, las cargadas).
+    if bullet then
+        Effects.run("after_chamber", Effects.of(bullet), { shooter = shooter, bullet = bullet, slot = slot,
+            live = shooter.barrels and cyl:live_count() or cyl:live_ahead() }, events)
     end
     return events
 end
@@ -540,49 +503,37 @@ local function weapon_for(self, side)
     return side == "player" and self.player_weapon or self.rival_weapon
 end
 
--- Efectos de las balas de arma que dependen del disparo entero (Spec 012 R5), al terminarlo y si
--- nadie ha caído. events[first..] son los eventos de este disparo de `count` recámaras.
--- Metralla: si el disparo tiene 2 o más recámaras, alguna es una Metralla que dispara de verdad (no
--- enlazada) y todas hacen daño al blanco (damage del tirador con amount > 0, tras escudo y
--- Esquiva), el blanco queda quemado burn_turns (renueva, no acumula): bullet_effect
--- { who, bullet, effect = "burn", turns } y burn { target, turns, amount, source, bullet }.
--- Trébol: si el tirador giró de forma voluntaria en este turno antes de este disparo y en él dispara
--- un Trébol, recupera refund_spins giros sin pasar de los del arma: bullet_effect
--- { who, bullet, effect = "refund_spin", amount, spins_left } (solo si recupera alguno).
+-- Efectos del disparo entero (Spec 012 R5; Spec 014, momento after_shot de src/rules/effects.lua),
+-- al terminarlo y si nadie ha caído. events[first..] son los eventos de este disparo de `count`
+-- recámaras. Aquí solo se cuentan las recámaras resueltas, las que hicieron daño al blanco (damage
+-- del tirador con amount > 0, tras escudo y Esquiva) y las balas que dispararon de verdad (no
+-- enlazadas), con su recámara; qué hace cada una lo dicen sus efectos (Metralla:
+-- burn_if_volley_hits; Trébol: refund_spin, sin pasar de los giros del arma). El Cierre actúa
+-- antes, al terminar su recámara (after_chamber, en shot_events).
 local function weapon_bullet_effects(self, events, side, first, count)
     local shooter, target = self:fighter(side), self:fighter(other(side))
-    local chambers, hurt, metralla, trebol = 0, 0, false, false
+    local chambers, hurt, fired = 0, 0, {}
     local hurt_now = false
     for i = first, #events do
         local ev = events[i]
         if ev.type == "fire" and ev.who == side then
             if hurt_now then hurt = hurt + 1 end
             chambers, hurt_now = chambers + 1, false
-            if ev.bullet == "metralla" and not ev.lassoed then metralla = true end
-            if ev.bullet == "trebol" and not ev.lassoed then trebol = true end
+            if ev.bullet and not ev.lassoed then
+                fired[#fired + 1] = { bullet = ev.bullet, slot = ev.slot }
+            end
         elseif ev.type == "damage" and ev.source == side and ev.target == target.side and ev.amount > 0 then
             hurt_now = true
         end
     end
     if hurt_now then hurt = hurt + 1 end
-    if metralla and count >= 2 and chambers == count and hurt == count then
-        local d = BulletData.metralla
-        target.burn_turns = d.burn_turns
-        push(self, events, { type = "bullet_effect", who = side, bullet = "metralla", effect = "burn", turns = d.burn_turns })
-        push(self, events, { type = "burn", target = target.side, turns = d.burn_turns, amount = d.burn_damage,
-            source = side, bullet = "metralla" })
-    end
-    if trebol and shooter.spun then
-        local max = weapon_for(self, side).voluntary_spins or 0
-        local now = side == "player" and self.spins_left or shooter.spins_left
-        local back = math.min(BulletData.trebol.refund_spins, math.max(max - now, 0))
-        if back > 0 then
-            now = now + back
-            if side == "player" then self.spins_left = now else shooter.spins_left = now end
-            push(self, events, { type = "bullet_effect", who = side, bullet = "trebol", effect = "refund_spin",
-                amount = back, spins_left = now })
-        end
-    end
+    Effects.after_shot(fired, {
+        shooter = shooter, target = target, count = count, chambers = chambers, hurt = hurt,
+        spun = shooter.spun, max_spins = weapon_for(self, side).voluntary_spins or 0,
+        spins_left = side == "player" and self.spins_left or shooter.spins_left,
+        set_spins = function(n) if side == "player" then self.spins_left = n else shooter.spins_left = n end end,
+        push = function(ev) push(self, events, ev) end,
+    })
 end
 
 local function fire(self, events, side, n, slots)
@@ -606,20 +557,11 @@ local function fire(self, events, side, n, slots)
     end
     -- Salto de plata (Spec 012 R3.4): si en este disparo se activó, al terminarlo entero el puntero
     -- salta desde donde quede hasta la siguiente bala viva (Combos.skip_target). Evento
-    -- { type = "pointer_skip", who, from, to } solo si se mueve.
+    -- { type = "pointer_skip", who, from, to } solo si se mueve. Lo ejecuta el intérprete (momento
+    -- after_shot de los combos, src/rules/effects.lua).
     if shooter.hp > 0 and target.hp > 0 then
-        for i = first, #events do
-            local ev = events[i]
-            if ev.type == "combo" and ComboData[ev.combo].effect == "pointer_skip" then
-                local cyl = shooter.cylinder
-                local from, to = cyl.pointer, Combos.skip_target(cyl)
-                if to ~= from then
-                    cyl.pointer = to
-                    push(self, events, { type = "pointer_skip", who = side, from = from, to = to })
-                end
-                break
-            end
-        end
+        Effects.combo_after_shot(events, first, { shooter = shooter,
+            push = function(ev) push(self, events, ev) end })
     end
     if shooter.hp > 0 and target.hp > 0 then
         weapon_bullet_effects(self, events, side, first, count)
@@ -637,15 +579,14 @@ end
 -- espera player_choose_spin(i). kind: "start" (giro al empezar el duelo), "reload" (tras recargar)
 -- o "voluntary" (gasta giro). Tras elegir, la fase pasa a then_phase. No toca self.phase.
 local function offer_spin(self, events, kind, then_phase)
-    local size = self.player.cylinder:size()
-    local a = self.rng:random(size)
-    local b = self.rng:random(size - 1)
-    if b >= a then b = b + 1 end
-    self.spin_options = { a, b }
+    local options = Traits.spin_options(self.player, self.rng, self.player.cylinder:size())
+    self.spin_options = options
     self.choose_kind = kind
     self.choose_then = then_phase
+    local copy = {}
+    for i, v in ipairs(options) do copy[i] = v end
     push(self, events, {
-        type = "spin_options", who = "player", options = { a, b },
+        type = "spin_options", who = "player", options = copy,
         spins_left = kind == "voluntary" and self.spins_left or nil,
         start = kind == "start" or nil,
         reload = kind == "reload" or nil,
@@ -678,7 +619,7 @@ function M.new(player_def, rival_def, seed, player_weapon, condition, rival_weap
     for _, ev in ipairs(Conditions.on_start(self)) do push(self, events, ev) end
     local choosing = false
     if self.player_weapon.spin_on_start then
-        if self.player.trait == "choose_spin" then
+        if Traits.chooses_spin(self.player) then
             offer_spin(self, events, "start", "player")
             choosing = true
         else
@@ -713,7 +654,7 @@ function M:forced_reload_threshold()
     local p = self.player
     if not p.cylinder.circular then return 0 end
     local cap = math.max(p.cylinder:size() - 2, 0)
-    return math.min(p.forced_reload_at or 0, cap)
+    return math.min(Traits.forced_reload_at(p), cap)
 end
 
 -- Balas vivas del jugador que cuentan para la recarga obligatoria (las mismas de must_reload).
@@ -800,17 +741,17 @@ end
 -- La Viuda (free_forced_reload, R7.1) no tiene recarga voluntaria: solo la obligatoria.
 function M:can_reload()
     if self.phase ~= "player" then return false end
-    return self.player.trait ~= "free_forced_reload" or self:must_reload()
+    return not Traits.free_forced_reload(self.player) or self:must_reload()
 end
 
 -- Coste de la recarga del jugador ahora (Spec 013 R2), con las mismas reglas que
--- player_reload_close: { free = "trait" } (La Viuda, recarga obligatoria), { free = "cierre" }
--- (Cierre pendiente) o { turns = N } (turnos propios que pierde: reload_turns del arma, mínimo 1).
+-- player_reload_close: { free = "trait" } (La Viuda, recarga obligatoria), { free = id de la bala con
+-- free_reload_if_last } (Cierre pendiente) o { turns = N } (turnos propios que pierde: reload_turns del arma, mínimo 1).
 function M:reload_cost()
     local p = self.player
     if p.hot then return { hot = true } end -- usa el turno caliente y no cuesta el siguiente (R1.3)
-    if p.trait == "free_forced_reload" and self:must_reload() then return { free = "trait" } end
-    if p.free_reload then return { free = "cierre" } end
+    if Traits.free_forced_reload(p) and self:must_reload() then return { free = "trait" } end
+    if p.free_reload then return { free = Effects.bullet_with("free_reload_if_last") } end
     return { turns = math.max(self.player_weapon.reload_turns or 1, 1) }
 end
 function M:is_reloading()
@@ -909,7 +850,7 @@ function M:player_reload_close(load, opts)
     -- turno termina siempre, también si era gratis (La Viuda o el Cierre, que se gasta igual).
     local hot = p.hot
     p.hot = false
-    local keep = self.reload_forced and p.trait == "free_forced_reload" and not hot
+    local keep = self.reload_forced and Traits.free_forced_reload(p) and not hot
     -- Cierre (Spec 012 R5): la recarga pendiente se gasta en esta, aunque La Viuda ya no pierda el
     -- turno (entonces no añade nada y el evento no lleva free).
     local free = p.free_reload and not keep and not hot
@@ -929,7 +870,7 @@ function M:player_reload_close(load, opts)
         push(self, events, { type = "spin", who = "player", slot = 1, reload = true, held = true,
             spins_left = self.spins_left })
     elseif self.player_weapon.spin_on_reload then
-        if p.trait == "choose_spin" then
+        if Traits.chooses_spin(p) then
             -- El Tahúr elige el giro tras recargar; después pasa el turno al rival.
             offer_spin(self, events, "reload", next_phase)
             self.phase = "choose"
@@ -956,7 +897,7 @@ function M:player_spin()
     self.player.spun = true -- Trébol (Spec 012 R5)
     record(self, { t = "spin" })
     local events = {}
-    if self.player.trait == "choose_spin" then
+    if Traits.chooses_spin(self.player) then
         offer_spin(self, events, "voluntary", "player")
         self.phase = "choose"
         return events
@@ -1065,6 +1006,9 @@ function M.hot_choice(fighter, weapon, can_reload)
     return "wait"
 end
 
+-- IA de los rivales que existe (behavior de src/data/rivals.lua); la validación de datos la lee.
+M.BEHAVIORS = { "fixed", "steady", "tactical" }
+
 -- Decisión única del rival: la vista previa y el turno real llaman a esta función.
 function M.rival_action(self)
     local r, cyl, w = self.rival, self.rival.cylinder, self.rival_weapon
@@ -1116,18 +1060,11 @@ local function entry_combo(self, side, slot, bullet, gone, lassoed, volley)
     local id, j = Combos.find(f.cylinder, bullet, slot, gone, f.weapon_id, volley)
     if not id then return nil end
     local c = Combos.spec(id, f.weapon_id)
-    local effect = c.effect
-    local foe = self:fighter(other(side))
-    if effect == "shield_break" and foe.shield <= 0 then return nil end
-    if effect == "pointer_skip" and f.barrels then return nil end
-    if effect == "burn_turns" then
-        local burned = foe.burn_turns > 0 and foe.burn_turns < c.burn_turns
-        if not (burned or (j and gone and gone[j])) then return nil end
-    end
-    if effect == "on_reload" then
-        local max = f.max_fuses or (BulletData[bullet] and BulletData[bullet].max_fuses)
-        if max and #f.fuses >= max then return nil end
-    end
+    -- Las mismas condiciones que en el disparo (Effects.combo_ready), más el Fuego vecino que
+    -- dispara antes en la simulación para la Mecha corta de la Trilladora.
+    local ready = Effects.combo_ready(c, { shooter = f, target = self:fighter(other(side)), bullet = bullet,
+        burn_pending = (j and gone and gone[j]) or nil })
+    if not ready then return nil end
     return id
 end
 

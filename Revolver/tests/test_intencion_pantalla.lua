@@ -89,16 +89,18 @@ function S.test_ahora_de_la_trilladora_con_total()
 end
 
 -- Cada lado con su tamaño de tambor en la animación: el jugador de 8 (Carabina) pasa de la 6 a la 7
--- y el rival de 6 (Trilladora, Spec 013) vuelve a la 1 tras la 6.
+-- y el rival de 9 (Trilladora, Spec 014) vuelve a la 1 tras la 9.
 function S.test_animacion_con_tambores_distintos()
     local d = Duel.new(Characters.chico, Rivals.molinero, 4, Weapons.carbine, nil, Weapons.gatling)
     local a = Anim.new()
     a:reset(d)
     t.eq(a.sizes.player, 8)
-    t.eq(a.sizes.rival, 6)
+    t.eq(a.sizes.rival, 9)
     a:apply({ type = "fire", who = "rival", slot = 4 })
     t.eq(a.shown.rival.pointer, 5)
     a:apply({ type = "fire", who = "rival", slot = 6 })
+    t.eq(a.shown.rival.pointer, 7)
+    a:apply({ type = "fire", who = "rival", slot = 9 })
     t.eq(a.shown.rival.pointer, 1)
     a:apply({ type = "fire", who = "player", slot = 6 })
     t.eq(a.shown.player.pointer, 7)

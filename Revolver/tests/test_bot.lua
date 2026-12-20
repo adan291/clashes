@@ -159,7 +159,7 @@ local Duel = require("src.rules.duel")
 local Rivals = require("src.data.rivals")
 
 local function plain_duel(trait, bandolier)
-    local def = { name = "x", hp = 10, trait = trait,
+    local def = { name = "x", hp = 20, trait = trait,
         bullets = { "plomo", "plomo", "plomo", "plomo", "plomo", "plomo" },
         bandolier = bandolier or { "plomo", "plomo", "plomo", "plomo", "plomo", "plomo", "fogueo" } }
     local d = Duel.new(def, Rivals.forastero, 4)
@@ -170,26 +170,26 @@ end
 function S.test_bot_quiere_recargar_si_el_escudo_absorbe_la_bala()
     local d = plain_duel()
     t.eq(Bot.want_reload(d), false, "sin escudo dispara")
-    d.rival.shield = 1
-    t.eq(Bot.want_reload(d), false, "Plomo (2) supera escudo 1")
     d.rival.shield = 2
-    t.eq(Bot.want_reload(d), true, "Plomo (2) contra escudo 2")
-    d.player.next_bonus = 2
+    t.eq(Bot.want_reload(d), false, "Plomo (4) supera escudo 2")
+    d.rival.shield = 4
+    t.eq(Bot.want_reload(d), true, "Plomo (4) contra escudo 4")
+    d.player.next_bonus = 4
     t.eq(Bot.want_reload(d), false, "con bonus de Rebote sí hace daño")
     d.player.next_bonus = 0
     -- Solo una bala útil en la cartuchera: no recarga.
     local d2 = plain_duel(nil, { "plomo", "plomo", "plomo", "plomo", "plomo", "plomo" })
-    d2.rival.shield = 3
+    d2.rival.shield = 6
     t.eq(Bot.want_reload(d2), true, "seis Plomos")
-    local d3 = Duel.new({ name = "x", hp = 10, bullets = { "plomo", false, false, false, false, false },
+    local d3 = Duel.new({ name = "x", hp = 20, bullets = { "plomo", false, false, false, false, false },
         bandolier = { "plomo", "fogueo", "fogueo" } }, Rivals.forastero, 4)
     d3.player.cylinder.pointer = 1
-    d3.rival.shield = 3
+    d3.rival.shield = 6
     t.eq(Bot.want_reload(d3), false, "una sola bala útil")
     -- Fuego y Rebote siempre hacen algo.
-    local d4 = Duel.new({ name = "x", hp = 10, bullets = { "fuego", "rebote", "plomo", "plomo", "plomo", "plomo" } },
+    local d4 = Duel.new({ name = "x", hp = 20, bullets = { "fuego", "rebote", "plomo", "plomo", "plomo", "plomo" } },
         Rivals.forastero, 4)
-    d4.rival.shield = 5
+    d4.rival.shield = 10
     d4.player.cylinder.pointer = 1
     t.eq(Bot.want_reload(d4), false, "Fuego")
     d4.player.cylinder.pointer = 2
@@ -198,7 +198,7 @@ end
 
 function S.test_bot_recarga_con_la_regla_de_carga_y_pierde_el_turno()
     local d = plain_duel()
-    d.rival.shield = 3
+    d.rival.shield = 6
     local ev = Bot.player_step(d)
     local reload
     for _, e in ipairs(ev) do if e.type == "reload" then reload = e end end
@@ -212,7 +212,7 @@ end
 
 function S.test_bot_tahur_elige_tras_recargar()
     local d = plain_duel("choose_spin")
-    d.rival.shield = 3
+    d.rival.shield = 6
     d.spins_left = 0 -- con giros cerraría sin girar (Spec 012 R4.1, test_cerrar_sin_girar.lua)
     local ev = Bot.player_step(d)
     local kinds = {}
@@ -287,14 +287,14 @@ function S.test_bot_diligencia_asalta_con_salud_y_si_no_coge_una()
     local list = { "plomo", "plomo", "plomo", "plomo", "fogueo", "fogueo", "rebote", "plomo", "plomo" }
     local run = event_run("diligencia", { "dinamita", "fuego", "plata" }, list, Bot.ROB_ABOVE + 1)
     local c = Bot.event_choice(run)
-    t.eq(c.rob, true, "asalta con salud > 6")
+    t.eq(c.rob, true, "asalta con salud > 12")
     t.eq(#c.discards, 2, "9 + 3 - 10 = 2 salen")
     Bot.choose_event(run)
-    t.eq(run.hp, Bot.ROB_ABOVE + 1 - 3, "paga 3")
+    t.eq(run.hp, Bot.ROB_ABOVE + 1 - 6, "paga 6")
     t.eq(run.bandolier:size(), 10); t.eq(run.bandolier:count("fogueo"), 0, "salen los Fogueos")
     local run2 = event_run("diligencia", { "rebote", "dinamita", "plata" }, list, Bot.ROB_ABOVE)
     local c2 = Bot.event_choice(run2)
-    t.eq(c2.rob, nil, "con 6 no asalta")
+    t.eq(c2.rob, nil, "con 12 no asalta")
     t.eq(c2.take, 2, "coge la mejor"); t.eq(c2.discard, nil, "no está llena")
     Bot.choose_event(run2)
     t.eq(run2.hp, Bot.ROB_ABOVE); t.eq(run2.bandolier:count("dinamita"), 1)
@@ -303,16 +303,16 @@ end
 function S.test_bot_saloon_cura_con_poca_salud_y_si_no_bonus()
     local list = { "esquiva", "plomo", "dinamita", "plomo", "fogueo", "plomo" }
     local run = event_run("saloon", nil, list, Bot.HEAL_BELOW - 1)
-    t.eq(Bot.event_choice(run).heal, true, "cura con salud < 6")
+    t.eq(Bot.event_choice(run).heal, true, "cura con salud < 12")
     Bot.choose_event(run)
-    t.eq(run.hp, Bot.HEAL_BELOW - 1 + 3, "cura 3")
+    t.eq(run.hp, Bot.HEAL_BELOW - 1 + 6, "cura 6")
     local run2 = event_run("saloon", nil, list, Bot.HEAL_BELOW)
-    t.eq(Bot.event_choice(run2).bonus, "dinamita", "+1 a su mejor bala")
+    t.eq(Bot.event_choice(run2).bonus, "dinamita", "+2 a su mejor bala")
     Bot.choose_event(run2)
-    t.eq(run2.hp, Bot.HEAL_BELOW - 2, "paga 2")
+    t.eq(run2.hp, Bot.HEAL_BELOW - 4, "paga 4")
     t.eq(run2.bonus_next_duel.bullet_id, "dinamita")
-    -- Esquiva no admite +1: con solo Esquiva y Plomo elige Plomo.
-    local run3 = event_run("saloon", nil, { "esquiva", "plomo", "plomo", "plomo", "plomo", "plomo" }, 8)
+    -- Esquiva no admite +2: con solo Esquiva y Plomo elige Plomo.
+    local run3 = event_run("saloon", nil, { "esquiva", "plomo", "plomo", "plomo", "plomo", "plomo" }, 16)
     t.eq(Bot.event_choice(run3).bonus, "plomo")
 end
 
@@ -331,9 +331,9 @@ function S.test_bot_umbrales_de_eventos_con_cualquier_salud_maxima()
             end
         end
     end
-    -- Revólver y Recortada (-2) como antes.
+    -- Revólver y Recortada (-4 con la escala x2) como antes.
     t.eq(Bot.event_threshold(Run.new("chico", "revolver", 1), Bot.ROB_ABOVE), Bot.ROB_ABOVE)
-    t.eq(Bot.event_threshold(Run.new("chico", "shotgun", 1), Bot.ROB_ABOVE), Bot.ROB_ABOVE + 2)
+    t.eq(Bot.event_threshold(Run.new("chico", "shotgun", 1), Bot.ROB_ABOVE), Bot.ROB_ABOVE + 4)
     -- Trilladora con la salud llena: asalta la diligencia y, en el saloon, no cura.
     local list = { "plomo", "plomo", "plomo", "plomo", "fogueo", "dinamita" }
     local run = Run.new("chico", "gatling", 1)

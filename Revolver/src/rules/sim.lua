@@ -2,6 +2,7 @@
 -- Cada partida es una racha hasta la primera derrota (Spec 004 R7). El bot elige en los eventos.
 local Bot = require("src.rules.bot")
 local Characters = require("src.data.characters")
+local Traits = require("src.rules.traits")
 local Weapons = require("src.data.weapons")
 local Townsfolk = require("src.data.townsfolk")
 local Curve = require("src.data.curve")
@@ -10,6 +11,7 @@ local Incidents = require("src.data.incidents")
 local ComboData = require("src.data.combos")
 local Combos = require("src.rules.combos")
 local BulletData = require("src.data.bullets")
+local Rarities = require("src.data.rarities")
 local WeaponPool = require("src.data.run").weapon_pool
 
 local M = {}
@@ -56,7 +58,9 @@ end
 -- recorre arma a arma y, dentro, los personajes; cada entrada lleva weapon y weapon_name.
 -- detail (Spec 012 R6.1): sumas de las partidas de la entrada, con los campos de Bot.play_run
 -- incidents, combos, bullets, holds, live1_reloads, free_reloads, effects, reloads y duels; y (Spec 013)
--- player_turns, damage_dealt, hot, waits, hot_reloads, levers, spins, combos_by, rival_duels y after_boss.
+-- player_turns, damage_dealt, hot, waits, hot_reloads, levers, spins, combos_by, rival_duels y after_boss;
+-- y (Spec 014) offers, impacts, impact_damage, impact_modded, impact_weapon, fire_turns, reload_hot,
+-- reload_forced, reload_forced_hot y reload_cold.
 function M.run(n, random, weapons)
     local report = {}
     for _, wid in ipairs(weapons or { Weapons.default }) do
@@ -72,7 +76,11 @@ function M.run(n, random, weapons)
                 reloads = s.reloads, duels = s.duels,
                 player_turns = s.player_turns, damage_dealt = s.damage_dealt, hot = s.hot, waits = s.waits,
                 hot_reloads = s.hot_reloads, levers = s.levers, spins = s.spins, combos_by = s.combos_by,
-                rival_duels = s.rival_duels, after_boss = s.after_boss })
+                rival_duels = s.rival_duels, after_boss = s.after_boss,
+                offers = s.offers, impacts = s.impacts, impact_damage = s.impact_damage,
+                impact_modded = s.impact_modded, impact_weapon = s.impact_weapon, fire_turns = s.fire_turns,
+                reload_hot = s.reload_hot, reload_forced = s.reload_forced,
+                reload_forced_hot = s.reload_forced_hot, reload_cold = s.reload_cold })
             all[#all + 1] = s.duels_won
             if s.duels_won >= M.FIRST_BOSS then boss1 = boss1 + 1 end
             if s.duels_won > M.LONG_STREAK then over20 = over20 + 1 end
@@ -497,7 +505,7 @@ function M.format_spec012(report)
     lines[#lines + 1] = "Recarga en la última bala (R6.1), personajes con forced_reload_at:"
     for _, w in ipairs(weapons) do
         for _, r in ipairs(w.entries) do
-            if Characters[r.id].forced_reload_at then
+            if Traits.forced_reload_at(Characters[r.id]) > 0 then
                 local d = r.detail
                 lines[#lines + 1] = string.format("  %-27s recargas/duelo: %.2f   con 1 bala viva: %d (%.2f por duelo, %.1f%% de las recargas)",
                     r.name .. " / " .. r.weapon_name, d.duels > 0 and d.reloads / d.duels or 0, d.live1_reloads,
@@ -599,6 +607,71 @@ function M.format_spec013(report)
                 or string.format("%s - (0)", r.name)
         end
         lines[#lines + 1] = string.format("  %-11s %s", w.name, table.concat(parts, "; "))
+    end
+    return table.concat(lines, "\n")
+end
+
+-- Informe de la Spec 014 (design.md, "Bot y simulación"): daño por impacto de cada arma (para ver
+-- la punta fina, R2.3), ofertas y elecciones por rareza por cada 100 ofertas (R4.8) y el reparto de
+-- los turnos de las armas con calentón (R1.4). Lo del jugador; solo cuenta lo que hace el bot.
+function M.format_spec014(report)
+    local weapons = M.by_weapon(report)
+    local lines = { string.format("Daño por impacto (Spec 014 R2.3, %d partidas por personaje y arma; balas del jugador, sin mecha ni quemadura):",
+        report[1] and report[1].games or 0) }
+    lines[#lines + 1] = string.format("  %-11s %9s %12s %9s %17s %17s", "Arma", "Impactos", "Daño/impacto",
+        "x " .. Weapons[Weapons.default].name, "Con modificador", "Modificador medio")
+    local base
+    for _, w in ipairs(weapons) do
+        if w.weapon == Weapons.default and w.detail.impacts > 0 then base = w.detail.impact_damage / w.detail.impacts end
+    end
+    for _, w in ipairs(weapons) do
+        local d = w.detail
+        local avg = d.impacts > 0 and d.impact_damage / d.impacts or 0
+        lines[#lines + 1] = string.format("  %-11s %9d %12.2f %9s %16.1f%% %17.2f", w.name, d.impacts, avg,
+            (base and d.impacts > 0) and times(avg, base) or "-", pct(d.impact_modded, d.impacts),
+            d.impact_modded > 0 and d.impact_weapon / d.impact_modded or 0)
+    end
+    lines[#lines + 1] = "  (daño bruto: lo que hace la bala antes del escudo; modificador medio: el de damage_mod en los impactos que lo llevan)"
+
+    lines[#lines + 1] = "Rarezas en las ofertas (R4.8: recompensas, Vendedor y Diligencia), por cada 100 ofertas del bot (ofrecida / elegida):"
+    local weights = {}
+    for _, rid in ipairs(Rarities.order) do weights[#weights + 1] = string.format("%s %d", Rarities[rid].name, Rarities[rid].weight) end
+    lines[#lines + 1] = "  pesos: " .. table.concat(weights, ", ")
+    local total = { offers = 0, by = {} }
+    local function rarity_line(name, offers, by)
+        local parts = {}
+        for _, rid in ipairs(Rarities.order) do
+            local r = by[rid] or { offered = 0, picked = 0 }
+            parts[#parts + 1] = string.format("%s %5.1f / %5.1f (%4.1f%%)", Rarities[rid].name, pct(r.offered, offers),
+                pct(r.picked, offers), pct(r.picked, r.offered))
+        end
+        return string.format("  %-11s %6d ofertas  %s", name, offers, table.concat(parts, "   "))
+    end
+    for _, w in ipairs(weapons) do
+        local by = {}
+        for bullet, b in pairs(w.detail.bullets) do
+            local rid = BulletData[bullet] and BulletData[bullet].rarity
+            if rid and (b.offered > 0 or b.picked > 0) then
+                add_into(by, { [rid] = { offered = b.offered, picked = b.picked } })
+            end
+        end
+        lines[#lines + 1] = rarity_line(w.name, w.detail.offers, by)
+        add_into(total.by, by)
+        total.offers = total.offers + w.detail.offers
+    end
+    lines[#lines + 1] = rarity_line("Todas", total.offers, total.by)
+    lines[#lines + 1] = "  (entre paréntesis, el % de las ofrecidas de esa rareza que el bot elige; por oferta salen varias balas)"
+
+    lines[#lines + 1] = "Turnos con arma de calentón (R1.4): ráfaga, espera, recarga en caliente (voluntaria), recarga obligatoria y recarga en frío:"
+    for _, w in ipairs(weapons) do
+        if Weapons[w.weapon].overheat then
+            local d = w.detail
+            local sum = d.fire_turns + d.waits + d.reload_hot + d.reload_forced + d.reload_cold
+            lines[#lines + 1] = string.format("  %-11s turnos %6d: ráfaga %d (%.1f%%), espera %d (%.1f%%), recarga en caliente %d (%.1f%%), recarga obligatoria %d (%.1f%%, %d en caliente), recarga en frío %d (%.1f%%)",
+                w.name, sum, d.fire_turns, pct(d.fire_turns, sum), d.waits, pct(d.waits, sum), d.reload_hot,
+                pct(d.reload_hot, sum), d.reload_forced, pct(d.reload_forced, sum), d.reload_forced_hot,
+                d.reload_cold, pct(d.reload_cold, sum))
+        end
     end
     return table.concat(lines, "\n")
 end

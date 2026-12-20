@@ -45,7 +45,8 @@
 --                                                  1 tirada de probabilidad y otra si sale evento)
 --        y su oferta                              (Events.open: vendedor 4 tiradas, diligencia 3,
 --                                                  saloon y enterrador 0)
---     7. ofertas de la recompensa                 (Fisher-Yates parcial: 3 tiradas, 4 tras jefe)
+--     7. ofertas de la recompensa                 (Events.draw con pesos de rareza: 3 tiradas, 4 tras jefe;
+--                                                  jefe y Most Wanted con Rarities.boss_weights)
 --        sobre reward_pool y, al final, weapon_pool[arma de la partida] (Spec 012 R5.1). La bala
 --        de arma no añade tiradas: sin ella (revólver sin Trébol) el generador saca los mismos
 --        números en el mismo orden y solo cambian las balas ofrecidas.
@@ -67,6 +68,7 @@ local Characters = require("src.data.characters")
 local Opponents = require("src.rules.opponents")
 local Conditions = require("src.rules.conditions")
 local Events = require("src.rules.events")
+local Rarities = require("src.data.rarities")
 local Balance = require("src.data.run")
 local Weapons = require("src.data.weapons")
 local Health = require("src.rules.health")
@@ -143,7 +145,9 @@ local function open_event_and_reward(self, count)
         and Events.roll(self.normal_wins, self.opponent.boss, self.last_event, self.rng) or nil
     self.event = id and Events.open(id, self.rng) or nil
     if id then self.last_event = id end
-    self.reward = Events.draw(count, self.rng, Balance.weapon_pool[self.weapon_id])
+    -- Recompensa de jefe y botín de Most Wanted con sus pesos de rareza (Spec 014 R4.6).
+    local weights = (self.opponent.boss or self.opponent.most_wanted) and Rarities.boss_weights or nil
+    self.reward = Events.draw(count, self.rng, Balance.weapon_pool[self.weapon_id], weights)
     self.phase = self.event and "event" or "reward"
 end
 
@@ -264,8 +268,7 @@ function M:close_and_spin()
         max_hp = Health.max(self),
         bullets = self.bullets,
         bandolier = self.bandolier:list(),
-        trait = c.trait,
-        forced_reload_at = c.forced_reload_at, -- La Viuda (Spec 012 R1)
+        trait = c.trait, -- con sus números (src/rules/traits.lua)
         bonus = self.bonus_next_duel, -- Saloon: { bullet_id, amount } solo en este duelo
     }
     self.bonus_next_duel = nil

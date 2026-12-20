@@ -41,8 +41,8 @@ local function duel(bullets, opts)
 end
 
 function S.test_datos()
-    t.eq(G.capacity, 6); t.eq(G.reload_turns, 1); t.eq(G.shots_per_fire, 3)
-    t.eq(G.overheat, true); t.eq(G.max_fuses, 1); t.eq(G.max_hp_mod, -3)
+    t.eq(G.capacity, 9); t.eq(G.reload_turns, 1) -- 9 desde la Spec 014 (D-156); t.eq(G.shots_per_fire, 3)
+    t.eq(G.overheat, true); t.eq(G.max_fuses, 1); t.eq(G.max_hp_mod, -6) -- -3 x2 (Spec 014)
     t.eq(G.circular, true); t.eq(G.voluntary_spins, 0)
 end
 
@@ -191,9 +191,11 @@ function S.test_quien_decida_el_rival_en_caliente_no_dispara()
     t.eq(#of_type(ev, "wait", "rival"), 1); t.eq(#of_type(ev, "fire", "rival"), 0)
 end
 
-function S.test_el_molinero_y_hilario_hierro_con_6_recamaras()
+-- Spec 014 R1.5 y R1.6: El Molinero con las 6 de la Spec 013 más Plomo, Fogueo y Plomo; Hilario
+-- Hierro con 9 balas de su cartuchera.
+function S.test_el_molinero_y_hilario_hierro_con_9_recamaras()
     t.eq(Rivals.molinero.weapon, "gatling")
-    t.eq(table.concat(Rivals.molinero.bullets, ","), "plomo,rebote,punta_hueca,fuego,plomo,doble")
+    t.eq(table.concat(Rivals.molinero.bullets, ","), "plomo,rebote,punta_hueca,fuego,plomo,doble,plomo,fogueo,plomo")
     local hilario
     for _, p in ipairs(Townsfolk) do if p.name == "Hilario Hierro" then hilario = p end end
     t.eq(hilario.weapon, "gatling"); t.eq(#hilario.load, G.capacity)
@@ -210,23 +212,24 @@ function S.test_fotos_de_la_trilladora_que_no_caben_se_descartan()
     local c = Characters.predicador
     local bullets = {}
     for _, id in ipairs(c.bandolier) do bullets[#bullets + 1] = id end
-    for _, id in ipairs({ "plomo", "plomo", "plomo", "fogueo" }) do bullets[#bullets + 1] = id end
+    for _, id in ipairs({ "plomo", "plomo", "plomo", "plomo", "fogueo" }) do bullets[#bullets + 1] = id end
     local function photo(load)
         return { version = Photos.VERSION, rules_version = 1, name = "Billy", character = "predicador",
             weapon = "gatling", streak = 3, look = {}, bandolier = { max = 10, bullets = bullets }, load = load }
     end
-    t.truthy(#bullets >= 9, "cartuchera de 9 o más")
+    -- Spec 014: con 9 recámaras la que no cabe es la de 10 (la regla de D-146 punto 5 no cambia).
+    t.truthy(#bullets >= 10, "cartuchera de 10 o más")
     local nine = {}
-    for i = 1, 9 do nine[i] = bullets[i] end
+    for i = 1, 10 do nine[i] = bullets[i] end
     local p, why = Photos.check(photo(nine))
-    t.eq(p, nil, "la carga de 9 no cabe"); t.truthy(why)
+    t.eq(p, nil, "la carga de 10 no cabe"); t.truthy(why)
     local six = {}
     for i = 1, 6 do six[i] = bullets[i] end
     t.truthy(Photos.check(photo(six)), "la de 6 vale")
     local line = Photos.encode(Photos.check(photo(six))):gsub("\t([^\t]*)\t([^\t]*)$", function(_, rules)
         return "\t" .. table.concat(nine, ",") .. "\t" .. rules
     end)
-    t.eq(Photos.decode(line), nil, "una línea guardada con 9 balas se descarta al leerla")
+    t.eq(Photos.decode(line), nil, "una línea guardada con 10 balas se descarta al leerla")
 end
 
 function S.test_determinismo()

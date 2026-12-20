@@ -135,10 +135,10 @@ end
 
 -- Descripción en la carga y la recompensa (R5.2, R5.7), con los números de src/data/bullets.lua.
 function S.test_descripciones()
-    t.eq(Text.bullet_desc("postas"), "1 de daño; en una descarga doble, 3 impactos de 1")
-    t.eq(Text.bullet_desc("cierre"), "1 de daño; última de la fila: recargas sin perder el turno")
-    t.eq(Text.bullet_desc("metralla"), "1 de daño; si toda su ráfaga hace daño, quema 2 turnos")
-    t.eq(Text.bullet_desc("trebol"), "2 de daño; si sale tras tu giro, recuperas el giro")
+    t.eq(Text.bullet_desc("postas"), "2 de daño; en una descarga doble, 3 impactos de 2")
+    t.eq(Text.bullet_desc("cierre"), "2 de daño; última de la fila: recargas sin perder el turno")
+    t.eq(Text.bullet_desc("metralla"), "2 de daño; si toda su ráfaga hace daño, quema 2 turnos")
+    t.eq(Text.bullet_desc("trebol"), "4 de daño; si sale tras tu giro, recuperas el giro")
 end
 
 local NAMES = { player = "El Chico", rival = "El Forastero" }

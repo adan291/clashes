@@ -13,12 +13,14 @@
 --     rebote, plata, dead, shielded, shield, heal, fuse }
 -- raw = daño bruto del impacto (amount + absorbed + dodged); total = suma de raw. twice = el doble
 -- de El Chico se resuelve dos veces. chain y saloon = lo que suman (nil si no aplican). rebote =
--- bonus de Rebote gastado. plata y dead = bonus de Plata y recámaras contadas. shielded = Punta hueca
+-- bonus de Rebote gastado. weapon y weapon_name = daño por arma del primer impacto que lo lleva y su
+-- nombre (Spec 014 R2.4; nil si el arma no cambia nada). plata y dead = bonus de Plata y recámaras contadas. shielded = Punta hueca
 -- contra escudo. shield, heal y fuse = suma de los eventos de Fogueo, Whisky y Dinamita (nil si no hay).
 -- Los efectos de inicio de turno (quemaduras, mechas) no entran: es el disparo, no el turno.
 local Duel = require("src.rules.duel")
 local Bullets = require("src.rules.bullets")
-local BulletData = require("src.data.bullets")
+local Effects = require("src.rules.effects")
+local Weapons = require("src.data.weapons")
 
 local M = {}
 
@@ -49,6 +51,7 @@ local function summarize(events, shooter_side, bullet, slot)
             local p = ev.parts
             if p then
                 if p.rebote and p.rebote > 0 then s.rebote = (s.rebote or 0) + p.rebote end
+                if p.weapon and s.weapon == nil then s.weapon, s.weapon_name = p.weapon, p.weapon_name end
                 if p.plata and s.plata == nil then s.plata, s.dead = p.plata, p.dead end
                 if p.shielded ~= nil and s.shielded == nil then s.shielded = p.shielded end
             end
@@ -120,7 +123,8 @@ end
 -- bullets: lista de recámaras (id o false). opts = { trait, chain_bonus, bonus = {bullet_id, amount},
 -- spent = { [i] = true }, target_shield } (todo opcional; target_shield 0 por defecto).
 -- Devuelve una lista del tamaño del tambor: false en recámaras vacías o gastadas; en las demás
---   { slot, bullet, rebote_from, rebote, chain, saloon, twice, dead, gives_to, nominal }
+--   { slot, bullet, rebote_from, rebote, chain, saloon, twice, weapon, dead, gives_to, nominal }
+-- weapon: daño por arma que lleva la bala con opts.weapon (Spec 014 R2.4; nil si no cambia nada).
 -- rebote_from/rebote: recámara del Rebote que le da su bonus y cuánto (nil si no recibe).
 -- gives_to (solo Rebote): receptora de su bonus = primera recámara posterior, dando la vuelta, con
 -- bala viva que gasta el bonus (Bullets.consumes_bonus); puede ser el mismo Rebote.
@@ -132,7 +136,8 @@ end
 -- opts.cylinder (opcional): tambor de la carga (Cylinder) para que el tirador hipotético vea los
 -- combos como en el duelo (Combos.find en Duel.resolve_shot). Sin él no hay combos (D-134).
 -- opts.weapon (opcional): arma del tirador (id o tabla de src/data/weapons.lua) para los combos de
--- ese arma (Spec 013 R3); sin ella, los de la base.
+-- ese arma (Spec 013 R3); sin ella, los de la base. También da el daño por arma (damage_mod); sin
+-- arma, opts.damage_mod y opts.damage_mod_name (los del combatiente) hacen lo mismo.
 -- fuse_turns: turnos de la mecha si un combo los cambia (Mecha corta, Spec 012 R3); nil si no.
 local BIG_HP = 1000
 
@@ -146,6 +151,7 @@ function M.plan(bullets, opts)
         if not live[i] then dead = dead + 1 end
     end
     local function ahead(i, k) return (i - 1 + k) % n + 1 end
+    local w = type(opts.weapon) == "string" and Weapons[opts.weapon] or opts.weapon
 
     local plan, from = {}, {}
     for i = 1, n do
@@ -167,10 +173,12 @@ function M.plan(bullets, opts)
             local prev = live[ahead(i, n - 1)]
             local shooter = {
                 side = "player", hp = 1, max_hp = BIG_HP, shield = 0, burn_turns = 0, fuses = {},
-                next_bonus = from[i] and BulletData.rebote.next_bonus or 0,
+                next_bonus = from[i] and Effects.find("rebote", "next_bonus").amount or 0,
                 trait = opts.trait, chain_bonus = opts.chain_bonus, bonus = opts.bonus,
                 last_fired = prev == id and id or nil, dodge = false, lassoed = false,
                 cylinder = opts.cylinder, weapon_id = opts.weapon,
+                damage_mod = opts.damage_mod or (w and w.damage_mod) or 0,
+                damage_mod_name = opts.damage_mod_name or (w and w.damage_mod_name),
             }
             local target = {
                 side = "rival", hp = BIG_HP, max_hp = BIG_HP, shield = opts.target_shield or 0,
@@ -181,10 +189,10 @@ function M.plan(bullets, opts)
             s.saloon = opts.bonus and opts.bonus.bullet_id == id and opts.bonus.amount or nil
             plan[i] = {
                 slot = i, bullet = id,
-                rebote_from = from[i], rebote = from[i] and BulletData.rebote.next_bonus or nil,
-                chain = s.chain, saloon = s.saloon, twice = s.twice,
+                rebote_from = from[i], rebote = from[i] and Effects.find("rebote", "next_bonus").amount or nil,
+                chain = s.chain, saloon = s.saloon, twice = s.twice, weapon = s.weapon,
                 dead = id == "plata" and dead or nil,
-                fuse_turns = s.fuse_turns ~= BulletData.dinamita.fuse_turns and s.fuse_turns or nil,
+                fuse_turns = s.fuse_turns ~= Effects.find("dinamita", "fuse").turns and s.fuse_turns or nil,
                 nominal = s,
             }
         end

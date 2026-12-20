@@ -3104,3 +3104,1576 @@ Petición del usuario: "sí a todo" a las propuestas de la prueba (tareas 13 a 1
 | `lovec Revolver --test` | 1018 correctas, 0 fallidas, 79 archivos (dos ejecuciones a la vez del ejecutor dan fallos falsos de ficheros: no solaparlas) |
 | `powershell -File Revolver\tools\check.ps1` | TODO CORRECTO; mismos avisos FUERA DE RANGO |
 Sin comprobar: nada jugado a mano; el cartel de la condición no se ha visto durante una animación de disparo. Pendiente de la prueba de los amigos: ¿se entiende el turno caliente? ¿se usa la Palanca? ¿se ve la condición?
+## 2026-12-18 · Spec 014, tarea 1: diseño al día (D-156 a D-161)
+Solo documentos, sin cambios en el juego ni `rules_version`.
+- `DISENO.md` v0.10: tabla de armas con la Trilladora de 9 y su escala (marcado **(no hecho)**) y sección "Spec 014" con Trilladora de 9 con calentón (D-156), escala ×2 (D-157), `damage_mod` (-1 en la Trilladora), dibujo `gatling` (D-158), rarezas y pesos (D-159) y efectos en datos (D-160); todo **(no hecho)**.
+- `ROADMAP.md`: fila 3h de la Spec 014.
+- `DECISIONES.md`: sin cambios en esta tarea. Comprobado que D-156 a D-161 existen y que las referencias cuadran (D-142, D-146, D-147, D-130, D-139, D-058 en `design.md`; D-161 con los modelos por tarea).
+| Comando | Resultado |
+| --- | --- |
+| `powershell -File Revolver\tools\check.ps1` | TODO CORRECTO; mismos avisos FUERA DE RANGO de antes (curva R5.2 y El Predicador con Recortada 20,6 %) |
+Sin capturas (no toca pantalla). Falta: tareas 2 a 15 de la Spec 014. Commit propuesto: `docs: diseño al día de la Spec 014 (Trilladora de 9, escala, rarezas y datos)`.
+
+## 2026-12-18 · Spec 014, tarea 2: línea base y huella (R7.1)
+Qué se hizo: la huella de las partidas del bot y la prueba que la compara, más el modo --golden write para regenerarla. No cambia ninguna regla ni número, por eso no se sube `rules_version` (la tarea lo pide así).
+- tests/golden/golden.lua: juega 5 partidas (semillas 1 a 5) por cada combinación personaje-arma de Weapons.order y Characters.sim_order (4 armas por 5 personajes, 100 partidas), con el mismo bucle del bot que src/determinism.lua. Cada evento se serializa con las claves ordenadas y se reduce a una suma de comprobación de 24 bits (Lua puro). Duelo n = eventos de su carga y giro inicial más los de su juego.
+- tests/golden/huella.txt: 971 líneas, 387 594 bytes. Por partida, una línea con duelos, eventos y resultado final (racha, resultado, salud); por duelo, una línea con su número de eventos, una suma del duelo y la suma de cada evento. Guardar la suma por evento permite decir el primer evento distinto sin guardar los eventos enteros; el volcado completo del evento obtenido sale en el mensaje de fallo.
+- main.lua: modo --golden write (escribe tests/golden/huella.txt con io.open, porque love.filesystem solo escribe en la carpeta de guardado).
+- tests/test_huella.lua: (1) las 100 partidas coinciden con la huella guardada; (2) dos pasadas seguidas dan el mismo texto; (3) la huella cubre las 100 combinaciones; (4) subir en memoria el daño del Plomo (se restaura) hace fallar la comparación y el mensaje trae "partida chico revolver 1, duelo N, evento M".
+- Nombres: se usa tests/golden/golden.lua (módulo de la huella) y no hay otro cambio sobre lo propuesto en design.md. Las partidas con el mismo bucle que --determinism no se reutilizan porque ese modo solo guarda un hash por partida, sin duelo ni evento.
+- Regla de uso: la huella se regenera solo con lovec Revolver --golden write, en las tareas que cambian el resultado a propósito, y esa tarea lo anota aquí.
+
+Comandos y resultado real:
+| Comando | Resultado |
+| --- | --- |
+| lovec Revolver --golden write | HUELLA ESCRITA, 971 líneas, 0,8 s |
+| lovec Revolver --test | 1022 correctas, 0 fallidas, 80 archivos (incluye test_huella.lua) |
+| powershell -File Revolver\tools\check.ps1 | TODO CORRECTO; los mismos avisos FUERA DE RANGO de siempre (revólver con duelo 1 alto, etc.) |
+Capturas: la tarea no toca pantalla; las capturas de check.ps1 se generaron y no cambian.
+
+Línea base: salida de --sim 2000 antes de cambiar nada en la Spec 014 (es el "antes" de toda la Spec; las tareas siguientes la comparan con esta):
+
+~~~text
+Personaje / arma            Partidas Racha media Racha máx. Turnos/part.    Daño/turno Daño recib.
+El Chico / Revólver           2000        7.72          19         55.5           2.67         90.9
+  gana duelo 1: 93.4%   gana duelo 2: 89.3%
+  turnos/duelo: 6.4   recargas/duelo: 0.46   mayor daño en un disparo: 10 (plata, semilla 68)
+  racha mediana: 9.0   pasa del primer jefe (duelo 5): 79.2%   rachas de más de 20: 0.0%   más derrotas en el duelo 10 (617)
+El Tahúr / Revólver          2000        5.62          14         51.1           2.05         79.4
+  gana duelo 1: 87.8%   gana duelo 2: 77.5%
+  turnos/duelo: 7.7   recargas/duelo: 0.77   mayor daño en un disparo: 7 (punta_hueca, semilla 673)
+  racha mediana: 7.0   pasa del primer jefe (duelo 5): 55.6%   rachas de más de 20: 0.0%   más derrotas en el duelo 10 (384)
+La Viuda / Revólver           2000        6.24          13         53.2           2.17         81.3
+  gana duelo 1: 92.3%   gana duelo 2: 83.9%
+  turnos/duelo: 7.4   recargas/duelo: 0.78   mayor daño en un disparo: 7 (punta_hueca, semilla 678)
+  racha mediana: 7.0   pasa del primer jefe (duelo 5): 65.0%   rachas de más de 20: 0.0%   más derrotas en el duelo 9 (389)
+Juana Desastre / Revólver     2000        6.73          13         59.1           2.06         80.9
+  gana duelo 1: 98.2%   gana duelo 2: 96.7%
+  turnos/duelo: 7.6   recargas/duelo: 0.71   mayor daño en un disparo: 7 (punta_hueca, semilla 678)
+  racha mediana: 7.0   pasa del primer jefe (duelo 5): 68.4%   rachas de más de 20: 0.0%   más derrotas en el duelo 5 (534)
+El Predicador / Revólver      2000        5.81          13         48.9           2.21         75.1
+  gana duelo 1: 89.3%   gana duelo 2: 83.4%
+  turnos/duelo: 7.2   recargas/duelo: 0.63   mayor daño en un disparo: 7 (punta_hueca, semilla 678)
+  racha mediana: 7.0   pasa del primer jefe (duelo 5): 56.3%   rachas de más de 20: 0.0%   más derrotas en el duelo 5 (486)
+El Chico / Recortada           2000        9.69          19         53.8           3.57         94.4
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 5.0   recargas/duelo: 1.98   mayor daño en un disparo: 12 (punta_hueca, semilla 1857)
+  racha mediana: 9.0   pasa del primer jefe (duelo 5): 95.8%   rachas de más de 20: 0.0%   más derrotas en el duelo 10 (778)
+El Tahúr / Recortada          2000        9.32          21         59.4           3.10        101.5
+  gana duelo 1: 100.0%   gana duelo 2: 99.4%
+  turnos/duelo: 5.8   recargas/duelo: 2.37   mayor daño en un disparo: 7 (punta_hueca, semilla 282)
+  racha mediana: 9.0   pasa del primer jefe (duelo 5): 91.5%   rachas de más de 20: 0.1%   más derrotas en el duelo 10 (903)
+La Viuda / Recortada           2000        9.53          20         48.8           3.81         85.4
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 4.6   recargas/duelo: 3.01   mayor daño en un disparo: 7 (punta_hueca, semilla 282)
+  racha mediana: 9.0   pasa del primer jefe (duelo 5): 96.9%   rachas de más de 20: 0.0%   más derrotas en el duelo 10 (541)
+Juana Desastre / Recortada     2000        8.43          17         53.9           3.04         82.6
+  gana duelo 1: 100.0%   gana duelo 2: 99.9%
+  turnos/duelo: 5.7   recargas/duelo: 2.35   mayor daño en un disparo: 7 (punta_hueca, semilla 282)
+  racha mediana: 9.0   pasa del primer jefe (duelo 5): 89.2%   rachas de más de 20: 0.0%   más derrotas en el duelo 10 (760)
+El Predicador / Recortada      2000        8.63          19         52.9           3.34         88.7
+  gana duelo 1: 100.0%   gana duelo 2: 98.6%
+  turnos/duelo: 5.5   recargas/duelo: 2.24   mayor daño en un disparo: 7 (punta_hueca, semilla 282)
+  racha mediana: 9.0   pasa del primer jefe (duelo 5): 91.1%   rachas de más de 20: 0.0%   más derrotas en el duelo 10 (781)
+El Chico / Carabina            2000        8.74          17         55.7           2.90         95.6
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 5.7   recargas/duelo: 0.39   mayor daño en un disparo: 10 (punta_hueca, semilla 135)
+  racha mediana: 9.0   pasa del primer jefe (duelo 5): 88.5%   rachas de más de 20: 0.0%   más derrotas en el duelo 10 (624)
+El Tahúr / Carabina           2000        7.35          16         59.1           2.28         95.5
+  gana duelo 1: 100.0%   gana duelo 2: 99.8%
+  turnos/duelo: 7.1   recargas/duelo: 0.65   mayor daño en un disparo: 7 (punta_hueca, semilla 678)
+  racha mediana: 8.0   pasa del primer jefe (duelo 5): 73.6%   rachas de más de 20: 0.0%   más derrotas en el duelo 5 (510)
+La Viuda / Carabina            2000        7.18          16         57.1           2.29         87.8
+  gana duelo 1: 100.0%   gana duelo 2: 99.6%
+  turnos/duelo: 7.0   recargas/duelo: 0.43   mayor daño en un disparo: 7 (punta_hueca, semilla 678)
+  racha mediana: 8.0   pasa del primer jefe (duelo 5): 71.4%   rachas de más de 20: 0.0%   más derrotas en el duelo 5 (553)
+Juana Desastre / Carabina      2000        7.38          16         58.5           2.29         81.4
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 7.0   recargas/duelo: 0.62   mayor daño en un disparo: 7 (punta_hueca, semilla 678)
+  racha mediana: 8.0   pasa del primer jefe (duelo 5): 76.3%   rachas de más de 20: 0.0%   más derrotas en el duelo 5 (469)
+El Predicador / Carabina       2000        7.47          17         53.8           2.56         86.0
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 6.3   recargas/duelo: 0.49   mayor daño en un disparo: 7 (punta_hueca, semilla 678)
+  racha mediana: 8.0   pasa del primer jefe (duelo 5): 75.0%   rachas de más de 20: 0.0%   más derrotas en el duelo 5 (494)
+El Chico / Trilladora          2000        8.89          17         45.0           3.54         70.9
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 4.5   recargas/duelo: 0.82   mayor daño en un disparo: 10 (punta_hueca, semilla 135)
+  racha mediana: 9.0   pasa del primer jefe (duelo 5): 99.2%   rachas de más de 20: 0.0%   más derrotas en el duelo 8 (466)
+El Tahúr / Trilladora         2000        9.12          17         49.8           3.30         76.9
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 4.9   recargas/duelo: 0.97   mayor daño en un disparo: 7 (plata, semilla 1489)
+  racha mediana: 9.0   pasa del primer jefe (duelo 5): 99.5%   rachas de más de 20: 0.0%   más derrotas en el duelo 10 (457)
+La Viuda / Trilladora          2000        8.28          14         45.0           3.27         67.3
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 4.9   recargas/duelo: 0.71   mayor daño en un disparo: 7 (plata, semilla 1489)
+  racha mediana: 8.0   pasa del primer jefe (duelo 5): 97.3%   rachas de más de 20: 0.0%   más derrotas en el duelo 8 (602)
+Juana Desastre / Trilladora    2000        8.33          17         43.0           3.45         59.6
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 4.6   recargas/duelo: 0.85   mayor daño en un disparo: 7 (plata, semilla 1489)
+  racha mediana: 8.0   pasa del primer jefe (duelo 5): 97.6%   rachas de más de 20: 0.0%   más derrotas en el duelo 8 (598)
+El Predicador / Trilladora     2000        8.44          16         42.2           3.60         63.5
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 4.5   recargas/duelo: 0.80   mayor daño en un disparo: 7 (plata, semilla 1489)
+  racha mediana: 8.0   pasa del primer jefe (duelo 5): 97.5%   rachas de más de 20: 0.0%   más derrotas en el duelo 8 (545)
+Comparación con el bot aleatorio (mismas semillas):
+  Personaje / arma                 Media bot     Media azar      Mediana bot     Mediana azar
+  El Chico / Revólver                  7.72           2.92              9.0              3.0
+  El Tahúr / Revólver                 5.62           1.39              7.0              1.0
+  La Viuda / Revólver                  6.24           2.75              7.0              2.0
+  Juana Desastre / Revólver            6.73           5.45              7.0              6.0
+  El Predicador / Revólver             5.81           2.05              7.0              2.0
+  El Chico / Recortada                  9.69           6.10              9.0              7.0
+  El Tahúr / Recortada                 9.32           2.43              9.0              2.0
+  La Viuda / Recortada                  9.53           7.00              9.0              7.0
+  Juana Desastre / Recortada            8.43           4.87              9.0              4.0
+  El Predicador / Recortada             8.63           2.77              9.0              3.0
+  El Chico / Carabina                   8.74           4.49              9.0              4.0
+  El Tahúr / Carabina                  7.35           3.01              8.0              3.0
+  La Viuda / Carabina                   7.18           5.34              8.0              4.0
+  Juana Desastre / Carabina             7.38           7.09              8.0              7.0
+  El Predicador / Carabina              7.47           3.88              8.0              4.0
+  El Chico / Trilladora                 8.89          11.03              9.0             10.0
+  El Tahúr / Trilladora                9.12           9.32              9.0              9.0
+  La Viuda / Trilladora                 8.28           8.51              8.0              8.0
+  Juana Desastre / Trilladora           8.33           9.82              8.0              9.0
+  El Predicador / Trilladora            8.44           8.87              8.0              8.0
+Racha mediana por personaje y arma:
+  Personaje        Revólver   Recortada    Carabina  Trilladora
+  El Chico               9.0         9.0         9.0         9.0
+  El Tahúr              7.0         9.0         8.0         9.0
+  La Viuda               7.0         9.0         8.0         8.0
+  Juana Desastre         7.0         9.0         8.0         8.0
+  El Predicador          7.0         9.0         8.0         8.0
+  Bot no fiable con Trilladora: el bot aleatorio la juega mejor que el bot; no fiarse de su curva.
+  mejor: El Chico con Revólver (9.0)   peor: El Tahúr con Revólver (7.0)   relación: 1.29 (máx. 2) OK
+Curva de la racha (2000 partidas por personaje y arma; objetivos de R5.2 solo con Revólver):
+  El Chico / Revólver        gana duelo 1 93.4%; gana duelo 2 89.3%; gana duelo 3 88.8%; pasa el jefe 1 79.2%; llega al duelo 10 52.0%; pasa a El Juez 21.1%  FUERA DE RANGO: gana duelo 1 (objetivo 75-90%), pasa el jefe 1 (objetivo 40-60%), llega al duelo 10 (objetivo 15-30%), pasa a El Juez (objetivo 5-15%)
+  El Tahúr / Revólver       gana duelo 1 87.8%; gana duelo 2 77.5%; gana duelo 3 75.3%; pasa el jefe 1 55.6%; llega al duelo 10 27.2%; pasa a El Juez 8.0%
+  La Viuda / Revólver        gana duelo 1 92.3%; gana duelo 2 83.9%; gana duelo 3 82.7%; pasa el jefe 1 65.0%; llega al duelo 10 27.0%; pasa a El Juez 11.0%  FUERA DE RANGO: gana duelo 1 (objetivo 75-90%), pasa el jefe 1 (objetivo 40-60%)
+  Juana Desastre / Revólver  gana duelo 1 98.2%; gana duelo 2 96.7%; gana duelo 3 96.0%; pasa el jefe 1 68.4%; llega al duelo 10 27.9%; pasa a El Juez 5.3%  FUERA DE RANGO: gana duelo 1 (objetivo 75-90%), gana duelo 2 (objetivo 75-90%), gana duelo 3 (objetivo 75-90%), pasa el jefe 1 (objetivo 40-60%)
+  El Predicador / Revólver   gana duelo 1 89.3%; gana duelo 2 83.4%; gana duelo 3 81.7%; pasa el jefe 1 56.3%; llega al duelo 10 26.7%; pasa a El Juez 5.9%
+  El Chico / Recortada        gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 100.0%; pasa el jefe 1 95.8%; llega al duelo 10 76.3%; pasa a El Juez 37.4%
+  El Tahúr / Recortada       gana duelo 1 100.0%; gana duelo 2 99.4%; gana duelo 3 98.6%; pasa el jefe 1 91.5%; llega al duelo 10 75.5%; pasa a El Juez 30.4%
+  La Viuda / Recortada        gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 100.0%; pasa el jefe 1 96.9%; llega al duelo 10 65.3%; pasa a El Juez 38.3%
+  Juana Desastre / Recortada  gana duelo 1 100.0%; gana duelo 2 99.9%; gana duelo 3 99.0%; pasa el jefe 1 89.2%; llega al duelo 10 55.9%; pasa a El Juez 17.8%
+  El Predicador / Recortada   gana duelo 1 100.0%; gana duelo 2 98.6%; gana duelo 3 98.0%; pasa el jefe 1 91.1%; llega al duelo 10 57.1%; pasa a El Juez 18.1%
+  El Chico / Carabina         gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 100.0%; pasa el jefe 1 88.5%; llega al duelo 10 61.8%; pasa a El Juez 30.6%
+  El Tahúr / Carabina        gana duelo 1 100.0%; gana duelo 2 99.8%; gana duelo 3 99.6%; pasa el jefe 1 73.6%; llega al duelo 10 36.8%; pasa a El Juez 14.3%
+  La Viuda / Carabina         gana duelo 1 100.0%; gana duelo 2 99.6%; gana duelo 3 99.3%; pasa el jefe 1 71.4%; llega al duelo 10 33.3%; pasa a El Juez 13.5%
+  Juana Desastre / Carabina   gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 100.0%; pasa el jefe 1 76.3%; llega al duelo 10 35.1%; pasa a El Juez 13.1%
+  El Predicador / Carabina    gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 100.0%; pasa el jefe 1 75.0%; llega al duelo 10 38.5%; pasa a El Juez 14.8%
+  El Chico / Trilladora       gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 100.0%; pasa el jefe 1 99.2%; llega al duelo 10 53.5%; pasa a El Juez 30.3%  [bot no fiable: el bot aleatorio la juega mejor que el bot; no fiarse de su curva]
+  El Tahúr / Trilladora      gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 100.0%; pasa el jefe 1 99.5%; llega al duelo 10 58.6%; pasa a El Juez 35.8%  [bot no fiable: el bot aleatorio la juega mejor que el bot; no fiarse de su curva]
+  La Viuda / Trilladora       gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 100.0%; pasa el jefe 1 97.3%; llega al duelo 10 39.6%; pasa a El Juez 18.7%  [bot no fiable: el bot aleatorio la juega mejor que el bot; no fiarse de su curva]
+  Juana Desastre / Trilladora gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 100.0%; pasa el jefe 1 97.6%; llega al duelo 10 39.9%; pasa a El Juez 20.1%  [bot no fiable: el bot aleatorio la juega mejor que el bot; no fiarse de su curva]
+  El Predicador / Trilladora  gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 100.0%; pasa el jefe 1 97.5%; llega al duelo 10 43.0%; pasa a El Juez 21.9%  [bot no fiable: el bot aleatorio la juega mejor que el bot; no fiarse de su curva]
+Desbloqueo de armas: rachas con Revólver que llegan al umbral (personajes juntos y por personaje):
+  Recortada   racha  3:  84.9% (sin objetivo)  El Chico 88.8%; El Tahúr 75.3%; La Viuda 82.7%; Juana Desastre 96.0%; El Predicador 81.7%
+  Carabina    racha  6:  64.7% (sin objetivo)  El Chico 79.0%; El Tahúr 55.6%; La Viuda 64.8%; Juana Desastre 68.0%; El Predicador 55.9%
+  Trilladora  racha 10:  10.3% (objetivo 10-25% OK)  El Chico 21.1%; El Tahúr 8.0%; La Viuda 11.0%; Juana Desastre 5.3%; El Predicador 5.9%
+Sucesos (Spec 012 R2.12, 2000 partidas por personaje y arma):
+  Revólver   duelos con suceso:  14.9% (11050 de 74237)
+  Recortada   duelos con suceso:  15.3% (15533 de 101206)
+  Carabina    duelos con suceso:  15.8% (13591 de 86250)
+  Trilladora  duelos con suceso:  14.0% (13457 de 96120)
+  Suceso (todas)     Avisos Jugador bala   castigo  sin cobrar  Rival bala   castigo Salud perd./aviso
+  bandidos            13649         4329      6263        3057       11970       570             0.90
+  estampida           13217          442      9318        3457        7616      4567             2.04
+  granero             13615          981      9639        2995       11828       651             0.00
+  cazarrecompensas    13150         5570      4558        3022       11570       549             1.38
+  (sin cobrar: avisos cuyo duelo acabó antes del turno de pago del jugador; salud perdida del jugador por castigo de salud)
+Combos (R3.9) por cada 100 duelos, jugador / rival:
+  Revólver   mecha_corta 72.9 / 9.4   nudo 0.0 / 0.0   salto_plata 2.6 / 0.9   cuenta_atras 0.0 / 0.0
+  Recortada   mecha_corta 32.3 / 9.3   nudo 0.0 / 0.0   salto_plata 0.0 / 1.3   cuenta_atras 0.0 / 0.0
+  Carabina    mecha_corta 52.7 / 9.7   nudo 0.0 / 0.0   salto_plata 1.5 / 1.0   cuenta_atras 10.7 / 0.0
+  Trilladora  mecha_corta 12.7 / 7.3   nudo 0.1 / 0.0   salto_plata 2.7 / 0.9   cuenta_atras 0.0 / 0.0
+  Daño por aparición con combo y sin él (la mecha cuenta para su Dinamita):
+  Arma        Bala         Con combo Daño/disp.  x Plomo Sin combo Daño/disp.  x Plomo
+  Revólver   Dinamita         46185       5.38     2.67     62534       3.91     1.94
+  Revólver   Punta hueca          4       4.25     2.11     22597       4.09     2.03
+  Revólver   Plata             1899       3.91     1.94     19257       2.63     1.31
+  Recortada   Dinamita         32735       4.48     2.28    299887       3.89     1.98
+  Recortada   Punta hueca          6       4.00     2.04      9337       3.86     1.96
+  Recortada   Plata                0       0.00        -     11039       1.54     0.78
+  Carabina    Dinamita         54647       4.63     2.21     46942       3.73     1.78
+  Carabina    Punta hueca          0       0.00        -     29121       4.19     1.99
+  Carabina    Plata             1247       3.38     1.61     23399       3.14     1.50
+  Trilladora  Dinamita         12205       0.97     0.47    190941       2.63     1.29
+  Trilladora  Punta hueca         57       4.00     1.96     32476       4.06     1.99
+  Trilladora  Plata             2611       4.14     2.03     29427       3.08     1.51
+Cierres sin girar (R4.3) por duelo:
+  Revólver   El Chico 0.20; El Tahúr 0.32; La Viuda 0.36; Juana Desastre 0.28; El Predicador 0.26
+  Recortada   El Chico 0.00; El Tahúr 0.00; La Viuda 0.00; Juana Desastre 0.00; El Predicador 0.00
+  Carabina    El Chico 0.00; El Tahúr 0.00; La Viuda 0.00; Juana Desastre 0.00; El Predicador 0.00
+  Trilladora  El Chico 0.00; El Tahúr 0.00; La Viuda 0.00; Juana Desastre 0.00; El Predicador 0.00
+Balas de arma (R5.8):
+  Arma        Bala       Ofrecida  Elegida  % elegida  Disparos Daño/disp.  x Plomo  Efectos
+  Revólver   Trébol       19652      557       2.8%      1203       2.14     1.06  refund_spin 35
+  Recortada   Postas        28262     4569      16.2%      7192       2.99     1.53  triple 7295
+  Carabina    Cierre        23692      639       2.7%      1619       1.27     0.60  recargas gratis usadas 0
+  Trilladora  Metralla      26943     4495      16.7%     17237       1.64     0.80  burn 5162
+Recarga en la última bala (R6.1), personajes con forced_reload_at:
+  La Viuda / Revólver        recargas/duelo: 0.78   con 1 bala viva: 11175 (0.77 por duelo, 99.1% de las recargas)
+  La Viuda / Recortada        recargas/duelo: 3.01   con 1 bala viva: 0 (0.00 por duelo, 0.0% de las recargas)
+  La Viuda / Carabina         recargas/duelo: 0.43   con 1 bala viva: 0 (0.00 por duelo, 0.0% de las recargas)
+  La Viuda / Trilladora       recargas/duelo: 0.71   con 1 bala viva: 233 (0.01 por duelo, 1.8% de las recargas)
+Armas (Spec 013 R7.1, 2000 partidas por personaje y arma; turnos del jugador):
+  Revólver   daño/turno 2.24 (x 1.00 del Revólver)   turnos/duelo 7.2   calentones 0: recarga 0 (0.0%), espera 0 (0.0%)
+  Recortada   daño/turno 3.36 (x 1.50 del Revólver)   turnos/duelo 5.3   calentones 0: recarga 0 (0.0%), espera 0 (0.0%)
+  Carabina    daño/turno 2.46 (x 1.10 del Revólver)   turnos/duelo 6.6   calentones 0: recarga 0 (0.0%), espera 0 (0.0%)
+  Trilladora  daño/turno 3.43 (x 1.53 del Revólver)   turnos/duelo 4.7   calentones 192045: recarga 79679 (44.3%), espera 100230 (55.7%)
+  (R7.1: Trilladora como mucho 1,5 veces el daño por turno del revólver y 4 turnos o más por duelo)
+Combos por arma y lado (R3.10) por cada 100 duelos con ese arma en ese lado; solo los que valen con el arma:
+  jugador Revólver    74237 duelos: mecha_corta 72.9   nudo 0.0   salto_plata 2.6
+  jugador Recortada   101206 duelos: mecha_corta (variante) 32.3   nudo 0.0
+  jugador Carabina     86250 duelos: mecha_corta 52.7   nudo 0.0   salto_plata 1.5   cuenta_atras (propio) 10.7
+  jugador Trilladora   96120 duelos: mecha_corta (variante) 12.7   nudo 0.1   salto_plata 2.7
+  rival   Revólver   276530 duelos: mecha_corta 11.5   nudo 0.0   salto_plata 1.4
+  rival   Carabina     48831 duelos: mecha_corta 0.0   nudo 0.0   salto_plata 0.0   cuenta_atras (propio) 0.0
+  rival   Trilladora   32452 duelos: mecha_corta (variante) 0.0   nudo 0.0   salto_plata 0.0
+Palanca y Cierre (R4.10) por duelo (objetivo del Cierre: más de 0,2 con la Carabina):
+  Revólver   palancas 0.00   Cierres con recarga gratis 0.00   medianas: El Chico 9.0; El Tahúr 7.0; La Viuda 7.0; Juana Desastre 7.0; El Predicador 7.0
+  Recortada   palancas 0.00   Cierres con recarga gratis 0.00   medianas: El Chico 9.0; El Tahúr 9.0; La Viuda 9.0; Juana Desastre 9.0; El Predicador 9.0
+  Carabina    palancas 0.26   Cierres con recarga gratis 0.00   medianas: El Chico 9.0; El Tahúr 8.0; La Viuda 8.0; Juana Desastre 8.0; El Predicador 8.0
+  Trilladora  palancas 0.00   Cierres con recarga gratis 0.00   medianas: El Chico 9.0; El Tahúr 9.0; La Viuda 8.0; Juana Desastre 8.0; El Predicador 8.0
+Giros voluntarios (R6.2), sin El Tahúr: observado frente a lo esperado con un giro al azar y la carga de ese momento:
+  Revólver   giros  28390   misma recámara  16.3% (esperado  16.7%, z -1.5)   misma bala  35.7% (esperado  35.9%, z -1.0)
+  Recortada   giros      0   misma recámara   0.0% (esperado   0.0%, z -)   misma bala   0.0% (esperado   0.0%, z -)
+  Carabina    giros      0   misma recámara   0.0% (esperado   0.0%, z -)   misma bala   0.0% (esperado   0.0%, z -)
+  Trilladora  giros      0   misma recámara   0.0% (esperado   0.0%, z -)   misma bala   0.0% (esperado   0.0%, z -)
+  Todas       giros  28390   misma recámara  16.3% (esperado  16.7%, z -1.5)   misma bala  35.7% (esperado  35.9%, z -1.0)
+  (misma bala: la recámara nueva tiene el mismo tipo de bala que la de antes, o las dos son hueco; z entre -3 y +3 = dentro del azar)
+Salud al empezar el duelo que sigue a un jefe (R6.4), media de salud / salud máxima:
+  Revólver   El Chico 20.0 / 20.0 (2040); El Tahúr 21.0 / 21.0 (1272); La Viuda 19.0 / 19.0 (1519); Juana Desastre 19.0 / 19.0 (1475); El Predicador 19.0 / 19.0 (1242)
+  Recortada   El Chico 18.0 / 18.0 (2694); El Tahúr 19.0 / 19.0 (2469); La Viuda 17.0 / 17.0 (2726); Juana Desastre 17.0 / 17.0 (2146); El Predicador 17.0 / 17.0 (2230)
+  Carabina    El Chico 20.0 / 20.0 (2405); El Tahúr 21.0 / 21.0 (1762); La Viuda 19.0 / 19.0 (1697); Juana Desastre 19.0 / 19.0 (1789); El Predicador 19.0 / 19.0 (1805)
+  Trilladora  El Chico 17.0 / 17.0 (2602); El Tahúr 18.0 / 18.0 (2725); La Viuda 16.0 / 16.0 (2319); Juana Desastre 16.0 / 16.0 (2355); El Predicador 16.0 / 16.0 (2393)
+Balas con el bot de valores variables (2000 partidas por personaje, Revólver; sumado de los 5 personajes):
+  Bala          Disparos  Daño total Daño/disp.   x Plomo  Ofrecida    Elegida % elegida
+  plomo           159799       320913       2.01      1.00         0          0      0.0%
+  dinamita         65970       285759       4.33      2.16     18311      12073     65.9%
+  punta_hueca      32882       138734       4.22      2.10     18137       6386     35.2%
+  fuego            45252       119334       2.64      1.31     18301       8986     49.1%
+  plata            28999        79096       2.73      1.36     18546       6050     32.6%
+  doble            25234        54627       2.16      1.08     18104       5396     29.8%
+  rebote           26754        42284       1.58      0.79     17924       5586     31.2%
+  lazo             16604        18666       1.12      0.56     18421       3084     16.7%
+  trebol            8458        17199       2.03      1.01     18120       2882     15.9%
+  fogueo           22628         3959       0.17      0.09         0          0      0.0%
+  cierre               0            0       0.00         -         0          0      0.0%
+  esquiva           5429            0       0.00      0.00     18767       1122      6.0%
+  metralla             0            0       0.00         -         0          0      0.0%
+  postas               0            0       0.00         -         0          0      0.0%
+  whisky            4579            0       0.00      0.00     18264       1020      5.6%
+Racha PvP contra los pistoleros del pueblo (retos elegidos al azar entre las mesas):
+  Personaje / arma            Partidas Racha media   Mediana   Máxima Most Wanted ganados    Llegan a 50
+  El Chico / Revólver            2000        2.34       0.0        37       2193 de 2437            0.0%
+  El Tahúr / Revólver           2000        0.41       0.0        18         78 de 93              0.0%
+  La Viuda / Revólver            2000        0.91       0.0        21        300 de 382             0.0%
+  Juana Desastre / Revólver      2000        2.30       1.0        23        947 de 1219            0.0%
+  El Predicador / Revólver       2000        1.10       0.0        30        418 de 506             0.0%
+  El Chico / Recortada            2000       20.22      17.0        50      28674 de 30211           7.7%
+  El Tahúr / Recortada           2000       15.48       8.0        50      22340 de 23279           9.3%
+  La Viuda / Recortada            2000       17.29      14.0        50      22118 de 23916           2.3%
+  Juana Desastre / Recortada      2000       13.40      10.0        50      16343 de 17648           2.4%
+  El Predicador / Recortada       2000       20.72      13.0        50      31466 de 32357          20.6%  FUERA DE RANGO (máx. 10%)
+  El Chico / Carabina             2000        9.32       5.0        50       9980 de 10906           0.3%
+  El Tahúr / Carabina            2000        1.33       1.0        50        315 de 344             0.1%
+  La Viuda / Carabina             2000        2.05       1.0        47        780 de 917             0.0%
+  Juana Desastre / Carabina       2000        6.59       5.0        47       4826 de 5612            0.0%
+  El Predicador / Carabina        2000        5.74       3.0        50       4467 de 5019            0.3%
+  El Chico / Trilladora           2000       10.36      10.0        23       8125 de 9987            0.0%
+  El Tahúr / Trilladora          2000       10.65      10.0        23       8685 de 10574           0.0%
+  La Viuda / Trilladora           2000        9.50       9.0        23       6954 de 8688            0.0%
+  Juana Desastre / Trilladora     2000        9.90      10.0        23       7215 de 9064            0.0%
+  El Predicador / Trilladora      2000       10.12      10.0        26       7714 de 9543            0.0%
+
+~~~
+Qué falta: nada de esta tarea. La tarea 3 en adelante deja la huella igual (reorganización) o la regenera a propósito y lo dice aquí.
+
+## 2026-12-18 · Spec 014, tarea 3: intérprete de efectos, balas (R5.1, R5.2, R5.6)
+Qué se hizo: cada bala declara lo que hace en `effects` y un solo intérprete lo ejecuta. Sin cambio de comportamiento: la huella sale igual y `--sim 2000` coincide con la línea base de la tarea 2. Sin `rules_version`.
+- src/rules/effects.lua (nuevo): catálogo cerrado (`damage`, `shield`, `next_bonus`, `burn`, `fuse`, `dodge`, `heal`, `lasso`, `free_reload_if_last`, `burn_if_volley_hits`, `refund_spin`), cada uno con su momento, campos obligatorios y opcionales; `run(moment, effects, ctx, events)`, `after_shot(fired, ctx)`, `find(id, kind)`, `of(id)`, `deal_damage` y `consumes_bonus`.
+- src/data/bullets.lua: cada bala con `name`, `letter`, `color` y `effects` (los números de antes, con los campos de design.md). Cabecera con una línea por efecto. Sin `at` en los datos: el momento lo fija el catálogo.
+- src/rules/bullets.lua: `resolve` llama al intérprete (momento `resolve`); sin resolutores por bala ni lista `CONSUMES`: `consumes_bonus` = la bala lleva un efecto `damage`.
+- src/rules/duel.lua: el Cierre sale de `shot_events` y la Metralla y el Trébol de `weapon_bullet_effects`; el duelo solo cuenta recámaras, impactos y balas disparadas y llama al intérprete. Ya no lee `BulletData` (la quemadura y el tope de mechas, por `Effects.find`).
+- Lectores de los números viejos al formato nuevo, sin cambiar textos ni valores: src/rules/bot.lua, src/rules/preview.lua, src/ui/text.lua, src/ui/duel_view.lua.
+- Pruebas: corregido en la revisión 1 (ver abajo); las de hoy quedan sin tocar. Nueva tests/test_effects.lua: cada efecto de las balas está en el catálogo, `consumes_bonus` coincide con tener `damage`, y after_shot actúa una vez por efecto y en el orden del catálogo.
+- Cierre: corregido en la revisión 1 (ver abajo); actúa en `after_shot` como pide la tarea.
+- Queda para tareas siguientes: `duel.lua` ya no nombra "cierre", "metralla" ni "trebol", pero aún nombra "fuego" (quemadura de start_turn, sucesos y combo); `burn_amount` en el combatiente y la validación de datos (R5.7) van con la tarea 5.
+Comandos y resultado real:
+| Comando | Resultado |
+| --- | --- |
+| powershell -File Revolver\tools\check.ps1 (antes de test_effects.lua) | TODO CORRECTO; 1022 correctas, 0 fallidas, 80 archivos; huella igual; `--sim 2000` igual a la línea base (por ejemplo dinamita 66439 disparos, El Predicador / Recortada racha media 20.72) |
+| lovec Revolver --test | 1022 correctas, 0 fallidas, 80 archivos |
+| powershell -File Revolver\tools\check.ps1 (final) | TODO CORRECTO; 1025 correctas, 0 fallidas, 81 archivos; los avisos FUERA DE RANGO de la línea base |
+Capturas: la tarea no cambia ningún texto ni dibujo (las pruebas de text.lua pasan con los mismos textos); no se leyó ninguna captura.
+Falta: la parada con el usuario (enseñarle `src/data/bullets.lua` y preguntar si lo entiende y lo tocaría así), en su paso del workflow.
+Commit propuesto (sin ejecutar): `refactor: Spec 014 tarea 3, efectos de las balas en datos con un interprete unico (huella igual)`
+
+### Revisión 1 de la tarea 3 (review.json: CHANGES_REQUESTED, 2 hallazgos)
+1. El Cierre en `after_shot`. Se quita el momento `after_chamber`. `free_reload_if_last` pasa al momento `after_shot` del catálogo, con `per_chamber = true` (actúa por cada recámara que lo lleva, no una vez por disparo) y primero en `after_shot_order` (antes de Metralla y Trébol). Para no cambiar la regla (R5.6), el disparo (`fire` en duel.lua) anota tras cada recámara las balas vivas que le quedan al tirador por delante (`live_left`: con caños independientes, las cargadas) y `weapon_bullet_effects` pasa cada recámara disparada como `{ bullet, slot, live }`; el Cierre mira el `live` de su recámara, no el estado al final de la ráfaga. Diferencias que quedan: el evento `free_reload` sale al final del disparo (tras las demás recámaras y el Salto de plata) y no sale si el disparo termina el duelo (no hay recarga después). `Duel.shot_events` ya no aplica el Cierre (Preview.volley no lo usaba). La huella no cambia.
+   - Archivos: src/rules/effects.lua, src/rules/duel.lua, tests/test_effects.lua (prueba nueva `test_cierre_en_after_shot_mira_su_recamara`: momento `after_shot`, un Cierre con balas detrás no da recarga aunque la ráfaga las gaste, dos Cierres sin balas detrás dan un evento cada uno, el segundo con `already`, y van antes de la Metralla).
+2. Pruebas de hoy sin tocar. Las nueve pruebas que se habían cambiado vuelven a su contenido de HEAD (`git restore --source=HEAD` de test_balas_arma, test_bullets, test_combos, test_combos_arma, test_combos_pantalla, test_duel_view, test_preview, test_sucesos y test_trilladora; `git diff` sin cambios de contenido) y test_huella.lua vuelve a `BulletData.plomo.damage`. Para que sigan leyendo los nombres de antes (`damage`, `fuse_damage`, `per_empty`, `hits_double`, `refund_spins`...), tests/bullet_fields.lua (nuevo) pone en cada bala un metatable que traduce el nombre viejo al campo de su efecto, para leer y escribir (test_huella sube en memoria el daño del Plomo). Lo instala tests/run.lua antes de cargar las pruebas. Solo existe en las pruebas: src/ no lee ningún nombre viejo (comprobado con búsqueda) y `src/data/bullets.lua` no cambia.
+Comandos y resultado real:
+| Comando | Resultado |
+| --- | --- |
+| powershell -File Revolver\tools\check.ps1 | TODO CORRECTO; 1026 correctas, 0 fallidas, 81 archivos (huella igual) |
+| lovec Revolver --sim 2000, dos veces, comparadas con la línea base de la tarea 2 | todo igual salvo la tabla "Balas con el bot de valores variables", que cambia entre dos pasadas del mismo código (dinamita 66168 y 67729 disparos; línea base 65970): no es determinista (sim.lua sortea los factores en el orden de `pairs(Bot.VALUE)`), no viene de esta tarea |
+Capturas: no cambia ningún texto ni dibujo; no se leyó ninguna captura.
+Falta: la parada con el usuario sobre `src/data/bullets.lua`. Deuda anotada: la tabla de valores variables de `--sim` no es repetible entre pasadas.
+### Revisión 2 de la tarea 3 (review.json: CHANGES_REQUESTED, 3 hallazgos)
+1. Cierre con los mismos eventos que antes (R5.6, D-162). `free_reload_if_last` pasa al momento nuevo `after_chamber` del catálogo; `Duel.shot_events` lo llama tras el `spent` de cada recámara (no en el clic del Lazo), con las balas vivas que le quedan al tirador por delante. El evento vuelve a su sitio de antes: justo tras el `spent` del Cierre, antes de la recámara siguiente y del Salto de plata, y también cuando el Cierre termina el duelo (antes del `win`). Se quitan `per_chamber`, `live_after` y `live_left`; `after_shot_order` queda en Metralla y Trébol, en el orden de antes. design.md de la Spec (lista de momentos y fila del Cierre) corregido.
+   - Archivos: src/rules/effects.lua, src/rules/duel.lua, .kiro/specs/014-armas-rarezas-y-datos/design.md, docs/DECISIONES.md (D-162).
+2. Captura: leídas dos, con `--char chico --seed 1`: la carga (`--frames 120`) y el duelo tras disparar (`--frames 240 --keys space,wait,space,wait`). Se ven "Ahora: Plomo: 2 de daño", "Intención: Fogueo: 3 de escudo", las líneas del registro y el texto del rasgo, como antes.
+3. Pruebas en tests/test_effects.lua: `test_cierre_actua_al_terminar_su_recamara` (momento `after_chamber`; ráfaga de la Trilladora Plomo, Cierre, hueco: el evento va justo tras el `spent` del Cierre y antes del `fire` de la tercera recámara) y `test_cierre_letal_tambien_da_el_evento` (Carabina, rival a 1: `free_reload` tras el `spent` y antes del `win`). Sustituyen la prueba del Cierre en `after_shot`. Las pruebas de hoy siguen sin tocar.
+Comandos y resultado real:
+| Comando | Resultado |
+| --- | --- |
+| powershell -File Revolver\tools\check.ps1 | TODO CORRECTO (huella igual; los avisos FUERA DE RANGO de la línea base) |
+| lovec Revolver --test | 1027 correctas, 0 fallidas, 81 archivos |
+| lovec Revolver --frames 120 --char chico --seed 1 --shot t3_chico.png | RUN OK; captura leída |
+| lovec Revolver --frames 240 --char chico --seed 1 --keys space,wait,space,wait --shot t3_duelo.png | RUN OK; captura leída |
+Falta: la parada con el usuario sobre `src/data/bullets.lua`, en su paso del workflow.
+Commit propuesto (sin ejecutar): `refactor: Spec 014 tarea 3, efectos de las balas en datos con un interprete unico (huella igual)`
+## Spec 014, tarea 4: intérprete de rasgos de personaje
+
+Qué se hizo:
+- `src/data/characters.lua`: `trait` pasa a tabla con sus números: El Chico `{ kind = "double_first_slot", slot = 1 }`, El Tahúr `{ kind = "choose_spin", options = 2 }`, La Viuda `{ kind = "free_forced_reload", at = 1 }`, El Predicador `{ kind = "chain_bonus", amount = 1 }`, Juana `{ kind = "cross_rounds", pairs = { plomo = { shield = 1 }, fogueo = { damage = 1 } } }`. Se quitan `forced_reload_at`, `chain_bonus`, `cross_shield` y `cross_damage` sueltos.
+- `src/rules/traits.lua` (nuevo): manejadores de cada kind (`repeats`, `chain`, `cross`, `forced_reload_at`, `free_forced_reload`, `chooses_spin`, `spin_options`) y `normalize`, que convierte al cargar el formato viejo (trait en texto con sus números sueltos; si faltan, los del personaje de los datos con ese kind, como hacía `duel.lua`; el umbral de La Viuda sin número sigue siendo 0). No nombra ningún personaje ni bala.
+- `src/rules/duel.lua`: fuera `cross_rounds` y su lectura de `CharData.juana`, el doble de El Chico (ahora la recámara del dato), la cadena de El Predicador, el umbral de La Viuda y las tiradas del giro del Tahúr (`Traits.spin_options`: random(size) y random(size - 1), en el mismo orden). Ya no requiere `src.data.characters`. `make_fighter` guarda el rasgo en tabla (`Traits.normalize`).
+- Nombres de kind: se conservan los de antes en lugar de `repeat_slot` (propuesta de design.md) porque son el campo `trait` de los eventos, que leen el registro, la animación, la vista previa y la huella; cambiarlos movería la huella.
+- Lectores al día: `src/rules/bot.lua`, `sim.lua`, `run.lua`, `opponents.lua`, `src/net/live.lua`, `src/ui/text.lua`, `load_view.lua`, `duel_view.lua`, `select.lua` (comparan con `Traits.has` o leen el número con `Traits`). `Preview.plan` sigue aceptando `trait` en texto con `chain_bonus`.
+- Pruebas: `tests/trait_fields.lua` (nuevo, solo pruebas, lo instala `tests/run.lua`) da a cada personaje los nombres viejos de solo lectura (`forced_reload_at`, `chain_bonus`, `cross_shield`, `cross_damage`), como `bullet_fields.lua` en la tarea 3. Las pruebas de cada rasgo no se tocan salvo 7 líneas que comparan el rasgo con un texto o leen el campo viejo en el combatiente, que con la tabla no pueden seguir iguales: test_characters (2, `.trait.kind`), test_viuda_predicador (2), test_arms_per_side (1), test_sim_informe (1, si no la comprobación del Tahúr se saltaba sin fallar) y test_viuda_umbral (1, la función del umbral de antes lee `p.trait.at`). Las esperas no cambian.
+- `tests/test_traits.lua` (nuevo): el texto viejo da la tabla del dato; los manejadores leen el dato; el giro del Tahúr hace las mismas tiradas y deja el generador igual (50 semillas); una foto del pueblo de cada personaje y su jugador con `trait` en texto se juegan igual que con la tabla (mismos eventos y ganador, 4 semillas por personaje, con el bot).
+
+Comandos y resultado real:
+| Comando | Resultado |
+| --- | --- |
+| lovec Revolver --test (antes de ajustar pruebas) | 1015 correctas, 12 fallidas (lecturas del formato viejo); huella igual |
+| lovec Revolver --test | 1031 correctas, 0 fallidas, 82 archivos |
+| powershell -File Revolver\tools\check.ps1 | TODO CORRECTO (1031 correctas; huella igual; relación 1.29; los avisos FUERA DE RANGO de la línea base) |
+| lovec Revolver --frames 60 --shot t4_select.png | RUN OK; captura leída (calle, sin cambios) |
+| lovec Revolver --frames 120 --char chico --seed 1 --shot t4_carga.png | RUN OK; captura leída: "1 ×2" sobre la recámara 1 y el texto del rasgo |
+| lovec Revolver --frames 240 --char chico --seed 1 --keys space,wait,space,wait --shot t4_duelo.png | RUN OK; captura leída: marca ×2 en la recámara 1 y "Disparas Plomo: 2 impactos, 4 de daño (recámara 1, dos veces)" |
+
+Incidencia: un reemplazo de texto en PowerShell sobrescribió `src/rules/duel.lua` con otro contenido; se recuperó del historial local de Kiro (versión con las ediciones de esta tarea hechas hasta ese momento) y se rehicieron las restantes con edición directa. La huella igual lo confirma.
+No comprobado en captura: la marca "1x2" de la selección de personaje (la captura sin `--char` queda en la calle).
+Falta: revisión de la tarea. Tarea 5 (combos, armas, rivales y validación).
+Commit propuesto (sin ejecutar): `refactor: Spec 014 tarea 4, rasgos de personaje en datos con manejadores en traits.lua (huella igual)`
+
+## Spec 014, tarea 4: correcciones de la revisión 1
+
+Qué se hizo:
+- `src/rules/traits.lua`: sin números por defecto en las reglas. La conversión del formato viejo toma `slot` y `options` solo del dato; `spin_options` da error en español si `choose_spin` no trae `options`. `normalize` devuelve el `trait_def` de un combatiente.
+- `src/rules/duel.lua`: el combatiente conserva su forma de antes (`trait` = kind en texto, `forced_reload_at` = umbral de La Viuda) y guarda la tabla en `trait_def`. `src/ui/duel_view.lua` y `src/ui/load_view.lua` pasan `trait_def` a la vista previa.
+- Pruebas: `test_arms_per_side.lua` y `test_viuda_umbral.lua` vuelven a su versión del repositorio (sin tocar). Quedan cambiadas 5 líneas que comparan el rasgo del dato con un texto (`test_characters` 2, `test_viuda_predicador` 2, `test_sim_informe` 1), que con la tabla no pueden seguir iguales (D-163, propuesta).
+- `tests/test_traits.lua`: la foto del pueblo de cada personaje con `trait` en texto y sus números sueltos pasa entera por `Opponents.from_photo` y `Opponents.definition`; también el rival guardado con el formato viejo. Los dos se juegan igual que con la tabla (eventos, resultado del bot y ganador, 4 semillas). Nuevo: `choose_spin` sin `options` da error y `double_first_slot` sin `slot` no repite ninguna recámara.
+
+Comandos y resultado real:
+| Comando | Resultado |
+| --- | --- |
+| lovec Revolver --test (primera vez) | 1030 correctas, 1 fallida (la prueba nueva exigía el umbral de La Viuda en el rival viejo, que no lo guardaba y no lo usa; se compara solo el kind) |
+| powershell -File Revolver\tools\check.ps1 | TODO CORRECTO; huella igual; mismos avisos FUERA DE RANGO de la línea base |
+| lovec Revolver --test | 1031 correctas, 0 fallidas, 82 archivos |
+| lovec Revolver --frames 360 --seed 1 --keys space --shot t4_select.png | RUN OK; captura leída: el saloon, aún no la selección |
+| lovec Revolver --frames 360 --seed 1 --keys space,1 --shot t4_select.png | RUN OK; captura leída: selección de El Camino, "1x2" en rojo solo bajo la recámara 1 de El Chico; los demás personajes con 1 a 6 |
+
+Sin `rules_version`, como pide la tarea.
+Falta: revisión de la tarea y visto bueno del usuario a D-163.
+Commit propuesto (sin ejecutar): `refactor: Spec 014 tarea 4, rasgos de personaje en datos con manejadores en traits.lua (huella igual)`
+
+## Spec 014, tarea 4: correcciones de la revisión 2
+Qué se hizo:
+1. Foto con `trait` en texto (hallazgo 1). El formato de foto (`src/photos.lua`) nunca guardó el rasgo: sale del personaje, también antes de esta Spec. Por eso `Opponents.from_photo` no lee `photo.trait` (comentario nuevo en `src/rules/opponents.lua`; leerlo dejaría que una foto se pusiera otro rasgo). `tests/test_traits.lua` lo prueba ahora de verdad: una foto con un `trait` en texto distinto del de su personaje pasa por `Photos.check` (descarta el campo) y `Opponents.from_photo` (usa la tabla del personaje) y se juega igual. El texto viejo que sí llega a `Duel.new` es el de la definición de un rival o jugador con el formato viejo: la prueba comprueba que `Opponents.definition` lo entrega en texto, y la prueba nueva `test_numeros_del_formato_viejo_llegan_al_duelo` que sus números sueltos (`chain_bonus = 3`, `forced_reload_at = 2`) son los que usa el duelo.
+2. Cinco líneas de pruebas viejas (hallazgo 2): D-163 está aprobada en `DECISIONES.md` (el usuario delegó la decisión). Con `trait` en tabla, `chico.trait == "double_first_slot"` no puede ser cierto en Lua; se quedan en `.trait.kind`. Sin más cambios.
+Archivos: tests/test_traits.lua, src/rules/opponents.lua (solo comentario), docs/ESTADO.md, docs/BITACORA.md.
+Comandos y resultado real:
+| Comando | Resultado |
+| --- | --- |
+| powershell -File Revolver\tools\check.ps1 | TODO CORRECTO; huella igual; los avisos FUERA DE RANGO de la línea base |
+| lovec Revolver --test (tras el comentario de opponents.lua) | 1032 correctas, 0 fallidas, 82 archivos |
+Sin captura: no toca pantalla. Sin `rules_version`, como pide la tarea.
+Incidencia: un script de PowerShell con ruta relativa escribió en `docs/ESTADO.md` el contenido de otro archivo. Se recuperó del historial local de Kiro (versión de las 15:27:25, la última, que ya llevaba la línea de la tarea 4) y se aplicó encima el único cambio de esta corrección. Si alguien editó `ESTADO.md` entre las 15:27 y las 15:39 fuera del editor, ese cambio se habría perdido; conviene mirarlo con `git diff -- Revolver/docs/ESTADO.md`.
+Falta: revisión de la tarea. Tarea 5.
+Commit propuesto (sin ejecutar): `refactor: Spec 014 tarea 4, rasgos de personaje en datos con manejadores en traits.lua (huella igual)`
+## Spec 014, tarea 5: intérprete de combos, validación de datos y prueba de separación
+Qué se hizo:
+- `src/rules/effects.lua`: catálogo de efectos de combo (`combo_catalog`: `fuse_turns`, `shield_break`, `burn_turns`, `on_reload` en el momento `resolve`; `pointer_skip` en `after_shot`), con `combo_ready` (cuándo actúa), `run_combo` (su efecto al resolver la bala) y `combo_after_shot` (el Salto de plata al terminar el disparo). `apply_combo` de `duel.lua` solo busca el combo y emite su evento `combo`; el bucle del Salto de plata de `fire` pasa a `Effects.combo_after_shot`. La intención (`entry_combo`) usa las mismas condiciones (`combo_ready`, con el Fuego vecino que dispara antes como `burn_pending`). El formato de `src/data/combos.lua` no cambia.
+- Quemadura: el combatiente guarda su daño por turno (`burn_amount`, lo pone el efecto `burn`, `burn_if_volley_hits` y el castigo del suceso); `start_turn` lo lee con `Effects.burn_amount`, que sin quemadura previa da `Effects.default_burn()` (el `amount` del primer efecto `burn` de las balas; hoy el Fuego, 1). La Mecha corta de la Trilladora pone `bullet` = la vecina del combo y el daño de la quemadura del blanco. Mismos números que antes.
+- La mecha de la Cuenta atrás guarda el id de su combo (`fuse.combo`) y `countdown_burst` lo pone en el evento (antes, el texto "cuenta_atras" en `duel.lua`). `reload_cost` devuelve `free` = la bala con `free_reload_if_last` (`Effects.bullet_with`; hoy "cierre", como antes).
+- `src/rules/validate.lua` (nuevo): comprueba balas (efectos, campos obligatorios, campos que no existen, números), personajes (listas, salud, balas de cartuchera y carga, rasgo y sus campos con `Traits.catalog`, balas de `cross_rounds`), armas (campos documentados con su tipo, obligatorios, `capacity` entera, `layout`), combos (bala, vecina, lado, efecto y sus campos, también la variante de cada arma, armas de `weapons` y `own`), rivales (listas de tramos y jefes, salud, arma, comportamiento de `Duel.BEHAVIORS`, balas, que quepan, condición de `run.lua`) y pistoleros del pueblo (personaje, arma, balas). Cada error: "archivo, entrada: qué falta", en español. Las rarezas se comprobarán cuando existan (tarea 10).
+- `main.lua`: valida al arrancar en todos los modos. Al jugar, los errores salen en la pantalla de error de LÖVE; en `--test`, `--sim`, `--frames` y los demás modos, en la consola con exit 1.
+- `src/rules/traits.lua`: `M.catalog` con los rasgos y sus campos. `src/rules/duel.lua`: `M.BEHAVIORS`.
+- `tests/test_separacion.lua` (R5.8): `duel.lua`, `bullets.lua` y `combos.lua` de `src/rules/` no nombran entre comillas ningún id de bala, arma ni personaje (sin comentarios); y la búsqueda ve el código y no los comentarios. Antes de esta tarea `duel.lua` nombraba "fuego" (quemadura, suceso, Mecha corta) y "cierre" (`reload_cost`).
+- `tests/test_validacion.lua`: los datos reales no dan errores; en una copia, un error de cada tipo da su mensaje (bala: campo que falta, efecto desconocido, campo que no existe, no número, sin efectos; rasgo desconocido, sin número y con bala que no existe; personaje con bala que no existe o que falta; combo con bala, vecina o efecto que no existe, sin número, variante de arma sin número, arma que no existe, `own` y `order`; arma con tipo mal, campo desconocido, `layout` desconocido y campo obligatorio que falta; rival con arma, comportamiento, bala o condición que no existe, demasiadas balas y tramo con rival que no existe; pistolero con personaje que no existe). La copia no toca los datos reales.
+Archivos: src/rules/effects.lua, src/rules/duel.lua, src/rules/traits.lua, src/rules/validate.lua (nuevo), main.lua, tests/test_separacion.lua (nuevo), tests/test_validacion.lua (nuevo), docs/BITACORA.md, docs/ESTADO.md. Ninguna prueba existente cambiada.
+Comandos y resultado real:
+| Comando | Resultado |
+| --- | --- |
+| lovec Revolver --test (primera vez) | 1046 correctas, 1 fallida (la validación comparaba la capacidad en texto de un arma rota con un número; se comprueba el tipo antes) |
+| powershell -File Revolver\tools\check.ps1 | TODO CORRECTO; Pruebas: 1047 correctas, 0 fallidas, 84 archivos; huella igual (test_huella); 5 arranques con RUN OK y captura; mismos avisos FUERA DE RANGO de la línea base |
+| copia temporal fuera del repositorio con el `turns` de la quemadura del Fuego quitado: lovec --sim 1 y lovec --test | los dos imprimen "Errores en los datos (src/data/):" y "bullets.lua, fuego: el efecto 'burn' necesita 'turns'", exit 1; copia borrada después |
+Sin captura propia: no toca pantalla (las de check.ps1 se generan; no se han mirado). Sin `rules_version`, como pide la tarea (huella igual).
+Fuera de esta tarea: `src/rules/bot.lua` sigue leyendo la quemadura del Fuego por su id (no está entre los archivos de R5.8).
+Falta: revisión de la tarea. Tarea 6 (escala).
+Commit propuesto (sin ejecutar): `refactor: Spec 014 tarea 5, combos con el intérprete, validación de datos y prueba de separación (huella igual)`
+
+## Spec 014, tarea 5: correcciones de la revisión 1
+Qué se hizo:
+- `src/rules/validate.lua`, `check_trait`: además de que exista, cada campo del rasgo tiene que ser del tipo que esperan las reglas (`pairs` una tabla, el resto números); un campo que el rasgo no tiene da error; en `cross_rounds`, cada bala solo admite `shield` y `damage`, y los dos tienen que ser números. Mensajes: "characters.lua, predicador: en el rasgo 'chain_bonus', 'amount' tiene que ser un número", "characters.lua, chico: el rasgo 'double_first_slot' no tiene el campo 'slott'", etc.
+- `tests/test_validacion.lua`: `test_rasgo_campo_de_tipo_mal_o_desconocido` con `amount = "1"` (el caso de la revisión), `pairs` que no es tabla, campo desconocido en el rasgo, `shield = "1"` y campo desconocido en un par de `cross_rounds`.
+Archivos: src/rules/validate.lua, tests/test_validacion.lua, docs/BITACORA.md.
+Comandos y resultado real:
+| Comando | Resultado |
+| --- | --- |
+| powershell -File Revolver\tools\check.ps1 | TODO CORRECTO; mismos avisos FUERA DE RANGO de la línea base |
+| lovec Revolver --test | Pruebas: 1048 correctas, 0 fallidas, 84 archivos (huella igual: test_huella en verde) |
+Sin captura: no toca pantalla. Sin `rules_version`: no cambian reglas ni números.
+Falta: nueva revisión de la tarea. Tarea 6 (escala).
+Commit propuesto (sin ejecutar): `refactor: Spec 014 tarea 5, combos con el intérprete, validación de datos y prueba de separación (huella igual)`
+## Spec 014, tarea 5: correcciones de la revisión 2
+Qué se hizo:
+- `src/rules/validate.lua`, balas: además de `name` y `effects`, cada bala necesita `letter` (texto) y `color` (tres números), y un campo que no sea `name`, `letter`, `color` ni `effects` da "campo desconocido". Cuando llegue `rarity` (tarea 10) hay que añadirlo a `BULLET_FIELDS`.
+- `src/rules/validate.lua`, combos: la comprobación de bala, vecina o posición y efecto pasa a `check_combo_body` y se aplica también al combo mezclado de cada variante por arma (solo si el combo base está bien, para no repetir sus errores con el nombre del arma). Los campos de la variante se revisan con `check_unknown_combo_fields` (una variante no puede llevar `weapons`).
+- `tests/test_validacion.lua`: `test_bala_campos_propios` (sin `letter`, `leter` desconocido, `color` de dos números, sin `name`) y en `test_combo_por_arma` los casos de la revisión (`burn_turnz` en la variante de la Trilladora, `bullet = "noexiste"`), vecina que no existe en la variante de la Recortada y `weapons` dentro de una variante.
+Archivos: src/rules/validate.lua, tests/test_validacion.lua, docs/BITACORA.md.
+Comandos y resultado real:
+| Comando | Resultado |
+| --- | --- |
+| powershell -File Revolver\tools\check.ps1 | TODO CORRECTO; Pruebas: 1049 correctas, 0 fallidas, 84 archivos (huella igual: test_huella en verde); mismos avisos FUERA DE RANGO de la línea base |
+Sin captura: no toca pantalla. Sin `rules_version`: no cambian reglas ni números.
+Falta: nueva revisión de la tarea. Tarea 6 (escala).
+Commit propuesto (sin ejecutar): `refactor: Spec 014 tarea 5, combos con el intérprete, validación de datos y prueba de separación (huella igual)`
+
+## Spec 014, tarea 6: escala ×2 de salud y daño (R2.1, R2.2; D-157)
+Qué se hizo:
+- `src/data/` multiplicado por 2 (sin campo `scale` en tiempo de ejecución): salud de personajes (40, 42, 38, 38, 38) y rivales (también los históricos; El Molinero 30) y su escalado (`amount` 2); daño, `no_shield`, `per_dead`, `max_bonus`, escudo, `next_bonus`, curación, daño de quemadura y de mecha de cada bala; cadena de El Predicador (2) y cruce de Juana (2 y 2); `heal_between_duels` 24; diligencia 6; Saloon cura 6, cuesta 4, +2; castigos de los sucesos 4, 6 y 8; `max_hp_mod` -4 (Recortada) y -6 (Trilladora). Textos de datos al día (`trait_text` de El Predicador y Juana, `con` de Recortada y Trilladora). Sin multiplicar: turnos, `burn` `max`, impactos, `max_fuses`, giros y el mínimo de 1 de salud.
+- Bot: `ROB_ABOVE` y `HEAL_BELOW` 6 -> 12. `PENALTY_TIMES` y `EVENT_HP_CAP` no cambian (son proporciones). `Bot.VALUE`, `SPIN_BELOW` y `LEVER_GAIN` no son salud: sin tocar.
+- `src/data/versions.lua`: `rules_version` 17 -> 18 (comentario de la 17, que faltaba, y de la 18). `src/ui/sprite_sheet.lua`: texto de muestra con los números nuevos.
+- Pruebas: 25 archivos de pruebas con números concretos puestos al día con la escala (salud de los combatientes de prueba, escudos y bonos de prueba también ×2, para que las cuentas sigan siendo las mismas en proporción); `tests/fixtures.lua` con la salud de antes del bloque D ×2; en `test_traits.lua` el formato viejo lleva los números de hoy. Nueva `tests/test_escala.lua`: la salud de cada personaje y el daño (y escudo, curación, quemadura y mecha) de cada bala son múltiplos de 2; también rivales, escalado, `max_hp_mod`, curación entre duelos, diligencia, Saloon y sucesos.
+- Huella regenerada a propósito con `lovec Revolver --golden write` (971 líneas).
+Archivos: src/data/bullets.lua, characters.lua, rivals.lua, run.lua, incidents.lua, weapons.lua, versions.lua; src/rules/bot.lua; src/ui/sprite_sheet.lua; tests/fixtures.lua, tests/test_escala.lua (nuevo), tests/golden/huella.txt y las pruebas test_balas_arma, test_balas_arma_oferta, test_bloque_d, test_bonos_visibles, test_bot, test_bullets, test_characters, test_duel, test_duel_view, test_esquiva_whisky_lazo, test_events, test_juana, test_load_view, test_opponents, test_palanca, test_preview, test_sucesos, test_text, test_traits, test_trilladora, test_viuda_predicador, test_weapons_rules.
+Comandos y resultado real:
+| Comando | Resultado |
+| --- | --- |
+| lovec Revolver --sim 2000 (antes de tocar nada) | igual que la línea base de la tarea 2 salvo la sección del bot de valores variables, que cambia de una ejecución a otra (ver abajo) |
+| lovec Revolver --test (tras escalar los datos, antes de tocar las pruebas) | 900 correctas, 149 fallidas; con la fixture ×2, 930 y 119 |
+| lovec Revolver --golden write | HUELLA ESCRITA, 971 líneas |
+| lovec Revolver --test | 1052 correctas, 0 fallidas, 85 archivos |
+| lovec Revolver --sim 2000 (después) | ver comparación |
+| powershell -File Revolver\tools\check.ps1 | TODO CORRECTO; 1052 correctas; 5 arranques con RUN OK y captura; mismos avisos FUERA DE RANGO de la línea base |
+Comparación R2.2 (antes y después, 253 líneas cada una; 79 líneas distintas):
+- Iguales en todo: rachas media, máxima y mediana, turnos por partida y por duelo, recargas, victorias por duelo, curva de R5.2, jefe 1, duelo 10, El Juez, desbloqueos (Trilladora 10,3 %), relación de armas 1,29, sucesos (avisos y pagos), combos, palancas, giros, racha PvP y su FUERA DE RANGO (El Predicador con Recortada 20,6 %). Diferencia en tasas de victoria: 0,0 puntos en todas.
+- Cambian solo por la escala, exactamente al doble: daño por turno y recibido (El Chico/Revólver 2,67 -> 5,33 y 90,9 -> 181,7), mayor daño en un disparo (10 -> 20), salud perdida por aviso de suceso, daño por aparición de Dinamita, Punta hueca y Plata, daño de las balas de arma, daño por turno por arma (las relaciones "x del Revólver" no cambian: 1,50, 1,10, 1,53) y salud tras el jefe (20/20 -> 40/40).
+- La tabla "Balas con el bot de valores variables" cambia (Plomo 159 396 -> 161 309 disparos, Esquiva elegida 5,3 -> 6,5 %), pero también cambia entre dos ejecuciones sin tocar nada (línea base de la tarea 2: 159 799 disparos; antes de esta tarea: 159 396). `Sim` reparte los factores con `pairs(Bot.VALUE)`, cuyo orden no es fijo entre ejecuciones de LuaJIT. No viene de la escala; no se toca aquí.
+Diferencias de regla posibles que la medida no ve: en `Bot.event_threshold`, el tope `floor(salud máxima × 0,5)` con salud máxima impar ya no es exactamente el doble del de antes (El Chico con Trilladora: tope 17, antes 8 ×2 = 16; el Saloon curaría con 16 de salud). En 2000 partidas no cambia ningún resultado.
+Captura mirada: `check_disparo.png` (Salud 40/40 y 26/26, "Plomo: 4 de daño", registro "8 de daño ... dos veces") y `check_evento.png` (Saloon: "Cura 6 de salud, o paga 4 ... +2", "+24"); los números de dos cifras caben.
+Falta: revisión de la tarea. Tarea 7 (daño por arma).
+Commit propuesto (sin ejecutar): `feat: Spec 014 tarea 6, escala x2 de salud y daño (rules_version 18, D-157)`## Spec 014, tarea 6 (revisión): umbrales de salud del bot a src/data/
+Qué se hizo: hallazgo de la revisión (R2.1, la escala solo en `src/data/`). `ROB_ABOVE` y `HEAL_BELOW` de `src/rules/bot.lua` ya no llevan el número: leen `events.diligencia.bot_rob_above` y `events.saloon.bot_heal_below` de `src/data/run.lua` (12 los dos, el mismo valor). `tests/test_escala.lua` comprueba que los dos son múltiplos de la escala. `BURY_ABOVE` (balas, no salud) sigue en el bot.
+Archivos: src/data/run.lua, src/rules/bot.lua, tests/test_escala.lua.
+Comandos y resultado real:
+| Comando | Resultado |
+| --- | --- |
+| powershell -File Revolver\tools\check.ps1 | TODO CORRECTO; huella igual (test_huella en verde); --sim 2000 con los mismos avisos FUERA DE RANGO que en la tarea 6 (mismo valor, sin cambio de comportamiento) |
+| lovec Revolver --test | 1052 correctas, 0 fallidas, 85 archivos |
+Sin `rules_version` nueva: los números no cambian (sigue en 18). Sin captura: no toca pantalla.
+Falta: nueva revisión de la tarea. Tarea 7 (daño por arma).
+Commit propuesto (sin ejecutar): `feat: Spec 014 tarea 6, escala x2 de salud y daño (rules_version 18, D-157)`
+
+## Spec 014, tarea 7: daño por arma (damage_mod)
+Qué se hizo (R2.3 a R2.5): `damage_mod` (0 en las cuatro armas) y `damage_mod_name` (solo la Trilladora, "punta fina", que no se ve mientras valga 0; el -1 entra en la tarea 8) en `src/data/weapons.lua`, documentados en su cabecera y en la validación. `make_fighter` guarda los dos en cada combatiente, también el rival. En el efecto `damage` (`src/rules/effects.lua`) la base que toque (Punta hueca con o sin escudo) pasa a `max(1, base + damage_mod)` por impacto, antes del Rebote, la Plata, la cadena y el Saloon; `parts.base` sigue siendo el número de la bala y `parts.weapon` (con `weapon_name`) lleva lo que cambia de verdad, solo si no es 0. Quemadura, mecha, escudo, curación y el extra de Juana no cambian. `Preview` pasa `weapon` al resumen y a `plan` (con `opts.weapon` o `opts.damage_mod`; "Luego" y "Después" del duelo pasan el del combatiente); la intención del rival ya usa `Preview.current`. `Text`: "3 de daño (4 -1 punta fina)" en la previsión y "(-1 punta fina)" ("por impacto" con varios) en la línea del registro. Bot: `Bot.value(bala, arma)` escala el valor de una bala con daño en proporción a su base (para la carga, `Bot.load`), y `direct_damage` usa la misma regla.
+Archivos: src/data/weapons.lua; src/rules/duel.lua, effects.lua, preview.lua, bot.lua, validate.lua; src/ui/text.lua, duel_view.lua; tests/test_dano_arma.lua (nuevo, 15 pruebas: -1 con Plomo, Doble, Plata, Punta hueca con y sin escudo y Postas en descarga doble; nunca menos de 1; quemadura, mecha, escudo y curación sin cambio; rival; previsión igual al disparo; plan; textos; valor del bot).
+Comandos y resultado real:
+| Comando | Resultado |
+| --- | --- |
+| lovec Revolver --sim 2000 (antes de tocar nada) | 253 líneas, mismos números que tras la tarea 6 |
+| lovec Revolver --test | 1067 correctas, 0 fallidas, 86 archivos |
+| powershell -File Revolver\tools\check.ps1 | TODO CORRECTO (exit 0); huella igual; 5 arranques con RUN OK; mismos avisos FUERA DE RANGO; relación de armas 1,29; Trilladora racha 10: 10,3 % |
+| lovec Revolver --sim 2000 (después, dos veces) | 253 líneas; iguales a la de antes salvo la tabla "Balas con el bot de valores variables" |
+Comparación: con todo a 0 todo es igual que tras la tarea 6 (rachas, victorias, curva, daño por turno, relación de armas, sucesos, combos). Solo cambia la tabla del bot de valores variables, que también cambia entre las dos ejecuciones de después con el mismo código (12 líneas distintas; Plomo 159 313 y 159 389 disparos): es el orden de `pairs(Bot.VALUE)` en `Sim.run_bullets`, ya anotado en la tarea 6. No viene de esta tarea.
+Sin `rules_version` nueva: ningún número cambia (sigue en 18). Sin captura: con todo a 0 la pantalla no cambia.
+Falta: revisión de la tarea. Tarea 8 (Trilladora de 9 con el `damage_mod` aprobado).
+Commit propuesto (sin ejecutar): `feat: Spec 014 tarea 7, daño por arma (damage_mod, todo a 0)`
+## Spec 014, tarea 7 (revisión): el registro dice la base y el modificador
+Qué se hizo: hallazgo de la revisión (R2.4). La línea del registro decía "(-1 punta fina)" y la previsión "(4 -1 punta fina)". Ahora el registro también pone la base de la bala delante: "3 de daño a R (4 -1 punta fina)", con "por impacto" detrás si hay varios. La prueba del registro de `tests/test_dano_arma.lua` comprueba el daño y el paréntesis completos, no solo "-1 punta fina".
+Archivos: src/ui/text.lua, tests/test_dano_arma.lua.
+Comandos y resultado real:
+| Comando | Resultado |
+| --- | --- |
+| lovec Revolver --sim 2000 (antes: ejecución de la tarea 7 sin este cambio) | 253 líneas |
+| powershell -File Revolver\tools\check.ps1 | TODO CORRECTO (exit 0); 1067 correctas, 0 fallidas, 86 archivos |
+| lovec Revolver --sim 2000 (después) | 253 líneas; iguales a la de antes salvo la tabla "Balas con el bot de valores variables" (12 líneas, la misma diferencia que entre dos ejecuciones sin cambios, orden de `pairs(Bot.VALUE)`); igual que tras la tarea 6 |
+Sin `rules_version` nueva (sigue en 18): solo cambia un texto. Sin captura: con todo a 0 el texto no sale en una partida normal.
+Falta: nueva revisión de la tarea. Tarea 8 (Trilladora de 9 con el `damage_mod` aprobado).
+Commit propuesto (sin ejecutar): `feat: Spec 014 tarea 7, daño por arma (damage_mod, todo a 0)`
+
+## Spec 014, tarea 8: Trilladora de 9 (reglas y datos)
+Qué se hizo (R1, R9): Trilladora con `capacity` 9, `damage_mod` -1 (punta fina, D-157) y textos al día ("9 recámaras y cada disparo resuelve 3 balas seguidas."; "Se calienta: ... Punta fina: 1 de daño menos por impacto. 6 de salud menos."). El Molinero con tambor de 9: las 6 de la Spec 013 más Plomo, Fogueo y Plomo (R1.5). Hilario Hierro: con 9 recámaras su cartuchera (5 + 3) dejaba la 9 vacía; se le suma un Plomo a `extra` para que la carga de 9 salga entera de su cartuchera (R1.6, 9 de 10 balas). Sin regla nueva para la ráfaga vacía (R1.4, opción A). `layout` sigue en "circle" (la Trilladora se dibuja con el disco hasta la tarea 9). `rules_version` 19.
+Pruebas nuevas en `tests/test_trilladora_9.lua`: una ráfaga es un turno (quemadura del rival y mecha del tirador bajan 1, `turns` sube 1; R1.3); secuencia con la cartuchera inicial de El Chico (5 balas en 9): ráfaga, espera en caliente, ráfaga con un clic y recarga obligatoria en caliente (`hot`, `forced`, sin `reload_wait`), sin espera extra (R1.4); foto de la Trilladora con 6 recámaras que se guarda, se lee y se juega (7 a 9 vacías; R1.7); determinismo con 9 en los dos lados; repetición de 6 rachas con `Replay.verify` (R9).
+Pruebas puestas al día por el dato (no por la regla): capacidad 9 en `test_trilladora`, `test_weapons_rules` (la vuelta tras 9) y `test_intencion_pantalla`; El Molinero y Hilario con 9; la foto que no cabe pasa a ser la de 10 (la regla de D-146 punto 5 no cambia); `test_dano_arma` espera -1 en la Trilladora; Mecha corta de la Trilladora con el Fuego en la 9 (`test_combos_arma`); textos de la selección; teclas "1-9" y disco en `test_weapons_screen`. Las pruebas del calentón de la Spec 013 no se tocan y pasan. Huella regenerada a propósito (`--golden write`, 1213 líneas).
+Archivos: src/data/weapons.lua, rivals.lua, townsfolk.lua, versions.lua; tests/test_trilladora_9.lua (nuevo), test_trilladora.lua, test_trilladora_pantalla.lua, test_weapons_rules.lua, test_weapons_screen.lua, test_intencion_pantalla.lua, test_combos_arma.lua, test_dano_arma.lua; tests/golden/huella.txt.
+Comandos y resultado real:
+| Comando | Resultado |
+| --- | --- |
+| lovec Revolver --sim 2000 (antes) | 253 líneas, igual que tras la tarea 7 |
+| lovec Revolver --golden write | HUELLA ESCRITA (1213 líneas) |
+| lovec Revolver --test | 1072 correctas, 0 fallidas, 87 archivos |
+| powershell -File Revolver\tools\check.ps1 | TODO CORRECTO (exit 0); avisos FUERA DE RANGO (curva, PvP) |
+| lovec Revolver --char chico --weapon gatling --seed 3 --frames 30 --shot | RUN OK; captura mirada: disco de 9 con 5 balas, "Teclado: 1-9" |
+`--sim 2000` antes y después (sin ajustar nada):
+| Medida | Antes | Después |
+| --- | --- | --- |
+| Relación de medianas entre armas | 1,29 | 1,71 (mejor El Chico/Recortada 12, peor El Predicador/Revólver 7) |
+| Trilladora, daño por turno (x revólver) | 6,86 (1,53) | 5,65 (1,21) |
+| Trilladora, turnos por duelo | 4,7 | 6,0 |
+| Trilladora, calentones: recarga / espera | 44,3 / 55,7 % | 32,6 / 67,4 % |
+| Medianas Trilladora (Chico, Tahúr, Viuda, Juana, Predicador) | 9, 9, 8, 8, 8 | 9, 9, 9, 11, 9 |
+| Revólver, llega al duelo 10 (Chico, Tahúr, Viuda, Juana, Predicador) | 52,0; 27,2; 27,0; 27,9; 26,7 % | 74,1; 47,3; 53,5; 49,6; 44,2 % |
+| Revólver, duelos 1 a 3 y jefe 1 | — | iguales |
+| Desbloqueo de la Trilladora | 10,3 % | 17,0 % |
+| Tope PvP, El Predicador/Recortada | 20,6 % | 23,4 % (máx. 10) |
+| Mecha corta de la Trilladora (jugador, cada 100 duelos) | 12,7 | 7,6 |
+Lectura: la curva del revólver sube solo desde el tramo 3 porque El Molinero (rival del tramo 3, 30 de salud) pega menos con la punta fina y lleva un Fogueo; R1.5 deja su salud para la medida (R8, tarea 13). La Trilladora queda dentro de R7.1 de la Spec 013 (1,21 veces y 6,0 turnos). Sin ajustar: es para la tarea 13.
+Falta: revisión de la tarea. Tarea 9 (dibujo propio).
+Commit propuesto (sin ejecutar): `feat: Spec 014 tarea 8, Trilladora de 9 con punta fina (rules_version 19, D-156)`
+
+## 2026-12-19 - Spec 014, tarea 9: Trilladora, dibujo propio (R3)
+Qué se hizo (solo pantalla, sin `rules_version`, la huella no se toca): `layout = "gatling"` en `src/data/weapons.lua` (y en `validate.lua`); corona de 9 recámaras en 3 grupos de 3 en la carga y en el duelo, con marca de la ráfaga y aspecto en turno caliente. La pantalla elige el dibujo por `layout`, no por capacidad: `"circle"` de 6 sigue siendo el revólver y `"circle"` de otra capacidad, el disco.
+- `src/ui/gatling.lua` (nuevo, sin `love.*`): ángulo de cada recámara (grupos fijos 1-3, 4-6, 7-9; el tambor gira entero con la del puntero arriba), marca de la ráfaga a partir de `index_ahead(0..shots_per_fire-1)`, ranuras entre grupos y puntos del arco.
+- Una sola función de geometría compartida: no. Las dos pantallas tienen medidas y tipos distintos (la carga usa recámaras de 38 px y números fuera; el duelo, de 26 px y números dentro), así que cada una conserva su `make_geo` / `drum_geo` y comparten solo los ángulos (`gatling.lua`). Con el revólver, la recortada y la carabina las posiciones son las de antes (prueba con los números de antes).
+- Carga (`load_view.lua`): `kind = "gatling"`, radio 76, números a R+36, cuerpo con ranuras entre grupos, cañones del eje a cada recámara, cubo central y arco dorado por fuera de las recámaras 1 a 3 (las `index_ahead(0..2)` de un tambor recién cargado).
+- Duelo (`duel_view.lua`): `kind = "gatling"` (radio 47, recámaras pequeñas), arco por fuera de las recámaras de `index_ahead(0..2)` del tambor mostrado, **solo si se ven las tres** (en el rival, solo cuando su intención las enseña; con su turno caliente no hay arco). Turno caliente (R3.4): el cubo pasa a rojo apagado, el cuerpo se tiñe y sale humo por las ranuras entre grupos (`hot_age` en la vista, entra en 0,35 s; sin partículas externas), junto al sello "CALIENTE". Colores nuevos en `src/data/palette.lua`: `sello_osc` y `brasa`.
+- Selección: la ficha del arma solo tiene texto ("9 recámaras"), no dibuja el tambor; no hay geometría que cambiar. Sin tocar.
+- R3.5 (números, cordón de combos, marca de la Cuenta atrás y arrastre en la carga): salen del mismo código que el disco; la prueba de la carga con cada arma sigue en verde. Sin captura de un combo con la Trilladora en esta tarea.
+Archivos: `src/ui/gatling.lua` (nuevo), `src/ui/load_view.lua`, `src/ui/duel_view.lua`, `src/data/weapons.lua`, `src/data/palette.lua`, `src/rules/validate.lua`; `tests/test_corona.lua` (nuevo), `tests/test_weapons_screen.lua` (la Trilladora pasa de `disk` a `gatling`).
+Comandos y resultado real:
+| Comando | Resultado |
+| --- | --- |
+| lovec Revolver --test | 1079 correctas, 0 fallidas, 88 archivos (7 pruebas nuevas en `test_corona.lua`: geometría del revólver igual que antes, el layout manda y no la capacidad, 9 recámaras en 3 grupos, marca = `index_ahead(0..2)` con cualquier puntero, el tambor gira entero, arcos). Un fallo intermedio de `test_sin_colores_sueltos_en_ui` (colores con números) corregido con colores de paleta |
+| powershell -File Revolver\tools\check.ps1 | TODO CORRECTO (exit 0); mismos avisos FUERA DE RANGO de antes (curva, PvP) |
+| `--char chico --weapon gatling --seed 3 --frames 60` | `carga.png`, RUN OK; leída: corona de 9 con ranuras entre grupos, cubo central, arco dorado sobre 1 a 3, números fuera |
+| igual con `--keys space --frames 200` | `duelo_frio.png`, RUN OK; leída: corona, arco sobre 1 a 3 junto al puntero |
+| igual con `--keys space,wait,wait,space,wait --frames 600` | `turno_caliente.png`, RUN OK; leída: sello CALIENTE, cubo rojo, tinte y humo en las ranuras, arco sobre 4 a 6 |
+| igual con `--duel 9 --keys space,wait,space,wait,wait --frames 700` | `con_molinero.png`, RUN OK; leída: las dos coronas calientes, rival sin arco (su intención es esperar) |
+| igual con `--duel 9 --keys space --frames 300` | `con_molinero_frio.png`, RUN OK; leída: corona rival con arco sobre las 3 recámaras de su intención (4 a 6 reveladas), el resto con "?" |
+Capturas en `.agents\tasks\spec-014\task-9\` (las de antes, con el disco, en `antes\`).
+Visto en las capturas y sin tocar: la etiqueta "x2" de El Chico queda pegada al número de la recámara 1 cuando esta cae a un lado de la corona; el sello "CALIENTE" tapa la línea "Tu Dinamita..." bajo la salud (ya pasaba con el disco). Los números 7, 8 y 9 de la carga y el duelo se leen, pero están juntos en el lado izquierdo.
+Falta: revisión de la tarea. Siguiente: tarea 10 (rarezas: datos y sorteo).
+Commit propuesto (sin ejecutar): `feat: Spec 014 tarea 9, dibujo propio de la Trilladora (corona de 3 grupos, marca de ráfaga y humo en caliente)`
+
+## 2026-12-19 - Spec 014, tarea 9 (corrección de la revisión): ficha de la selección con el layout
+Hallazgo (crítico): la ficha del arma en la selección solo tenía texto y no dibujaba la geometría por `layout` (tasks.md tarea 9, design.md "Texto de la selección"). La entrada anterior decía "no hay geometría que cambiar": era un error. Ninguna decisión de DECISIONES.md lo contradice.
+Qué se hizo (solo pantalla, sin `rules_version`): dibujo pequeño del tambor a la derecha de cada ficha, con el mismo `layout` que la carga y el duelo. Círculo (revólver, 6 puntos repartidos igual), corona (Trilladora: 9 puntos en 3 grupos de 3 con huecos y un cubo en el centro, con los mismos ángulos de `Gatling.slot_angle`) y fila (Recortada y Carabina). `Gatling.icon_points` (cálculo puro, `src/ui/gatling.lua`), `Select.tile_icon` y `Select.ICON` (`src/ui/select.lua`). El color sigue a la ficha (tinta, o sello si está elegida); las fichas bloqueadas siguen con su texto de racha.
+Prueba nueva: `test_la_ficha_de_la_seleccion_usa_el_layout` en `tests/test_corona.lua` (revólver con reparto igual, Trilladora con 9 puntos en 3 grupos con hueco mayor entre grupos, dentro de la ficha y sin solapar, círculo y corona se distinguen, fila a la misma altura).
+Archivos: `src/ui/gatling.lua`, `src/ui/select.lua`, `tests/test_corona.lua`.
+Comandos y resultado real:
+| Comando | Resultado |
+| --- | --- |
+| lovec Revolver --test | 1080 correctas, 0 fallidas, 88 archivos |
+| powershell -File Revolver\tools\check.ps1 | TODO CORRECTO (exit 0); mismos avisos FUERA DE RANGO de antes (curva, PvP) |
+| lovec Revolver --savefile cap014_t9.txt --keys space,space,r --frames 60 --shot (guardado con `best.viuda=10`) | RUN OK; `seleccion.png` leída: las cuatro fichas con su dibujo, corona de la Trilladora con cubo y grupos, en rojo por estar elegida |
+| las cuatro capturas de la tarea (`--char chico --weapon gatling --seed 3`, mismas teclas que antes) | RUN OK; `carga.png`, `duelo_frio.png`, `turno_caliente.png`, `con_molinero.png` regeneradas y leídas, sin cambios respecto a la entrada anterior |
+Capturas en `.agents\tasks\spec-014\task-9\`.
+Visto y sin tocar: en `seleccion.png` la línea "Inconveniente" de la Trilladora sale por el borde derecho ("1 de daño" cortado; la punta fina de la tarea 8 la alargó). Falta: nueva revisión. Siguiente: tarea 10.
+Commit propuesto (sin ejecutar): `fix: Spec 014 tarea 9, dibujo del tambor por layout en las fichas de la selección`## 2026-12-19 - Spec 014, tarea 10: rarezas, datos y sorteo (R4.1 a R4.6)
+Qué se hizo (`rules_version` 20, D-159): `src/data/rarities.lua` con `order`, las 4 rarezas (Común 55, Poco común 28, Rara 14, Legendaria 3; R4.2) y `boss_weights` (30 / 30 / 28 / 12; R4.6). `rarity` en cada bala de `src/data/bullets.lua` con el reparto de R4.3 (Plomo y Fogueo sin rareza). `Events.draw(count, rng, extra, weights)`: el grupo se arma igual (`reward_pool` y luego `extra`), cada bala pesa lo que pesa su rareza y, por cada bala ofrecida, una tirada `rng:random(suma de los pesos que quedan)` y se quita la elegida: `min(count, tamaño del grupo)` tiradas, como antes. Una bala con peso 0 no entra en el grupo (así el peso 0 quita la rareza sin tiradas vacías). `Events.normal_weights()` da los pesos normales; vendedor y diligencia los usan (sin balas de arma, R4.5 sin cambio). En `run.lua`, la recompensa de un jefe y el botín de un Most Wanted pasan `Rarities.boss_weights`. Validación (R5.7): rareza que no existe en `rarities.lua`, bala de `reward_pool` o `weapon_pool` sin `rarity`, y nombre y peso de cada rareza y de `boss_weights`, con su mensaje.
+Pruebas nuevas en `tests/test_rarezas.lua`: datos y reparto; mismo número de tiradas (contadas con un generador que cuenta) con pesos normales y de jefe, con cada arma, en la recompensa, el vendedor y la diligencia; balas distintas en una oferta; con 100 000 sorteos cada bala y cada rareza quedan a menos de 1 punto de su peso en el grupo (normales y de jefe); peso 0 quita la Dinamita; balas de arma solo con su arma y nunca en vendedor ni diligencia; la recompensa del jefe (duelo 5) y del Most Wanted llaman con `boss_weights` y las demás con los normales; validación de una rareza mala y de una bala sin rareza. Las pruebas de la Spec 012 sobre ofertas (`test_balas_arma_oferta.lua`, `test_opponents.lua`, `test_pvp.lua`) pasan sin tocarlas. Huella regenerada a propósito (`--golden write`, 827 líneas): cambian las balas ofrecidas.
+Archivos: `src/data/rarities.lua` (nuevo), `src/data/bullets.lua`, `src/data/versions.lua`, `src/rules/events.lua`, `src/rules/run.lua`, `src/rules/validate.lua`; `tests/test_rarezas.lua` (nuevo); `tests/golden/huella.txt`.
+Comandos y resultado real:
+| Comando | Resultado |
+| --- | --- |
+| lovec Revolver --test (antes de la huella) | 1088 correctas, 2 fallidas: solo `test_huella` (cambio esperado de las ofertas) |
+| lovec Revolver --golden write | HUELLA ESCRITA (827 líneas) |
+| powershell -File Revolver\tools\check.ps1 | TODO CORRECTO (exit 0); pruebas 1090 correctas, 0 fallidas, 89 archivos; 5 arranques con RUN OK; avisos FUERA DE RANGO (curva, relación de armas, desbloqueo de la Trilladora) |
+| & "C:\Program Files\LOVE\lovec.exe" Revolver --sim 2000 (dentro de check.ps1; "antes" en una copia temporal con el `Events.draw` de antes) | resumen abajo |
+`--sim 2000` antes (tarea 9, sin rarezas) y después (sin ajustar nada):
+| Medida | Antes | Después |
+| --- | --- | --- |
+| Dinamita ofrecida / elegida (revólver, 5 personajes) | 19 634 / 67,0 % | 2 003 / 65,1 % |
+| Punta hueca ofrecida (revólver) | 19 667 | 7 279 |
+| Fuego, Rebote, Doble ofrecidas (revólver) | 20 001; 19 409; 19 732 | 21 551; 21 150; 21 787 |
+| Trébol ofrecido (revólver) | 19 259 | 7 333 |
+| Mecha corta del jugador con revólver (cada 100 duelos) | 78,3 | 24,3 |
+| Revólver, gana el duelo 1 (5 personajes) | 93,4; 87,8; 92,3; 98,2; 89,3 % | iguales |
+| Revólver, pasa el jefe 1 (Chico, Tahúr, Viuda, Juana, Predicador) | 79,2; 55,6; 65,0; 68,4; 56,3 % | 46,2; 26,9; 31,7; 31,9; 28,1 % |
+| Revólver, llega al duelo 10 | 74,1; 47,3; 53,5; 49,6; 44,2 % | 26,5; 9,2; 13,3; 9,9; 11,8 % |
+| Relación de medianas entre armas | 1,71 | 2,25 (mejor El Chico/Trilladora 9, peor El Chico/Revólver 4), FUERA DE RANGO |
+| Trilladora, daño por turno (x revólver) y turnos por duelo | 1,21; 6,0 | 1,36; 6,5 |
+| Desbloqueo de la Trilladora (racha 10 con revólver) | 17,0 % | 2,2 %, FUERA DE RANGO |
+Lectura: el sorteo hace lo que pide R4.4; el bot elige la Dinamita casi igual de a menudo, pero se le ofrece 10 veces menos, y el revólver depende de ella (Mecha corta). La curva del revólver baja a partir del jefe 1; el duelo 1 no cambia. No se ajusta aquí: los pesos y el reparto son palancas de la tarea 13 (R8.2).
+Sin pantalla: las tarjetas todavía no muestran la rareza (tarea 11).
+Falta: revisión de la tarea. Siguiente: tarea 11 (rarezas en pantalla).
+Commit propuesto (sin ejecutar): `feat: Spec 014 tarea 10, rarezas de bala y sorteo con pesos (rules_version 20, D-159)`
+
+## Spec 014, tarea 11: rarezas en pantalla
+
+Qué se hizo: cada tarjeta de bala de la recompensa (normal, de jefe de 4 balas y botín de Most Wanted), del vendedor y de la diligencia lleva el marco de su rareza y su nombre bajo el de la bala, en su color. Común, marco gris pardo de 1 px; Poco común, verde de 2 px; Rara, azul de 2 px; Legendaria, naranja de 3 px. Con el ratón encima o elegida, el borde sigue siendo el rojo de sello y la rareza queda en una línea fina por dentro. Con la tarjeta apagada (paso de descarte) el marco es el apagado de siempre. El nombre sale de `src/data/rarities.lua` (`Text.rarity_name`); la rareza de una bala, de `bullets.lua` (`Text.bullet_rarity`; Plomo y Fogueo no llevan). Sin `rules_version`: no se tocan reglas ni números.
+
+Archivos: `src/data/palette.lua` (4 colores `rareza_<id>`), `src/ui/text.lua`, `src/ui/style.lua` (`rarity_color`, `RARITY_WIDTH`, `rarity_card`), `src/ui/reward.lua` (`card_text` compartido, tarjetas de 100 a 108 de alto, botón a `r.h - 24`), `src/ui/event_view.lua` (usa `Reward.card_text` en las balas; tarjetas de 100 a 102, botón a `r.h - 19`), `main.lua` (`--offer a,b,c`, solo capturas: cambia las balas ofrecidas en la recompensa, el vendedor o la diligencia sin tocar la partida), `tests/test_rarezas_pantalla.lua` (nuevo, 4 casos).
+
+Diseño: la línea de rareza ocupa 12 px bajo el nombre y la descripción baja de y+30 a y+40 (y+42 en tarjeta estrecha). La primera versión (alto 100, botón a y+74) dejaba la tercera línea de Fuego, Plata y Postas debajo del botón (visto en la captura); por eso las tarjetas crecen 8 px en la recompensa y 2 en el evento. La prueba mide la última línea con el alto real de la fuente (16 px), no con el paso entre líneas (12 px). Las tarjetas que no son balas (Curarte, Asaltarla, etc.) no cambian de contenido.
+
+Pruebas: cada rareza tiene nombre (el de los datos) y color distinto en la paleta y grosor de marco; cada bala de las ofertas dice su rareza; el nombre de la rareza cabe a lo ancho y las descripciones de las 13 balas (3 líneas como mucho) acaban antes del botón en tarjetas de 3 y de 4, en la recompensa y en el evento; las tarjetas acaban antes de la cartuchera (y = 192).
+
+Comandos y resultado real:
+| Comando | Resultado |
+| --- | --- |
+| lovec Revolver --test | 1094 correctas, 0 fallidas, 90 archivos |
+| `powershell -File Revolver\tools\check.ps1` (1.º) | exit 1: pruebas 1094/0, 5 arranques con RUN OK, pero la simulación dio `ERROR: src/rules/bot.lua:280: el duelo del bot no termina` (en `Sim.run_bullets` > `Bot.with_values`, tras imprimir el informe de armas) |
+| lovec Revolver --sim 2000 (solo, justo después) | exit 0, sin error |
+| `powershell -File Revolver\tools\check.ps1` (2.º, mismo árbol) | TODO CORRECTO (exit 0): 1094 correctas, 0 fallidas, 90 archivos; 5 arranques con RUN OK; avisos FUERA DE RANGO de siempre (curva, relación de armas 2,25, desbloqueo de la Trilladora 2,2 %, de la tarea 10) |
+| capturas (`lovec Revolver --frames 40 --shot ... --savefile t11-save.txt`) | 7 PNG en `.agents/tasks/spec-014/task-11/`, leídos |
+
+Fallo intermitente sin explicar: el primer `check.ps1` terminó en "el duelo del bot no termina" en la parte de `--sim` que prueba valores del bot, y no se repitió ni con `--sim 2000` solo ni con el segundo `check.ps1`. Esta tarea no toca reglas, bot ni datos, así que no la causa; queda anotado por si vuelve a salir (posible partida del bot con todos los tambores muertos, como la de la línea 521 de esta bitácora, o un orden de `pairs`).
+
+Capturas (`.agents/tasks/spec-014/task-11/`): `recompensa-comun-poco-rara.png` (Fuego, Lazo, Punta hueca), `recompensa-legendaria.png` (Whisky, Plata, Dinamita), `recompensa-jefe-cuatro-rarezas.png` (Whisky, Plata, Postas, Dinamita en las 4 tarjetas estrechas, con `--offer` sobre la recompensa real del duelo 5), `recompensa-jefe-natural.png` (las 4 balas que salieron del sorteo), `vendedor.png`, `vendedor-elegida.png` (tarjeta elegida con borde rojo y línea de rareza por dentro) y `diligencia.png` (con la tarjeta "Asaltarla" sin rareza). Todos los textos caben y se leen; la tercera línea de las descripciones largas acaba justo encima del botón.
+
+Qué falta: revisión de la tarea. La rareza no se ve en la selección ni en la cartuchera, y el estado "tarjeta apagada" (paso de descarte con la cartuchera llena) no se ha capturado. El usuario debería mirar si la diferencia de color entre Común (gris pardo) y el borde de siempre se nota, y si el naranja de Legendaria se lee bien.
+Commit propuesto (sin ejecutar): `feat: Spec 014 tarea 11, marco y nombre de la rareza en recompensa, vendedor y diligencia (sin rules_version)`
+
+## Spec 014, tarea 11 (revisión 1): las tarjetas apagadas conservan la rareza
+
+Hallazgo (`.agents/tasks/spec-014/task-11/review.json`, importante): `Style.rarity_card` dibujaba el marco apagado genérico con `dim` y `Reward.card_text` pintaba el nombre de la rareza en `papel_quemado`, en el paso de descarte y en las balas ya cambiadas del vendedor. R4.7 pide el nombre y el color del marco en cada tarjeta; D-159 no aprueba esa excepción. Ninguna decisión de `DECISIONES.md` lo contradice, así que se corrige.
+
+Qué se hizo: `Style.rarity_card(r, rarity, lit)` ya no recibe `dim` y dibuja siempre el marco de la rareza (o el borde de sello con la línea de rareza por dentro si está elegida o con el ratón encima). `Reward.card_text` pinta siempre el nombre de la rareza con su color. La tarjeta apagada se sigue notando por el cartucho, el título, la descripción y el botón en tono apagado.
+
+Archivos: `src/ui/style.lua`, `src/ui/reward.lua`, `src/ui/event_view.lua` (quitan `dim` de la llamada), `tests/test_rarezas_pantalla.lua` (caso nuevo `test_la_tarjeta_apagada_conserva_marco_y_nombre_de_su_rareza`: con un `love.graphics` falso que anota el color de cada rectángulo y cada texto, comprueba para las 4 rarezas, con y sin `dim`, que el marco y el nombre llevan el color de la rareza; falla con el código anterior), `main.lua` (`--add` también vale con `--duel`, solo capturas: llena la cartuchera para ver el descarte).
+
+Comandos y resultado real:
+| Comando | Resultado |
+| --- | --- |
+| lovec Revolver --test | 1095 correctas, 0 fallidas, 90 archivos |
+| `powershell -File Revolver\tools\check.ps1` (1.º) | exit 1: la simulación falló en `src/rules/bot.lua:280: el duelo del bot no termina` (por `Sim.run_bullets` > `Bot.with_values`, igual que en la primera pasada de la tarea 11) |
+| `powershell -File Revolver\tools\check.ps1` (2.º, mismo árbol) | TODO CORRECTO (exit 0): 1095 correctas, 0 fallidas, 90 archivos; 5 arranques con RUN OK; avisos FUERA DE RANGO de la tarea 10 sin cambio |
+| capturas (`lovec Revolver ... --frames 40 --shot ... --savefile t11-save.txt`) | 9 PNG en `.agents/tasks/spec-014/task-11/`, leídos |
+
+Fallo intermitente: ya es la segunda vez que el primer `check.ps1` de la tarea falla así y el segundo pasa sin tocar nada en reglas, bot ni datos. No lo causa la pantalla. Falta encontrar qué partida del bot no termina (propuesta: tarea aparte, con la semilla impresa al fallar).
+
+Capturas nuevas o regeneradas (`.agents/tasks/spec-014/task-11/`): `recompensa-descarte.png` (cartuchera de 10 de 10, Fuego elegida con borde rojo; Lazo y Punta hueca apagadas con marco verde y azul y su nombre de rareza), `vendedor-usada-apagadas.png` (Lazo "Cambiada": marco verde y "Poco común" en verde con el título apagado). Regeneradas con el código nuevo: `recompensa-comun-poco-rara.png`, `recompensa-legendaria.png`, `recompensa-jefe-cuatro-rarezas.png`, `recompensa-jefe-natural.png`, `vendedor.png`, `vendedor-elegida.png` y `diligencia.png`.
+
+Observación sin tocar: en la recompensa la descripción sale en minúscula ("cura 4 de salud.") y en el vendedor y la diligencia en mayúscula ("Cura 4 de salud."). Viene de antes de esta tarea.
+
+Qué falta: nueva revisión. Sin `rules_version`.
+Commit propuesto (sin ejecutar): `feat: Spec 014 tarea 11, marco y nombre de la rareza en recompensa, vendedor y diligencia (sin rules_version)`
+## Spec 014, tarea 12: informe de la simulación (R4.8, R7.2, R8)
+Qué se hizo: --sim imprime una sección nueva, Sim.format_spec014, con lo que pide "Bot y simulación" de design.md: (1) daño por impacto medio por arma (impactos del jugador, daño bruto antes del escudo, % de impactos con damage_mod y modificador medio), para ver la punta fina; (2) ofertas y elecciones por rareza por cada 100 ofertas del bot, por arma y en total, con los pesos y el % de las ofrecidas que el bot elige; (3) para las armas con calentón (hoy la Trilladora), el reparto de los turnos del jugador: ráfaga, espera, recarga en caliente voluntaria, recarga obligatoria (y cuántas en caliente) y recarga en frío. No cambia reglas, números ni heurísticas del bot: solo cuenta eventos que ya salían. Sin rules_version; la huella de tests/golden/ sigue igual (no se regeneró).
+Cómo se cuenta (Bot.play_run): impacto = evento damage al rival sin cause tras un fire del jugador y sin dodged; oferta = una pantalla de recompensa del bot (no se cuenta con el bot aleatorio, como las ofrecidas por bala); el tipo de turno es la primera acción del turno propio (fire, wait o reload), de modo que La Viuda, que recarga gratis y sigue disparando, no cuenta dos veces. La recarga gratis del Cierre (free) no es primera acción. La rareza de cada bala sale de src/data/bullets.lua; el informe no nombra ningún id de bala ni arma.
+Archivos: src/rules/bot.lua (contadores nuevos en stats: offers, impacts, impact_damage, impact_modded, impact_weapon, fire_turns, reload_hot, reload_forced, reload_forced_hot, reload_cold), src/rules/sim.lua (los pasa a detail y format_spec014), main.lua (imprime la sección tras la de la Spec 013), tests/test_sim_informe.lua (2 casos nuevos con 20 partidas por personaje y arma: secciones, armas, rarezas, sin 
+an ni inf; y totales que cuadran: impactos con modificador, signo del modificador, tipos de turno como mucho player_turns, sin calentón fuera de la Trilladora, ofertas y elecciones por rareza).
+Sin cambios que contradigan decisiones: no hay hallazgos de revisión en esta tarea.
+Comandos y resultado real:
+| Comando | Resultado |
+| --- | --- |
+| lovec Revolver --test (1.º) | 2 fallos de mi prueba: tipos de turno 1187 de 1049 con La Viuda (la recarga obligatoria gratis de La Viuda sigue el turno y se contaba dos veces; se pasó a contar la primera acción del turno) y un caso con 0 partidas que no pide la tarea (se quitó) |
+| lovec Revolver --test (2.º) | 1097 correctas, 0 fallidas, 90 archivos |
+| lovec Revolver --sim 2000 | exit 0, 2 min 23 s, 270 líneas, sin 
+an, inf ni error (salida completa abajo) |
+| powershell -File Revolver\tools\check.ps1 | exit 0, a la primera (2 min 57 s): 1097 correctas, 0 fallidas, 90 archivos; 5 arranques con RUN OK; mismos avisos FUERA DE RANGO que antes (curva del revólver, relación de armas 2,25, desbloqueo de la Trilladora 2,2 %) |
+Lectura rápida del informe nuevo (para la tarea 13, sin ajustar): daño por impacto, Revólver 3,54, Recortada 2,81 (0,79 veces), Carabina 3,60, Trilladora 2,57 (0,73 veces; el 98,7 % de sus impactos lleva el -1). Por cada 100 ofertas del bot salen 221 Común, 53,5 Poco común, 31,4 Rara y 4,5 Legendaria (hasta 3 balas por oferta) y el bot elige 64,4, 7,7, 5,4 y 4,5: la Dinamita (Legendaria) se elige siempre que sale. Trilladora, 587 719 turnos: ráfaga 56,1 %, espera 27,8 %, recarga en caliente voluntaria 8,9 %, recarga obligatoria 7,2 % (casi todas en caliente, 41 929 de 42 051) y ninguna recarga en frío.
+Salida de --sim 2000 (árbol de esta tarea, igual que la de check.ps1; la sección nueva está hacia el final, antes de las balas con valores variables):
+~~~text
+Personaje / arma            Partidas Racha media Racha máx. Turnos/part.    Daño/turno Daño recib.
+El Chico / Revólver           2000        5.84          25         51.2           4.21        156.2
+  gana duelo 1: 93.4%   gana duelo 2: 88.0%
+  turnos/duelo: 7.5   recargas/duelo: 0.77   mayor daño en un disparo: 20 (punta_hueca, semilla 83)
+  racha mediana: 4.0   pasa del primer jefe (duelo 5): 46.2%   rachas de más de 20: 0.1%   más derrotas en el duelo 5 (782)
+El Tahúr / Revólver          2000        4.14          15         45.9           3.34        133.5
+  gana duelo 1: 87.8%   gana duelo 2: 75.6%
+  turnos/duelo: 8.9   recargas/duelo: 1.10   mayor daño en un disparo: 14 (punta_hueca, semilla 1421)
+  racha mediana: 4.0   pasa del primer jefe (duelo 5): 26.9%   rachas de más de 20: 0.0%   más derrotas en el duelo 5 (843)
+La Viuda / Revólver           2000        4.72          19         47.7           3.64        138.4
+  gana duelo 1: 92.3%   gana duelo 2: 83.3%
+  turnos/duelo: 8.3   recargas/duelo: 1.08   mayor daño en un disparo: 14 (plata, semilla 192)
+  racha mediana: 4.0   pasa del primer jefe (duelo 5): 31.7%   rachas de más de 20: 0.0%   más derrotas en el duelo 5 (959)
+Juana Desastre / Revólver     2000        5.08          13         53.7           3.40        136.3
+  gana duelo 1: 98.2%   gana duelo 2: 96.6%
+  turnos/duelo: 8.8   recargas/duelo: 1.04   mayor daño en un disparo: 14 (plata, semilla 192)
+  racha mediana: 4.0   pasa del primer jefe (duelo 5): 31.9%   rachas de más de 20: 0.0%   más derrotas en el duelo 5 (1230)
+El Predicador / Revólver      2000        4.44          13         43.9           3.77        128.5
+  gana duelo 1: 89.3%   gana duelo 2: 81.4%
+  turnos/duelo: 8.1   recargas/duelo: 0.89   mayor daño en un disparo: 14 (plata, semilla 192)
+  racha mediana: 4.0   pasa del primer jefe (duelo 5): 28.1%   rachas de más de 20: 0.0%   más derrotas en el duelo 5 (972)
+El Chico / Recortada           2000        8.55          28         53.0           6.06        178.0
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 5.5   recargas/duelo: 2.27   mayor daño en un disparo: 24 (punta_hueca, semilla 1421)
+  racha mediana: 8.0   pasa del primer jefe (duelo 5): 66.5%   rachas de más de 20: 1.6%   más derrotas en el duelo 5 (666)
+El Tahúr / Recortada          2000        6.37          28         50.1           4.68        158.0
+  gana duelo 1: 100.0%   gana duelo 2: 99.6%
+  turnos/duelo: 6.8   recargas/duelo: 2.92   mayor daño en un disparo: 14 (punta_hueca, semilla 91)
+  racha mediana: 4.0   pasa del primer jefe (duelo 5): 42.4%   rachas de más de 20: 0.4%   más derrotas en el duelo 5 (1083)
+La Viuda / Recortada           2000       10.37          43         55.0           7.41        190.6
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 4.8   recargas/duelo: 3.52   mayor daño en un disparo: 14 (punta_hueca, semilla 91)
+  racha mediana: 8.0   pasa del primer jefe (duelo 5): 73.9%   rachas de más de 20: 9.9%   más derrotas en el duelo 5 (520)
+Juana Desastre / Recortada     2000        5.47          21         43.7           4.52        120.4
+  gana duelo 1: 100.0%   gana duelo 2: 99.7%
+  turnos/duelo: 6.8   recargas/duelo: 2.92   mayor daño en un disparo: 14 (punta_hueca, semilla 91)
+  racha mediana: 4.0   pasa del primer jefe (duelo 5): 33.5%   rachas de más de 20: 0.1%   más derrotas en el duelo 5 (1208)
+El Predicador / Recortada      2000        6.41          25         45.9           5.18        144.2
+  gana duelo 1: 100.0%   gana duelo 2: 98.2%
+  turnos/duelo: 6.2   recargas/duelo: 2.63   mayor daño en un disparo: 14 (punta_hueca, semilla 91)
+  racha mediana: 4.0   pasa del primer jefe (duelo 5): 48.9%   rachas de más de 20: 0.1%   más derrotas en el duelo 5 (954)
+El Chico / Carabina            2000        7.11          21         52.0           4.89        166.7
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 6.4   recargas/duelo: 0.51   mayor daño en un disparo: 20 (punta_hueca, semilla 40)
+  racha mediana: 8.0   pasa del primer jefe (duelo 5): 70.5%   rachas de más de 20: 0.1%   más derrotas en el duelo 5 (590)
+El Tahúr / Carabina           2000        5.93          12         54.9           3.89        167.4
+  gana duelo 1: 100.0%   gana duelo 2: 99.8%
+  turnos/duelo: 7.9   recargas/duelo: 0.82   mayor daño en un disparo: 14 (plata, semilla 192)
+  racha mediana: 4.0   pasa del primer jefe (duelo 5): 47.3%   rachas de más de 20: 0.0%   más derrotas en el duelo 5 (1045)
+La Viuda / Carabina            2000        5.53          13         51.4           3.90        149.4
+  gana duelo 1: 100.0%   gana duelo 2: 99.9%
+  turnos/duelo: 7.9   recargas/duelo: 0.61   mayor daño en un disparo: 14 (plata, semilla 192)
+  racha mediana: 4.0   pasa del primer jefe (duelo 5): 38.1%   rachas de más de 20: 0.0%   más derrotas en el duelo 5 (1224)
+Juana Desastre / Carabina      2000        6.24          12         56.1           3.96        148.9
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 7.7   recargas/duelo: 0.75   mayor daño en un disparo: 14 (plata, semilla 192)
+  racha mediana: 7.0   pasa del primer jefe (duelo 5): 55.6%   rachas de más de 20: 0.0%   más derrotas en el duelo 5 (886)
+El Predicador / Carabina       2000        7.10          19         54.5           4.72        170.9
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 6.7   recargas/duelo: 0.54   mayor daño en un disparo: 14 (plata, semilla 192)
+  racha mediana: 8.0   pasa del primer jefe (duelo 5): 69.8%   rachas de más de 20: 0.0%   más derrotas en el duelo 10 (637)
+El Chico / Trilladora          2000        8.06          19         56.4           5.17        161.3
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 6.2   recargas/duelo: 1.04   mayor daño en un disparo: 14 (punta_hueca, semilla 287)
+  racha mediana: 9.0   pasa del primer jefe (duelo 5): 75.6%   rachas de más de 20: 0.0%   más derrotas en el duelo 10 (680)
+El Tahúr / Trilladora         2000        7.96          21         61.6           4.69        174.2
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 6.9   recargas/duelo: 1.26   mayor daño en un disparo: 13 (plata, semilla 1522)
+  racha mediana: 8.0   pasa del primer jefe (duelo 5): 71.0%   rachas de más de 20: 0.1%   más derrotas en el duelo 10 (629)
+La Viuda / Trilladora          2000        6.34          19         51.9           4.41        142.1
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 7.1   recargas/duelo: 0.95   mayor daño en un disparo: 13 (plata, semilla 1291)
+  racha mediana: 7.0   pasa del primer jefe (duelo 5): 51.7%   rachas de más de 20: 0.0%   más derrotas en el duelo 5 (950)
+Juana Desastre / Trilladora    2000       10.27          28         73.0           5.17        156.3
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 6.5   recargas/duelo: 0.98   mayor daño en un disparo: 13 (plata, semilla 1522)
+  racha mediana: 9.0   pasa del primer jefe (duelo 5): 96.5%   rachas de más de 20: 2.8%   más derrotas en el duelo 10 (524)
+El Predicador / Trilladora     2000        8.21          23         53.9           5.54        155.6
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 5.9   recargas/duelo: 0.93   mayor daño en un disparo: 13 (plata, semilla 1522)
+  racha mediana: 9.0   pasa del primer jefe (duelo 5): 73.7%   rachas de más de 20: 0.1%   más derrotas en el duelo 10 (813)
+Comparación con el bot aleatorio (mismas semillas):
+  Personaje / arma                 Media bot     Media azar      Mediana bot     Mediana azar
+  El Chico / Revólver                  5.84           2.63              4.0              2.0
+  El Tahúr / Revólver                 4.14           1.30              4.0              1.0
+  La Viuda / Revólver                  4.72           2.46              4.0              2.0
+  Juana Desastre / Revólver            5.08           5.09              4.0              5.0
+  El Predicador / Revólver             4.44           1.91              4.0              2.0
+  El Chico / Recortada                  8.55           5.82              8.0              4.0
+  El Tahúr / Recortada                 6.37           2.31              4.0              2.0
+  La Viuda / Recortada                 10.37           6.97              8.0              7.0
+  Juana Desastre / Recortada            5.47           4.50              4.0              4.0
+  El Predicador / Recortada             6.41           2.64              4.0              3.0
+  El Chico / Carabina                   7.11           4.06              8.0              4.0
+  El Tahúr / Carabina                  5.93           2.72              4.0              3.0
+  La Viuda / Carabina                   5.53           4.91              4.0              4.0
+  Juana Desastre / Carabina             6.24           6.71              7.0              7.0
+  El Predicador / Carabina              7.10           3.58              8.0              4.0
+  El Chico / Trilladora                 8.06           6.37              9.0              7.0
+  El Tahúr / Trilladora                7.96           3.57              8.0              2.0
+  La Viuda / Trilladora                 6.34           1.66              7.0              0.0
+  Juana Desastre / Trilladora          10.27           7.77              9.0              8.0
+  El Predicador / Trilladora            8.21           5.98              9.0              7.0
+Racha mediana por personaje y arma:
+  Personaje        Revólver   Recortada    Carabina  Trilladora
+  El Chico               4.0         8.0         8.0         9.0
+  El Tahúr              4.0         4.0         4.0         8.0
+  La Viuda               4.0         8.0         4.0         7.0
+  Juana Desastre         4.0         4.0         7.0         9.0
+  El Predicador          4.0         4.0         8.0         9.0
+  Bot no fiable con Trilladora: el bot aleatorio la juega mejor que el bot; no fiarse de su curva.
+  mejor: El Chico con Trilladora (9.0)   peor: El Chico con Revólver (4.0)   relación: 2.25 (máx. 2) FUERA DE RANGO
+Curva de la racha (2000 partidas por personaje y arma; objetivos de R5.2 solo con Revólver):
+  El Chico / Revólver        gana duelo 1 93.4%; gana duelo 2 88.0%; gana duelo 3 87.1%; pasa el jefe 1 46.2%; llega al duelo 10 26.5%; pasa a El Juez 5.9%  FUERA DE RANGO: gana duelo 1 (objetivo 75-90%)
+  El Tahúr / Revólver       gana duelo 1 87.8%; gana duelo 2 75.6%; gana duelo 3 72.0%; pasa el jefe 1 26.9%; llega al duelo 10 9.2%; pasa a El Juez 1.4%  FUERA DE RANGO: gana duelo 3 (objetivo 75-90%), pasa el jefe 1 (objetivo 40-60%), llega al duelo 10 (objetivo 15-30%), pasa a El Juez (objetivo 5-15%)
+  La Viuda / Revólver        gana duelo 1 92.3%; gana duelo 2 83.3%; gana duelo 3 81.5%; pasa el jefe 1 31.7%; llega al duelo 10 13.3%; pasa a El Juez 1.9%  FUERA DE RANGO: gana duelo 1 (objetivo 75-90%), pasa el jefe 1 (objetivo 40-60%), llega al duelo 10 (objetivo 15-30%), pasa a El Juez (objetivo 5-15%)
+  Juana Desastre / Revólver  gana duelo 1 98.2%; gana duelo 2 96.6%; gana duelo 3 95.5%; pasa el jefe 1 31.9%; llega al duelo 10 9.9%; pasa a El Juez 0.6%  FUERA DE RANGO: gana duelo 1 (objetivo 75-90%), gana duelo 2 (objetivo 75-90%), gana duelo 3 (objetivo 75-90%), pasa el jefe 1 (objetivo 40-60%), llega al duelo 10 (objetivo 15-30%), pasa a El Juez (objetivo 5-15%)
+  El Predicador / Revólver   gana duelo 1 89.3%; gana duelo 2 81.4%; gana duelo 3 79.1%; pasa el jefe 1 28.1%; llega al duelo 10 11.8%; pasa a El Juez 1.3%  FUERA DE RANGO: pasa el jefe 1 (objetivo 40-60%), llega al duelo 10 (objetivo 15-30%), pasa a El Juez (objetivo 5-15%)
+  El Chico / Recortada        gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 100.0%; pasa el jefe 1 66.5%; llega al duelo 10 44.4%; pasa a El Juez 23.1%
+  El Tahúr / Recortada       gana duelo 1 100.0%; gana duelo 2 99.6%; gana duelo 3 98.3%; pasa el jefe 1 42.4%; llega al duelo 10 23.4%; pasa a El Juez 10.3%
+  La Viuda / Recortada        gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 100.0%; pasa el jefe 1 73.9%; llega al duelo 10 47.8%; pasa a El Juez 31.9%
+  Juana Desastre / Recortada  gana duelo 1 100.0%; gana duelo 2 99.7%; gana duelo 3 97.0%; pasa el jefe 1 33.5%; llega al duelo 10 16.6%; pasa a El Juez 5.0%
+  El Predicador / Recortada   gana duelo 1 100.0%; gana duelo 2 98.2%; gana duelo 3 97.0%; pasa el jefe 1 48.9%; llega al duelo 10 28.1%; pasa a El Juez 6.9%
+  El Chico / Carabina         gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 100.0%; pasa el jefe 1 70.5%; llega al duelo 10 33.9%; pasa a El Juez 5.9%
+  El Tahúr / Carabina        gana duelo 1 100.0%; gana duelo 2 99.8%; gana duelo 3 99.7%; pasa el jefe 1 47.3%; llega al duelo 10 17.2%; pasa a El Juez 1.6%
+  La Viuda / Carabina         gana duelo 1 100.0%; gana duelo 2 99.9%; gana duelo 3 99.7%; pasa el jefe 1 38.1%; llega al duelo 10 12.7%; pasa a El Juez 1.6%
+  Juana Desastre / Carabina   gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 99.9%; pasa el jefe 1 55.6%; llega al duelo 10 18.1%; pasa a El Juez 1.4%
+  El Predicador / Carabina    gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 100.0%; pasa el jefe 1 69.8%; llega al duelo 10 37.3%; pasa a El Juez 5.5%
+  El Chico / Trilladora       gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 100.0%; pasa el jefe 1 75.6%; llega al duelo 10 50.9%; pasa a El Juez 16.9%  [bot no fiable: el bot aleatorio la juega mejor que el bot; no fiarse de su curva]
+  El Tahúr / Trilladora      gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 99.9%; pasa el jefe 1 71.0%; llega al duelo 10 47.9%; pasa a El Juez 16.4%  [bot no fiable: el bot aleatorio la juega mejor que el bot; no fiarse de su curva]
+  La Viuda / Trilladora       gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 99.7%; pasa el jefe 1 51.7%; llega al duelo 10 28.7%; pasa a El Juez 3.6%  [bot no fiable: el bot aleatorio la juega mejor que el bot; no fiarse de su curva]
+  Juana Desastre / Trilladora gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 100.0%; pasa el jefe 1 96.5%; llega al duelo 10 65.5%; pasa a El Juez 39.4%  [bot no fiable: el bot aleatorio la juega mejor que el bot; no fiarse de su curva]
+  El Predicador / Trilladora  gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 100.0%; pasa el jefe 1 73.7%; llega al duelo 10 58.3%; pasa a El Juez 17.6%  [bot no fiable: el bot aleatorio la juega mejor que el bot; no fiarse de su curva]
+Desbloqueo de armas: rachas con Revólver que llegan al umbral (personajes juntos y por personaje):
+  Recortada   racha  3:  83.0% (sin objetivo)  El Chico 87.1%; El Tahúr 72.0%; La Viuda 81.5%; Juana Desastre 95.5%; El Predicador 79.1%
+  Carabina    racha  6:  32.7% (sin objetivo)  El Chico 46.0%; El Tahúr 26.9%; La Viuda 31.4%; Juana Desastre 31.2%; El Predicador 28.0%
+  Trilladora  racha 10:   2.2% (objetivo 10-25% FUERA DE RANGO)  El Chico 5.9%; El Tahúr 1.4%; La Viuda 1.9%; Juana Desastre 0.6%; El Predicador 1.3%
+Sucesos (Spec 012 R2.12, 2000 partidas por personaje y arma):
+  Revólver   duelos con suceso:  13.2% (7731 de 58442)
+  Recortada   duelos con suceso:  14.2% (11942 de 84354)
+  Carabina    duelos con suceso:  14.7% (10838 de 73819)
+  Trilladora  duelos con suceso:  15.8% (14523 de 91674)
+  Suceso (todas)     Avisos Jugador bala   castigo  sin cobrar  Rival bala   castigo Salud perd./aviso
+  bandidos            11264         6907      3634         723       10856        61             1.28
+  estampida           11073          744      9609         720        8266      2518             5.15
+  granero             11635         1645      9232         758       11208        89             0.00
+  cazarrecompensas    11062         7336      2989         737       10745         0             2.14
+  (sin cobrar: avisos cuyo duelo acabó antes del turno de pago del jugador; salud perdida del jugador por castigo de salud)
+Combos (R3.9) por cada 100 duelos, jugador / rival:
+  Revólver   mecha_corta 24.3 / 7.7   nudo 0.0 / 0.0   salto_plata 3.5 / 0.5   cuenta_atras 0.0 / 0.0
+  Recortada   mecha_corta 56.2 / 7.8   nudo 0.0 / 0.0   salto_plata 0.0 / 1.0   cuenta_atras 0.0 / 0.0
+  Carabina    mecha_corta 7.7 / 8.8   nudo 0.0 / 0.0   salto_plata 2.3 / 0.6   cuenta_atras 0.8 / 0.0
+  Trilladora  mecha_corta 3.1 / 9.2   nudo 0.0 / 0.0   salto_plata 5.6 / 1.0   cuenta_atras 0.0 / 0.0
+  Daño por aparición con combo y sin él (la mecha cuenta para su Dinamita):
+  Arma        Bala         Con combo Daño/disp.  x Plomo Sin combo Daño/disp.  x Plomo
+  Revólver   Dinamita         11363      11.47     2.81      1910       7.54     1.85
+  Revólver   Punta hueca          2       9.00     2.20      9935       8.43     2.07
+  Revólver   Plata             1996       7.92     1.94     17703       5.43     1.33
+  Recortada   Dinamita         47447       9.16     2.30     49552       7.31     1.84
+  Recortada   Punta hueca          7       8.00     2.01      5419       7.93     1.99
+  Recortada   Plata                0       0.00        -     15337       3.30     0.83
+  Carabina    Dinamita          6232       6.66     1.56       505       4.63     1.08
+  Carabina    Punta hueca          1       8.00     1.87     12113       8.65     2.02
+  Carabina    Plata             1712       6.95     1.62     21172       7.02     1.64
+  Trilladora  Dinamita          2798       2.50     0.84     38307       8.41     2.81
+  Trilladora  Punta hueca         30       7.00     2.34      9838       6.74     2.26
+  Trilladora  Plata             5099       7.00     2.34     10955       6.33     2.12
+Cierres sin girar (R4.3) por duelo:
+  Revólver   El Chico 0.34; El Tahúr 0.49; La Viuda 0.53; Juana Desastre 0.44; El Predicador 0.38
+  Recortada   El Chico 0.00; El Tahúr 0.00; La Viuda 0.00; Juana Desastre 0.00; El Predicador 0.00
+  Carabina    El Chico 0.00; El Tahúr 0.00; La Viuda 0.00; Juana Desastre 0.00; El Predicador 0.00
+  Trilladora  El Chico 0.00; El Tahúr 0.00; La Viuda 0.00; Juana Desastre 0.00; El Predicador 0.00
+Balas de arma (R5.8):
+  Arma        Bala       Ofrecida  Elegida  % elegida  Disparos Daño/disp.  x Plomo  Efectos
+  Revólver   Trébol        7254      381       5.3%       819       4.63     1.13  refund_spin 29
+  Recortada   Postas        11914     2274      19.1%      3534       6.09     1.53  triple 3540
+  Carabina    Cierre        10028      477       4.8%      1048       2.88     0.67  recargas gratis usadas 0
+  Trilladora  Metralla      13312     2437      18.3%      5435       3.59     1.20  burn 3910
+Recarga en la última bala (R6.1), personajes con forced_reload_at:
+  La Viuda / Revólver        recargas/duelo: 1.08   con 1 bala viva: 12279 (1.07 por duelo, 99.2% de las recargas)
+  La Viuda / Recortada        recargas/duelo: 3.52   con 1 bala viva: 0 (0.00 por duelo, 0.0% de las recargas)
+  La Viuda / Carabina         recargas/duelo: 0.61   con 1 bala viva: 0 (0.00 por duelo, 0.0% de las recargas)
+  La Viuda / Trilladora       recargas/duelo: 0.95   con 1 bala viva: 1876 (0.13 por duelo, 13.5% de las recargas)
+Armas (Spec 013 R7.1, 2000 partidas por personaje y arma; turnos del jugador):
+  Revólver   daño/turno 3.67 (x 1.00 del Revólver)   turnos/duelo 8.3   calentones 0: recarga 0 (0.0%), espera 0 (0.0%)
+  Recortada   daño/turno 5.65 (x 1.54 del Revólver)   turnos/duelo 5.9   calentones 0: recarga 0 (0.0%), espera 0 (0.0%)
+  Carabina    daño/turno 4.27 (x 1.16 del Revólver)   turnos/duelo 7.3   calentones 0: recarga 0 (0.0%), espera 0 (0.0%)
+  Trilladora  daño/turno 5.00 (x 1.36 del Revólver)   turnos/duelo 6.5   calentones 271560: recarga 94435 (36.6%), espera 163405 (63.4%)
+  (R7.1: Trilladora como mucho 1,5 veces el daño por turno del revólver y 4 turnos o más por duelo)
+Combos por arma y lado (R3.10) por cada 100 duelos con ese arma en ese lado; solo los que valen con el arma:
+  jugador Revólver    58442 duelos: mecha_corta 24.3   nudo 0.0   salto_plata 3.5
+  jugador Recortada    84354 duelos: mecha_corta (variante) 56.2   nudo 0.0
+  jugador Carabina     73819 duelos: mecha_corta 7.7   nudo 0.0   salto_plata 2.3   cuenta_atras (propio) 0.8
+  jugador Trilladora   91674 duelos: mecha_corta (variante) 3.1   nudo 0.0   salto_plata 5.6
+  rival   Revólver   248895 duelos: mecha_corta 10.4   nudo 0.0   salto_plata 1.0
+  rival   Carabina     37844 duelos: mecha_corta 0.0   nudo 0.0   salto_plata 0.0   cuenta_atras (propio) 0.0
+  rival   Trilladora   21550 duelos: mecha_corta (variante) 0.0   nudo 0.0   salto_plata 0.0
+Palanca y Cierre (R4.10) por duelo (objetivo del Cierre: más de 0,2 con la Carabina):
+  Revólver   palancas 0.00   Cierres con recarga gratis 0.00   medianas: El Chico 4.0; El Tahúr 4.0; La Viuda 4.0; Juana Desastre 4.0; El Predicador 4.0
+  Recortada   palancas 0.00   Cierres con recarga gratis 0.00   medianas: El Chico 8.0; El Tahúr 4.0; La Viuda 8.0; Juana Desastre 4.0; El Predicador 4.0
+  Carabina    palancas 0.17   Cierres con recarga gratis 0.00   medianas: El Chico 8.0; El Tahúr 4.0; La Viuda 4.0; Juana Desastre 7.0; El Predicador 8.0
+  Trilladora  palancas 0.00   Cierres con recarga gratis 0.00   medianas: El Chico 9.0; El Tahúr 8.0; La Viuda 7.0; Juana Desastre 9.0; El Predicador 9.0
+Giros voluntarios (R6.2), sin El Tahúr: observado frente a lo esperado con un giro al azar y la carga de ese momento:
+  Revólver   giros  25582   misma recámara  16.3% (esperado  16.7%, z -1.8)   misma bala  34.3% (esperado  34.6%, z -1.5)
+  Recortada   giros      0   misma recámara   0.0% (esperado   0.0%, z -)   misma bala   0.0% (esperado   0.0%, z -)
+  Carabina    giros      0   misma recámara   0.0% (esperado   0.0%, z -)   misma bala   0.0% (esperado   0.0%, z -)
+  Trilladora  giros      0   misma recámara   0.0% (esperado   0.0%, z -)   misma bala   0.0% (esperado   0.0%, z -)
+  Todas       giros  25582   misma recámara  16.3% (esperado  16.7%, z -1.8)   misma bala  34.3% (esperado  34.6%, z -1.5)
+  (misma bala: la recámara nueva tiene el mismo tipo de bala que la de antes, o las dos son hueco; z entre -3 y +3 = dentro del azar)
+Salud al empezar el duelo que sigue a un jefe (R6.4), media de salud / salud máxima:
+  Revólver   El Chico 40.0 / 40.0 (1086); El Tahúr 42.0 / 42.0 (566); La Viuda 38.0 / 38.0 (676); Juana Desastre 38.0 / 38.0 (649); El Predicador 38.0 / 38.0 (589)
+  Recortada   El Chico 36.0 / 36.0 (2094); El Tahúr 38.0 / 38.0 (1156); La Viuda 34.0 / 34.0 (2944); Juana Desastre 34.0 / 34.0 (793); El Predicador 34.0 / 34.0 (1175)
+  Carabina    El Chico 40.0 / 40.0 (1534); El Tahúr 42.0 / 42.0 (978); La Viuda 38.0 / 38.0 (794); Juana Desastre 38.0 / 38.0 (1139); El Predicador 38.0 / 38.0 (1505)
+  Trilladora  El Chico 34.0 / 34.0 (1892); El Tahúr 36.0 / 36.0 (1819); La Viuda 32.0 / 32.0 (1112); Juana Desastre 32.0 / 32.0 (3087); El Predicador 32.0 / 32.0 (1882)
+Daño por impacto (Spec 014 R2.3, 2000 partidas por personaje y arma; balas del jugador, sin mecha ni quemadura):
+  Arma         Impactos Daño/impacto x Revólver   Con modificador Modificador medio
+  Revólver      405868         3.54      1.00              0.0%              0.00
+  Recortada      568535         2.81      0.79              0.0%              0.00
+  Carabina       531014         3.60      1.02              0.0%              0.00
+  Trilladora     855026         2.57      0.73             98.7%             -1.00
+  (daño bruto: lo que hace la bala antes del escudo; modificador medio: el de damage_mod en los impactos que lo llevan)
+Rarezas en las recompensas (R4.8), por cada 100 ofertas del bot (ofrecida / elegida):
+  pesos: Común 55, Poco común 28, Rara 14, Legendaria 3
+  Revólver    48442 ofertas  Común 221.2 /  69.9 (31.6%)   Poco común  52.3 /   9.1 (17.4%)   Rara  29.8 /   4.6 (15.4%)   Legendaria   4.0 /   4.0 (100.0%)
+  Recortada    74354 ofertas  Común 221.0 /  61.5 (27.8%)   Poco común  53.7 /   7.0 (13.0%)   Rara  31.6 /   6.2 (19.6%)   Legendaria   4.6 /   4.6 (100.0%)
+  Carabina     63819 ofertas  Común 220.8 /  67.7 (30.7%)   Poco común  53.3 /   8.6 (16.2%)   Rara  31.0 /   4.4 (14.3%)   Legendaria   4.3 /   4.3 (100.0%)
+  Trilladora   81674 ofertas  Común 220.6 /  61.3 (27.8%)   Poco común  54.1 /   6.7 (12.5%)   Rara  32.4 /   6.1 (18.7%)   Legendaria   4.8 /   4.8 (100.0%)
+  Todas       268289 ofertas  Común 220.9 /  64.4 (29.2%)   Poco común  53.5 /   7.7 (14.4%)   Rara  31.4 /   5.4 (17.3%)   Legendaria   4.5 /   4.5 (100.0%)
+  (entre paréntesis, el % de las ofrecidas de esa rareza que el bot elige; por oferta salen hasta 3 balas)
+Turnos con arma de calentón (R1.4): ráfaga, espera, recarga en caliente (voluntaria), recarga obligatoria y recarga en frío:
+  Trilladora  turnos 587719: ráfaga 329757 (56.1%), espera 163405 (27.8%), recarga en caliente 52506 (8.9%), recarga obligatoria 42051 (7.2%, 41929 en caliente), recarga en frío 0 (0.0%)
+Balas con el bot de valores variables (2000 partidas por personaje, Revólver; sumado de los 5 personajes):
+  Bala          Disparos  Daño total Daño/disp.   x Plomo  Ofrecida    Elegida % elegida
+  plomo           168014       683720       4.07      1.00         0          0      0.0%
+  fuego            61432       316254       5.15      1.27     21479      11715     54.5%
+  doble            36906       164992       4.47      1.10     21555       7744     35.9%
+  punta_hueca      18734       162976       8.70      2.14      7321       3128     42.7%
+  rebote           44462       156952       3.53      0.87     21075       8298     39.4%
+  plata            24417       134506       5.51      1.35     12501       4679     37.4%
+  dinamita          8155        80504       9.87      2.43      1980       1254     63.3%
+  lazo             19461        45250       2.33      0.57     12829       2993     23.3%
+  trebol            4914        20584       4.19      1.03      7382       1529     20.7%
+  fogueo           23486         8396       0.36      0.09         0          0      0.0%
+  cierre               0            0       0.00         -         0          0      0.0%
+  esquiva           8370            0       0.00      0.00     21585       1593      7.4%
+  metralla             0            0       0.00         -         0          0      0.0%
+  postas               0            0       0.00         -         0          0      0.0%
+  whisky            9781            0       0.00      0.00     21299       1628      7.6%
+Racha PvP contra los pistoleros del pueblo (retos elegidos al azar entre las mesas):
+  Personaje / arma            Partidas Racha media   Mediana   Máxima Most Wanted ganados    Llegan a 50
+  El Chico / Revólver            2000        1.07       0.0        40        494 de 548             0.0%
+  El Tahúr / Revólver           2000        0.31       0.0        10          5 de 8               0.0%
+  La Viuda / Revólver            2000        0.56       0.0        18         30 de 38              0.0%
+  Juana Desastre / Revólver      2000        1.44       1.0        19         98 de 159             0.0%
+  El Predicador / Revólver       2000        0.69       0.0        12         24 de 42              0.0%
+  El Chico / Recortada            2000       10.23       6.0        50      10390 de 11264           2.8%
+  El Tahúr / Recortada           2000        4.17       3.0        50       2657 de 2909            0.7%
+  La Viuda / Recortada            2000       11.61       7.0        50      11785 de 13106           1.7%
+  Juana Desastre / Recortada      2000        4.78       3.0        50       2322 de 2643            0.4%
+  El Predicador / Recortada       2000        6.17       4.0        50       4946 de 5330            2.9%
+  El Chico / Carabina             2000        4.76       4.0        46       1824 de 2356            0.0%
+  El Tahúr / Carabina            2000        1.09       1.0        13         19 de 27              0.0%
+  La Viuda / Carabina             2000        1.35       1.0        13         45 de 69              0.0%
+  Juana Desastre / Carabina       2000        3.81       4.0        29        639 de 971             0.0%
+  El Predicador / Carabina        2000        3.61       3.0        23        916 de 1304            0.0%
+  El Chico / Trilladora           2000        9.62       8.0        48       8231 de 9524            0.0%
+  El Tahúr / Trilladora          2000        6.97       5.0        50       5482 de 6310            0.1%
+  La Viuda / Trilladora           2000        2.02       0.0        36       1177 de 1376            0.0%
+  Juana Desastre / Trilladora     2000       17.37      13.0        50      22297 de 24061           0.8%
+  El Predicador / Trilladora      2000        9.31       7.0        44       7694 de 8942            0.0%
+~~~
+Qué falta: revisión de la tarea. La tarea 13 usa este informe para medir y ajustar. El primer check.ps1 no falló esta vez con "el duelo del bot no termina" (sí en las tareas 11 y 11-revisión); sigue sin causa conocida.
+Commit propuesto (sin ejecutar): `feat: Spec 014 tarea 12, informe de --sim con daño por impacto, rarezas y turnos de la Trilladora (sin rules_version)`
+## Spec 014, tarea 12 (corrección de la revisión): ofertas del Vendedor y la Diligencia en el informe (R4.8)
+Hallazgo (review.json, CHANGES_REQUESTED): R4.8 pide ofertas y elecciones por rareza por cada 100 ofertas, y solo se contaban las pantallas de recompensa; el Vendedor y la Diligencia también ofrecen balas y no se registraban.
+Qué se hizo: `Bot.event_picks(ev, choice)` (src/rules/bot.lua) devuelve las balas de la oferta que la elección mete en la cartuchera (una por cambio del Vendedor, la elegida de la Diligencia, todas si asalta, ninguna si pasa). En `Bot.play_run`, con el bot (no el aleatorio, como con las recompensas), antes de decidir el evento se cuenta una oferta (`offers`) y cada bala ofrecida (`offered`) y elegida (`picked`) si el evento trae `offer`. La decisión sigue siendo la de `M.event_choice` (pura), así que las reglas, los números y las decisiones del bot no cambian. El informe titula ahora la sección "Rarezas en las ofertas (R4.8: recompensas, Vendedor y Diligencia)" y el pie dice "por oferta salen varias balas".
+Archivos: src/rules/bot.lua, src/rules/sim.lua (título y pie), tests/test_sim_informe.lua (titular buscado; 2 casos nuevos: `event_picks` con Vendedor, Diligencia, asalto, pasar y evento sin oferta; y 20 partidas donde `offers >= duelos - 1` y sobra alguna oferta de evento, con `picked <= offered`). Sin `rules_version`; la huella de tests/golden/ no se tocó.
+Además: la entrada anterior de la tarea 12 tenía caracteres de control (un `\r`, `\t`, `\f` y `\n` colados donde iban `rules_version`, `tests/`, `fire`, `reload`, `free`, `format_spec014` y `nan`); se arreglaron en su sitio.
+Sin hallazgos que contradigan decisiones de DECISIONES.md. Sin `rules_version` (no cambian reglas ni números).
+Comandos y resultado real:
+| Comando | Resultado |
+| --- | --- |
+| lovec Revolver --test | 1099 correctas, 0 fallidas, 90 archivos |
+| powershell -File Revolver\tools\check.ps1 | exit 0, TODO CORRECTO (2 min 35 s); mismos avisos FUERA DE RANGO que antes (curva del revólver, relación de armas 2,25, desbloqueo de la Trilladora 2,2 %) |
+| lovec Revolver --sim 2000 (1.º y 2.º, salida capturada en una variable de PowerShell) | exit 1 las dos veces: `bot.lua:280: el duelo del bot no termina`, desde `Sim.run_bullets` (bot de valores variables, después de la sección nueva) |
+| lovec Revolver --sim 2000 (3.º, redirigida a archivo) | exit 0, 2 min 18 s, 270 líneas, sin nan, inf ni error (salida completa abajo) |
+Fallo intermitente (sin causa conocida, ya anotado en ESTADO.md): el bot de valores variables a veces no termina un duelo. No lo toca esta tarea (no cambia ninguna decisión); `run_bullets` recorre `Bot.VALUE` con `pairs`, así que el reparto de factores por bala depende del orden de la tabla, y por eso las cifras de la sección de balas con valores variables difieren un poco de la salida anterior. Queda para quien lo investigue; no se ha tocado.
+Diferencias con la salida anterior de la tarea 12 (38 líneas, todas en las dos secciones afectadas): la sección de rarezas pasa de 268 289 a 343 486 ofertas (se suman las del Vendedor y la Diligencia: Común 230,6 / 84,6, Poco común 55,4 / 12,6, Rara 28,2 / 6,3, Legendaria 4,3 / 4,3 por cada 100 ofertas) y las columnas ofrecida y elegida de las balas con valores variables suben por lo mismo. El resto del informe (curvas, daño por impacto, turnos de la Trilladora) es idéntico.
+Qué falta: nueva revisión. Commit propuesto (sin ejecutar): `fix: Spec 014 tarea 12, el informe de --sim cuenta también las ofertas del Vendedor y la Diligencia (sin rules_version)`
+Salida de --sim 2000 (árbol con esta corrección):
+~~~text
+Personaje / arma            Partidas Racha media Racha máx. Turnos/part.    Daño/turno Daño recib.
+El Chico / Revólver           2000        5.84          25         51.2           4.21        156.2
+  gana duelo 1: 93.4%   gana duelo 2: 88.0%
+  turnos/duelo: 7.5   recargas/duelo: 0.77   mayor daño en un disparo: 20 (punta_hueca, semilla 83)
+  racha mediana: 4.0   pasa del primer jefe (duelo 5): 46.2%   rachas de más de 20: 0.1%   más derrotas en el duelo 5 (782)
+El Tahúr / Revólver          2000        4.14          15         45.9           3.34        133.5
+  gana duelo 1: 87.8%   gana duelo 2: 75.6%
+  turnos/duelo: 8.9   recargas/duelo: 1.10   mayor daño en un disparo: 14 (punta_hueca, semilla 1421)
+  racha mediana: 4.0   pasa del primer jefe (duelo 5): 26.9%   rachas de más de 20: 0.0%   más derrotas en el duelo 5 (843)
+La Viuda / Revólver           2000        4.72          19         47.7           3.64        138.4
+  gana duelo 1: 92.3%   gana duelo 2: 83.3%
+  turnos/duelo: 8.3   recargas/duelo: 1.08   mayor daño en un disparo: 14 (plata, semilla 192)
+  racha mediana: 4.0   pasa del primer jefe (duelo 5): 31.7%   rachas de más de 20: 0.0%   más derrotas en el duelo 5 (959)
+Juana Desastre / Revólver     2000        5.08          13         53.7           3.40        136.3
+  gana duelo 1: 98.2%   gana duelo 2: 96.6%
+  turnos/duelo: 8.8   recargas/duelo: 1.04   mayor daño en un disparo: 14 (plata, semilla 192)
+  racha mediana: 4.0   pasa del primer jefe (duelo 5): 31.9%   rachas de más de 20: 0.0%   más derrotas en el duelo 5 (1230)
+El Predicador / Revólver      2000        4.44          13         43.9           3.77        128.5
+  gana duelo 1: 89.3%   gana duelo 2: 81.4%
+  turnos/duelo: 8.1   recargas/duelo: 0.89   mayor daño en un disparo: 14 (plata, semilla 192)
+  racha mediana: 4.0   pasa del primer jefe (duelo 5): 28.1%   rachas de más de 20: 0.0%   más derrotas en el duelo 5 (972)
+El Chico / Recortada           2000        8.55          28         53.0           6.06        178.0
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 5.5   recargas/duelo: 2.27   mayor daño en un disparo: 24 (punta_hueca, semilla 1421)
+  racha mediana: 8.0   pasa del primer jefe (duelo 5): 66.5%   rachas de más de 20: 1.6%   más derrotas en el duelo 5 (666)
+El Tahúr / Recortada          2000        6.37          28         50.1           4.68        158.0
+  gana duelo 1: 100.0%   gana duelo 2: 99.6%
+  turnos/duelo: 6.8   recargas/duelo: 2.92   mayor daño en un disparo: 14 (punta_hueca, semilla 91)
+  racha mediana: 4.0   pasa del primer jefe (duelo 5): 42.4%   rachas de más de 20: 0.4%   más derrotas en el duelo 5 (1083)
+La Viuda / Recortada           2000       10.37          43         55.0           7.41        190.6
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 4.8   recargas/duelo: 3.52   mayor daño en un disparo: 14 (punta_hueca, semilla 91)
+  racha mediana: 8.0   pasa del primer jefe (duelo 5): 73.9%   rachas de más de 20: 9.9%   más derrotas en el duelo 5 (520)
+Juana Desastre / Recortada     2000        5.47          21         43.7           4.52        120.4
+  gana duelo 1: 100.0%   gana duelo 2: 99.7%
+  turnos/duelo: 6.8   recargas/duelo: 2.92   mayor daño en un disparo: 14 (punta_hueca, semilla 91)
+  racha mediana: 4.0   pasa del primer jefe (duelo 5): 33.5%   rachas de más de 20: 0.1%   más derrotas en el duelo 5 (1208)
+El Predicador / Recortada      2000        6.41          25         45.9           5.18        144.2
+  gana duelo 1: 100.0%   gana duelo 2: 98.2%
+  turnos/duelo: 6.2   recargas/duelo: 2.63   mayor daño en un disparo: 14 (punta_hueca, semilla 91)
+  racha mediana: 4.0   pasa del primer jefe (duelo 5): 48.9%   rachas de más de 20: 0.1%   más derrotas en el duelo 5 (954)
+El Chico / Carabina            2000        7.11          21         52.0           4.89        166.7
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 6.4   recargas/duelo: 0.51   mayor daño en un disparo: 20 (punta_hueca, semilla 40)
+  racha mediana: 8.0   pasa del primer jefe (duelo 5): 70.5%   rachas de más de 20: 0.1%   más derrotas en el duelo 5 (590)
+El Tahúr / Carabina           2000        5.93          12         54.9           3.89        167.4
+  gana duelo 1: 100.0%   gana duelo 2: 99.8%
+  turnos/duelo: 7.9   recargas/duelo: 0.82   mayor daño en un disparo: 14 (plata, semilla 192)
+  racha mediana: 4.0   pasa del primer jefe (duelo 5): 47.3%   rachas de más de 20: 0.0%   más derrotas en el duelo 5 (1045)
+La Viuda / Carabina            2000        5.53          13         51.4           3.90        149.4
+  gana duelo 1: 100.0%   gana duelo 2: 99.9%
+  turnos/duelo: 7.9   recargas/duelo: 0.61   mayor daño en un disparo: 14 (plata, semilla 192)
+  racha mediana: 4.0   pasa del primer jefe (duelo 5): 38.1%   rachas de más de 20: 0.0%   más derrotas en el duelo 5 (1224)
+Juana Desastre / Carabina      2000        6.24          12         56.1           3.96        148.9
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 7.7   recargas/duelo: 0.75   mayor daño en un disparo: 14 (plata, semilla 192)
+  racha mediana: 7.0   pasa del primer jefe (duelo 5): 55.6%   rachas de más de 20: 0.0%   más derrotas en el duelo 5 (886)
+El Predicador / Carabina       2000        7.10          19         54.5           4.72        170.9
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 6.7   recargas/duelo: 0.54   mayor daño en un disparo: 14 (plata, semilla 192)
+  racha mediana: 8.0   pasa del primer jefe (duelo 5): 69.8%   rachas de más de 20: 0.0%   más derrotas en el duelo 10 (637)
+El Chico / Trilladora          2000        8.06          19         56.4           5.17        161.3
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 6.2   recargas/duelo: 1.04   mayor daño en un disparo: 14 (punta_hueca, semilla 287)
+  racha mediana: 9.0   pasa del primer jefe (duelo 5): 75.6%   rachas de más de 20: 0.0%   más derrotas en el duelo 10 (680)
+El Tahúr / Trilladora         2000        7.96          21         61.6           4.69        174.2
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 6.9   recargas/duelo: 1.26   mayor daño en un disparo: 13 (plata, semilla 1522)
+  racha mediana: 8.0   pasa del primer jefe (duelo 5): 71.0%   rachas de más de 20: 0.1%   más derrotas en el duelo 10 (629)
+La Viuda / Trilladora          2000        6.34          19         51.9           4.41        142.1
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 7.1   recargas/duelo: 0.95   mayor daño en un disparo: 13 (plata, semilla 1291)
+  racha mediana: 7.0   pasa del primer jefe (duelo 5): 51.7%   rachas de más de 20: 0.0%   más derrotas en el duelo 5 (950)
+Juana Desastre / Trilladora    2000       10.27          28         73.0           5.17        156.3
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 6.5   recargas/duelo: 0.98   mayor daño en un disparo: 13 (plata, semilla 1522)
+  racha mediana: 9.0   pasa del primer jefe (duelo 5): 96.5%   rachas de más de 20: 2.8%   más derrotas en el duelo 10 (524)
+El Predicador / Trilladora     2000        8.21          23         53.9           5.54        155.6
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 5.9   recargas/duelo: 0.93   mayor daño en un disparo: 13 (plata, semilla 1522)
+  racha mediana: 9.0   pasa del primer jefe (duelo 5): 73.7%   rachas de más de 20: 0.1%   más derrotas en el duelo 10 (813)
+Comparación con el bot aleatorio (mismas semillas):
+  Personaje / arma                 Media bot     Media azar      Mediana bot     Mediana azar
+  El Chico / Revólver                  5.84           2.63              4.0              2.0
+  El Tahúr / Revólver                 4.14           1.30              4.0              1.0
+  La Viuda / Revólver                  4.72           2.46              4.0              2.0
+  Juana Desastre / Revólver            5.08           5.09              4.0              5.0
+  El Predicador / Revólver             4.44           1.91              4.0              2.0
+  El Chico / Recortada                  8.55           5.82              8.0              4.0
+  El Tahúr / Recortada                 6.37           2.31              4.0              2.0
+  La Viuda / Recortada                 10.37           6.97              8.0              7.0
+  Juana Desastre / Recortada            5.47           4.50              4.0              4.0
+  El Predicador / Recortada             6.41           2.64              4.0              3.0
+  El Chico / Carabina                   7.11           4.06              8.0              4.0
+  El Tahúr / Carabina                  5.93           2.72              4.0              3.0
+  La Viuda / Carabina                   5.53           4.91              4.0              4.0
+  Juana Desastre / Carabina             6.24           6.71              7.0              7.0
+  El Predicador / Carabina              7.10           3.58              8.0              4.0
+  El Chico / Trilladora                 8.06           6.37              9.0              7.0
+  El Tahúr / Trilladora                7.96           3.57              8.0              2.0
+  La Viuda / Trilladora                 6.34           1.66              7.0              0.0
+  Juana Desastre / Trilladora          10.27           7.77              9.0              8.0
+  El Predicador / Trilladora            8.21           5.98              9.0              7.0
+Racha mediana por personaje y arma:
+  Personaje        Revólver   Recortada    Carabina  Trilladora
+  El Chico               4.0         8.0         8.0         9.0
+  El Tahúr              4.0         4.0         4.0         8.0
+  La Viuda               4.0         8.0         4.0         7.0
+  Juana Desastre         4.0         4.0         7.0         9.0
+  El Predicador          4.0         4.0         8.0         9.0
+  Bot no fiable con Trilladora: el bot aleatorio la juega mejor que el bot; no fiarse de su curva.
+  mejor: El Chico con Trilladora (9.0)   peor: El Chico con Revólver (4.0)   relación: 2.25 (máx. 2) FUERA DE RANGO
+Curva de la racha (2000 partidas por personaje y arma; objetivos de R5.2 solo con Revólver):
+  El Chico / Revólver        gana duelo 1 93.4%; gana duelo 2 88.0%; gana duelo 3 87.1%; pasa el jefe 1 46.2%; llega al duelo 10 26.5%; pasa a El Juez 5.9%  FUERA DE RANGO: gana duelo 1 (objetivo 75-90%)
+  El Tahúr / Revólver       gana duelo 1 87.8%; gana duelo 2 75.6%; gana duelo 3 72.0%; pasa el jefe 1 26.9%; llega al duelo 10 9.2%; pasa a El Juez 1.4%  FUERA DE RANGO: gana duelo 3 (objetivo 75-90%), pasa el jefe 1 (objetivo 40-60%), llega al duelo 10 (objetivo 15-30%), pasa a El Juez (objetivo 5-15%)
+  La Viuda / Revólver        gana duelo 1 92.3%; gana duelo 2 83.3%; gana duelo 3 81.5%; pasa el jefe 1 31.7%; llega al duelo 10 13.3%; pasa a El Juez 1.9%  FUERA DE RANGO: gana duelo 1 (objetivo 75-90%), pasa el jefe 1 (objetivo 40-60%), llega al duelo 10 (objetivo 15-30%), pasa a El Juez (objetivo 5-15%)
+  Juana Desastre / Revólver  gana duelo 1 98.2%; gana duelo 2 96.6%; gana duelo 3 95.5%; pasa el jefe 1 31.9%; llega al duelo 10 9.9%; pasa a El Juez 0.6%  FUERA DE RANGO: gana duelo 1 (objetivo 75-90%), gana duelo 2 (objetivo 75-90%), gana duelo 3 (objetivo 75-90%), pasa el jefe 1 (objetivo 40-60%), llega al duelo 10 (objetivo 15-30%), pasa a El Juez (objetivo 5-15%)
+  El Predicador / Revólver   gana duelo 1 89.3%; gana duelo 2 81.4%; gana duelo 3 79.1%; pasa el jefe 1 28.1%; llega al duelo 10 11.8%; pasa a El Juez 1.3%  FUERA DE RANGO: pasa el jefe 1 (objetivo 40-60%), llega al duelo 10 (objetivo 15-30%), pasa a El Juez (objetivo 5-15%)
+  El Chico / Recortada        gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 100.0%; pasa el jefe 1 66.5%; llega al duelo 10 44.4%; pasa a El Juez 23.1%
+  El Tahúr / Recortada       gana duelo 1 100.0%; gana duelo 2 99.6%; gana duelo 3 98.3%; pasa el jefe 1 42.4%; llega al duelo 10 23.4%; pasa a El Juez 10.3%
+  La Viuda / Recortada        gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 100.0%; pasa el jefe 1 73.9%; llega al duelo 10 47.8%; pasa a El Juez 31.9%
+  Juana Desastre / Recortada  gana duelo 1 100.0%; gana duelo 2 99.7%; gana duelo 3 97.0%; pasa el jefe 1 33.5%; llega al duelo 10 16.6%; pasa a El Juez 5.0%
+  El Predicador / Recortada   gana duelo 1 100.0%; gana duelo 2 98.2%; gana duelo 3 97.0%; pasa el jefe 1 48.9%; llega al duelo 10 28.1%; pasa a El Juez 6.9%
+  El Chico / Carabina         gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 100.0%; pasa el jefe 1 70.5%; llega al duelo 10 33.9%; pasa a El Juez 5.9%
+  El Tahúr / Carabina        gana duelo 1 100.0%; gana duelo 2 99.8%; gana duelo 3 99.7%; pasa el jefe 1 47.3%; llega al duelo 10 17.2%; pasa a El Juez 1.6%
+  La Viuda / Carabina         gana duelo 1 100.0%; gana duelo 2 99.9%; gana duelo 3 99.7%; pasa el jefe 1 38.1%; llega al duelo 10 12.7%; pasa a El Juez 1.6%
+  Juana Desastre / Carabina   gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 99.9%; pasa el jefe 1 55.6%; llega al duelo 10 18.1%; pasa a El Juez 1.4%
+  El Predicador / Carabina    gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 100.0%; pasa el jefe 1 69.8%; llega al duelo 10 37.3%; pasa a El Juez 5.5%
+  El Chico / Trilladora       gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 100.0%; pasa el jefe 1 75.6%; llega al duelo 10 50.9%; pasa a El Juez 16.9%  [bot no fiable: el bot aleatorio la juega mejor que el bot; no fiarse de su curva]
+  El Tahúr / Trilladora      gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 99.9%; pasa el jefe 1 71.0%; llega al duelo 10 47.9%; pasa a El Juez 16.4%  [bot no fiable: el bot aleatorio la juega mejor que el bot; no fiarse de su curva]
+  La Viuda / Trilladora       gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 99.7%; pasa el jefe 1 51.7%; llega al duelo 10 28.7%; pasa a El Juez 3.6%  [bot no fiable: el bot aleatorio la juega mejor que el bot; no fiarse de su curva]
+  Juana Desastre / Trilladora gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 100.0%; pasa el jefe 1 96.5%; llega al duelo 10 65.5%; pasa a El Juez 39.4%  [bot no fiable: el bot aleatorio la juega mejor que el bot; no fiarse de su curva]
+  El Predicador / Trilladora  gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 100.0%; pasa el jefe 1 73.7%; llega al duelo 10 58.3%; pasa a El Juez 17.6%  [bot no fiable: el bot aleatorio la juega mejor que el bot; no fiarse de su curva]
+Desbloqueo de armas: rachas con Revólver que llegan al umbral (personajes juntos y por personaje):
+  Recortada   racha  3:  83.0% (sin objetivo)  El Chico 87.1%; El Tahúr 72.0%; La Viuda 81.5%; Juana Desastre 95.5%; El Predicador 79.1%
+  Carabina    racha  6:  32.7% (sin objetivo)  El Chico 46.0%; El Tahúr 26.9%; La Viuda 31.4%; Juana Desastre 31.2%; El Predicador 28.0%
+  Trilladora  racha 10:   2.2% (objetivo 10-25% FUERA DE RANGO)  El Chico 5.9%; El Tahúr 1.4%; La Viuda 1.9%; Juana Desastre 0.6%; El Predicador 1.3%
+Sucesos (Spec 012 R2.12, 2000 partidas por personaje y arma):
+  Revólver   duelos con suceso:  13.2% (7731 de 58442)
+  Recortada   duelos con suceso:  14.2% (11942 de 84354)
+  Carabina    duelos con suceso:  14.7% (10838 de 73819)
+  Trilladora  duelos con suceso:  15.8% (14523 de 91674)
+  Suceso (todas)     Avisos Jugador bala   castigo  sin cobrar  Rival bala   castigo Salud perd./aviso
+  bandidos            11264         6907      3634         723       10856        61             1.28
+  estampida           11073          744      9609         720        8266      2518             5.15
+  granero             11635         1645      9232         758       11208        89             0.00
+  cazarrecompensas    11062         7336      2989         737       10745         0             2.14
+  (sin cobrar: avisos cuyo duelo acabó antes del turno de pago del jugador; salud perdida del jugador por castigo de salud)
+Combos (R3.9) por cada 100 duelos, jugador / rival:
+  Revólver   mecha_corta 24.3 / 7.7   nudo 0.0 / 0.0   salto_plata 3.5 / 0.5   cuenta_atras 0.0 / 0.0
+  Recortada   mecha_corta 56.2 / 7.8   nudo 0.0 / 0.0   salto_plata 0.0 / 1.0   cuenta_atras 0.0 / 0.0
+  Carabina    mecha_corta 7.7 / 8.8   nudo 0.0 / 0.0   salto_plata 2.3 / 0.6   cuenta_atras 0.8 / 0.0
+  Trilladora  mecha_corta 3.1 / 9.2   nudo 0.0 / 0.0   salto_plata 5.6 / 1.0   cuenta_atras 0.0 / 0.0
+  Daño por aparición con combo y sin él (la mecha cuenta para su Dinamita):
+  Arma        Bala         Con combo Daño/disp.  x Plomo Sin combo Daño/disp.  x Plomo
+  Revólver   Dinamita         11363      11.47     2.81      1910       7.54     1.85
+  Revólver   Punta hueca          2       9.00     2.20      9935       8.43     2.07
+  Revólver   Plata             1996       7.92     1.94     17703       5.43     1.33
+  Recortada   Dinamita         47447       9.16     2.30     49552       7.31     1.84
+  Recortada   Punta hueca          7       8.00     2.01      5419       7.93     1.99
+  Recortada   Plata                0       0.00        -     15337       3.30     0.83
+  Carabina    Dinamita          6232       6.66     1.56       505       4.63     1.08
+  Carabina    Punta hueca          1       8.00     1.87     12113       8.65     2.02
+  Carabina    Plata             1712       6.95     1.62     21172       7.02     1.64
+  Trilladora  Dinamita          2798       2.50     0.84     38307       8.41     2.81
+  Trilladora  Punta hueca         30       7.00     2.34      9838       6.74     2.26
+  Trilladora  Plata             5099       7.00     2.34     10955       6.33     2.12
+Cierres sin girar (R4.3) por duelo:
+  Revólver   El Chico 0.34; El Tahúr 0.49; La Viuda 0.53; Juana Desastre 0.44; El Predicador 0.38
+  Recortada   El Chico 0.00; El Tahúr 0.00; La Viuda 0.00; Juana Desastre 0.00; El Predicador 0.00
+  Carabina    El Chico 0.00; El Tahúr 0.00; La Viuda 0.00; Juana Desastre 0.00; El Predicador 0.00
+  Trilladora  El Chico 0.00; El Tahúr 0.00; La Viuda 0.00; Juana Desastre 0.00; El Predicador 0.00
+Balas de arma (R5.8):
+  Arma        Bala       Ofrecida  Elegida  % elegida  Disparos Daño/disp.  x Plomo  Efectos
+  Revólver   Trébol        7254      381       5.3%       819       4.63     1.13  refund_spin 29
+  Recortada   Postas        11914     2274      19.1%      3534       6.09     1.53  triple 3540
+  Carabina    Cierre        10028      477       4.8%      1048       2.88     0.67  recargas gratis usadas 0
+  Trilladora  Metralla      13312     2437      18.3%      5435       3.59     1.20  burn 3910
+Recarga en la última bala (R6.1), personajes con forced_reload_at:
+  La Viuda / Revólver        recargas/duelo: 1.08   con 1 bala viva: 12279 (1.07 por duelo, 99.2% de las recargas)
+  La Viuda / Recortada        recargas/duelo: 3.52   con 1 bala viva: 0 (0.00 por duelo, 0.0% de las recargas)
+  La Viuda / Carabina         recargas/duelo: 0.61   con 1 bala viva: 0 (0.00 por duelo, 0.0% de las recargas)
+  La Viuda / Trilladora       recargas/duelo: 0.95   con 1 bala viva: 1876 (0.13 por duelo, 13.5% de las recargas)
+Armas (Spec 013 R7.1, 2000 partidas por personaje y arma; turnos del jugador):
+  Revólver   daño/turno 3.67 (x 1.00 del Revólver)   turnos/duelo 8.3   calentones 0: recarga 0 (0.0%), espera 0 (0.0%)
+  Recortada   daño/turno 5.65 (x 1.54 del Revólver)   turnos/duelo 5.9   calentones 0: recarga 0 (0.0%), espera 0 (0.0%)
+  Carabina    daño/turno 4.27 (x 1.16 del Revólver)   turnos/duelo 7.3   calentones 0: recarga 0 (0.0%), espera 0 (0.0%)
+  Trilladora  daño/turno 5.00 (x 1.36 del Revólver)   turnos/duelo 6.5   calentones 271560: recarga 94435 (36.6%), espera 163405 (63.4%)
+  (R7.1: Trilladora como mucho 1,5 veces el daño por turno del revólver y 4 turnos o más por duelo)
+Combos por arma y lado (R3.10) por cada 100 duelos con ese arma en ese lado; solo los que valen con el arma:
+  jugador Revólver    58442 duelos: mecha_corta 24.3   nudo 0.0   salto_plata 3.5
+  jugador Recortada    84354 duelos: mecha_corta (variante) 56.2   nudo 0.0
+  jugador Carabina     73819 duelos: mecha_corta 7.7   nudo 0.0   salto_plata 2.3   cuenta_atras (propio) 0.8
+  jugador Trilladora   91674 duelos: mecha_corta (variante) 3.1   nudo 0.0   salto_plata 5.6
+  rival   Revólver   248895 duelos: mecha_corta 10.4   nudo 0.0   salto_plata 1.0
+  rival   Carabina     37844 duelos: mecha_corta 0.0   nudo 0.0   salto_plata 0.0   cuenta_atras (propio) 0.0
+  rival   Trilladora   21550 duelos: mecha_corta (variante) 0.0   nudo 0.0   salto_plata 0.0
+Palanca y Cierre (R4.10) por duelo (objetivo del Cierre: más de 0,2 con la Carabina):
+  Revólver   palancas 0.00   Cierres con recarga gratis 0.00   medianas: El Chico 4.0; El Tahúr 4.0; La Viuda 4.0; Juana Desastre 4.0; El Predicador 4.0
+  Recortada   palancas 0.00   Cierres con recarga gratis 0.00   medianas: El Chico 8.0; El Tahúr 4.0; La Viuda 8.0; Juana Desastre 4.0; El Predicador 4.0
+  Carabina    palancas 0.17   Cierres con recarga gratis 0.00   medianas: El Chico 8.0; El Tahúr 4.0; La Viuda 4.0; Juana Desastre 7.0; El Predicador 8.0
+  Trilladora  palancas 0.00   Cierres con recarga gratis 0.00   medianas: El Chico 9.0; El Tahúr 8.0; La Viuda 7.0; Juana Desastre 9.0; El Predicador 9.0
+Giros voluntarios (R6.2), sin El Tahúr: observado frente a lo esperado con un giro al azar y la carga de ese momento:
+  Revólver   giros  25582   misma recámara  16.3% (esperado  16.7%, z -1.8)   misma bala  34.3% (esperado  34.6%, z -1.5)
+  Recortada   giros      0   misma recámara   0.0% (esperado   0.0%, z -)   misma bala   0.0% (esperado   0.0%, z -)
+  Carabina    giros      0   misma recámara   0.0% (esperado   0.0%, z -)   misma bala   0.0% (esperado   0.0%, z -)
+  Trilladora  giros      0   misma recámara   0.0% (esperado   0.0%, z -)   misma bala   0.0% (esperado   0.0%, z -)
+  Todas       giros  25582   misma recámara  16.3% (esperado  16.7%, z -1.8)   misma bala  34.3% (esperado  34.6%, z -1.5)
+  (misma bala: la recámara nueva tiene el mismo tipo de bala que la de antes, o las dos son hueco; z entre -3 y +3 = dentro del azar)
+Salud al empezar el duelo que sigue a un jefe (R6.4), media de salud / salud máxima:
+  Revólver   El Chico 40.0 / 40.0 (1086); El Tahúr 42.0 / 42.0 (566); La Viuda 38.0 / 38.0 (676); Juana Desastre 38.0 / 38.0 (649); El Predicador 38.0 / 38.0 (589)
+  Recortada   El Chico 36.0 / 36.0 (2094); El Tahúr 38.0 / 38.0 (1156); La Viuda 34.0 / 34.0 (2944); Juana Desastre 34.0 / 34.0 (793); El Predicador 34.0 / 34.0 (1175)
+  Carabina    El Chico 40.0 / 40.0 (1534); El Tahúr 42.0 / 42.0 (978); La Viuda 38.0 / 38.0 (794); Juana Desastre 38.0 / 38.0 (1139); El Predicador 38.0 / 38.0 (1505)
+  Trilladora  El Chico 34.0 / 34.0 (1892); El Tahúr 36.0 / 36.0 (1819); La Viuda 32.0 / 32.0 (1112); Juana Desastre 32.0 / 32.0 (3087); El Predicador 32.0 / 32.0 (1882)
+Daño por impacto (Spec 014 R2.3, 2000 partidas por personaje y arma; balas del jugador, sin mecha ni quemadura):
+  Arma         Impactos Daño/impacto x Revólver   Con modificador Modificador medio
+  Revólver      405868         3.54      1.00              0.0%              0.00
+  Recortada      568535         2.81      0.79              0.0%              0.00
+  Carabina       531014         3.60      1.02              0.0%              0.00
+  Trilladora     855026         2.57      0.73             98.7%             -1.00
+  (daño bruto: lo que hace la bala antes del escudo; modificador medio: el de damage_mod en los impactos que lo llevan)
+Rarezas en las ofertas (R4.8: recompensas, Vendedor y Diligencia), por cada 100 ofertas del bot (ofrecida / elegida):
+  pesos: Común 55, Poco común 28, Rara 14, Legendaria 3
+  Revólver    62346 ofertas  Común 231.1 /  90.0 (39.0%)   Poco común  54.3 /  13.9 (25.6%)   Rara  26.9 /   5.7 (21.2%)   Legendaria   3.9 /   3.9 (100.0%)
+  Recortada    95160 ofertas  Común 230.7 /  81.9 (35.5%)   Poco común  55.6 /  12.0 (21.6%)   Rara  28.4 /   6.8 (23.9%)   Legendaria   4.4 /   4.4 (100.0%)
+  Carabina     81853 ofertas  Común 230.7 /  87.8 (38.1%)   Poco común  55.2 /  13.4 (24.3%)   Rara  27.9 /   5.6 (19.9%)   Legendaria   4.1 /   4.1 (100.0%)
+  Trilladora  104127 ofertas  Común 230.1 /  81.4 (35.3%)   Poco común  56.0 /  11.8 (21.0%)   Rara  29.1 /   6.7 (23.0%)   Legendaria   4.5 /   4.5 (100.0%)
+  Todas       343486 ofertas  Común 230.6 /  84.6 (36.7%)   Poco común  55.4 /  12.6 (22.7%)   Rara  28.2 /   6.3 (22.2%)   Legendaria   4.3 /   4.3 (100.0%)
+  (entre paréntesis, el % de las ofrecidas de esa rareza que el bot elige; por oferta salen varias balas)
+Turnos con arma de calentón (R1.4): ráfaga, espera, recarga en caliente (voluntaria), recarga obligatoria y recarga en frío:
+  Trilladora  turnos 587719: ráfaga 329757 (56.1%), espera 163405 (27.8%), recarga en caliente 52506 (8.9%), recarga obligatoria 42051 (7.2%, 41929 en caliente), recarga en frío 0 (0.0%)
+Balas con el bot de valores variables (2000 partidas por personaje, Revólver; sumado de los 5 personajes):
+  Bala          Disparos  Daño total Daño/disp.   x Plomo  Ofrecida    Elegida % elegida
+  plomo           169845       689582       4.06      1.00         0          0      0.0%
+  fuego            63665       327314       5.14      1.27     28891      17800     61.6%
+  doble            37491       167790       4.48      1.10     29049      12682     43.7%
+  punta_hueca      18447       161492       8.75      2.16      9520       4593     48.2%
+  rebote           43632       154632       3.54      0.87     28791      13039     45.3%
+  plata            23980       133782       5.58      1.37     17001       7533     44.3%
+  dinamita          7707        75998       9.86      2.43      2460       1654     67.2%
+  lazo             19060        45010       2.36      0.58     17070       5319     31.2%
+  trebol            4654        19034       4.09      1.01      7332       1503     20.5%
+  fogueo           23534         8508       0.36      0.09         0          0      0.0%
+  cierre               0            0       0.00         -         0          0      0.0%
+  esquiva           8295            0       0.00      0.00     28963       4933     17.0%
+  metralla             0            0       0.00         -         0          0      0.0%
+  postas               0            0       0.00         -         0          0      0.0%
+  whisky            9079            0       0.00      0.00     28978       5088     17.6%
+Racha PvP contra los pistoleros del pueblo (retos elegidos al azar entre las mesas):
+  Personaje / arma            Partidas Racha media   Mediana   Máxima Most Wanted ganados    Llegan a 50
+  El Chico / Revólver            2000        1.07       0.0        40        494 de 548             0.0%
+  El Tahúr / Revólver           2000        0.31       0.0        10          5 de 8               0.0%
+  La Viuda / Revólver            2000        0.56       0.0        18         30 de 38              0.0%
+  Juana Desastre / Revólver      2000        1.44       1.0        19         98 de 159             0.0%
+  El Predicador / Revólver       2000        0.69       0.0        12         24 de 42              0.0%
+  El Chico / Recortada            2000       10.23       6.0        50      10390 de 11264           2.8%
+  El Tahúr / Recortada           2000        4.17       3.0        50       2657 de 2909            0.7%
+  La Viuda / Recortada            2000       11.61       7.0        50      11785 de 13106           1.7%
+  Juana Desastre / Recortada      2000        4.78       3.0        50       2322 de 2643            0.4%
+  El Predicador / Recortada       2000        6.17       4.0        50       4946 de 5330            2.9%
+  El Chico / Carabina             2000        4.76       4.0        46       1824 de 2356            0.0%
+  El Tahúr / Carabina            2000        1.09       1.0        13         19 de 27              0.0%
+  La Viuda / Carabina             2000        1.35       1.0        13         45 de 69              0.0%
+  Juana Desastre / Carabina       2000        3.81       4.0        29        639 de 971             0.0%
+  El Predicador / Carabina        2000        3.61       3.0        23        916 de 1304            0.0%
+  El Chico / Trilladora           2000        9.62       8.0        48       8231 de 9524            0.0%
+  El Tahúr / Trilladora          2000        6.97       5.0        50       5482 de 6310            0.1%
+  La Viuda / Trilladora           2000        2.02       0.0        36       1177 de 1376            0.0%
+  Juana Desastre / Trilladora     2000       17.37      13.0        50      22297 de 24061           0.8%
+  El Predicador / Trilladora      2000        9.31       7.0        44       7694 de 8942            0.0%
+~~~
+## 2026-12-19 - Spec 014, tarea 13: medida y ajuste (R8)
+Qué se hizo: `--sim 2000` en copias de `Revolver` en `%TEMP%\rev13` (fuera del repositorio), cambiando solo palancas de R8.2. Hubo dos rondas y una tercera aprobada por el agente de diseño (decide por delegación del usuario). Después se aplicó al repositorio la mejor candidata (D-164): pesos de rareza 30 / 25 / 25 / 20 (antes 55 / 28 / 14 / 3), de jefe y Most Wanted 20 / 20 / 30 / 30 (antes 30 / 30 / 28 / 12) y El Molinero con 40 de salud (antes 30). `rules_version` 20 -> 21 y huella regenerada a propósito (`--golden write`, 1011 líneas).
+Archivos: `src/data/rarities.lua`, `src/data/rivals.lua`, `src/data/versions.lua`, `tests/test_rarezas.lua` (la prueba de los datos de rarezas compara con los pesos nuevos), `tests/golden/huella.txt`, `docs/DISENO.md` (pesos y salud de El Molinero), `docs/DECISIONES.md` (D-164) y `docs/ESTADO.md`.
+Rondas (`--sim 2000`; curva = revólver; Juez = desbloqueo de la Trilladora con racha 10):
+| Candidata | Relación (máx. 2) | Desbloqueo (10-25 %) | Pasa el jefe 1, Tahúr | Llega al duelo 10, Chico / Viuda | Lectura |
+| --- | --- | --- | --- | --- | --- |
+| Antes (rules 20) | 2,25 | 2,2 % | 26,9 | 26,5 / 13,3 | La Dinamita se ofrece 10 veces menos y la curva cae tras el jefe 1 |
+| Línea base (tarea 2) | 1,29 | 10,3 % | 55,6 | 52,0 / 27,0 | Referencia |
+| R1 Legendaria 10 | - | 5,7 % | 33,8 | 44,0 / 24,2 | Exit 1: "el duelo del bot no termina" (ver abajo) |
+| R1 40 / 30 / 20 / 10, jefe 25 / 25 / 30 / 20 | 3,00 | 6,9 % | 37,4 | 51,1 / 29,8 | |
+| R1 revólver `max_hp_mod` +6 | - | 6,0 % | 48,4 | 45,0 / 29,8 | Duelo 1 del 96,5 al 99,9 % (máx. 90) |
+| R1 Legendaria 10 y revólver +4 | - | 9,8 % | 48,9 | 57,2 / 38,2 | Duelo 1 del 94,3 al 99,6 % |
+| R2 35 / 28 / 22 / 15, jefe 20 / 25 / 30 / 25 | 3,00 | 10,7 % | 44,4 | 62,5 / 39,0 | |
+| R2 30 / 25 / 25 / 20, jefe 20 / 20 / 30 / 30 | 1,71 | 14,4 % | 51,6 | 70,7 / 47,7 | Cumple todo salvo el duelo 10 |
+| R2 la anterior con El Molinero 24 / 20 | 2,14 / 2,57 | 17,4 / 18,7 % | 51,6 | 73-75 / 54-57 | Bajar a El Molinero dispara la Trilladora |
+| R2 25 / 25 / 25 / 25 (plano) | 1,50 | 16,8 % | 56,1 | 74,0 / 52,3 | El tramo 3 es más fácil desde la tarea 8 aunque las rarezas no pesen |
+| R3 40 / 28 / 20 / 12, jefe 25 / 25 / 30 / 20, Molinero 36 / 40 / 44 | 2,25 | 6,9 / 5,7 / 5,0 % | 40,0 | 47,3-30,0 / 26,9-17,3 | La mediana de El Tahúr con revólver se queda en 4 |
+| R3 35 / 28 / 22 / 15, Molinero 40 | 2,25 | 7,4 % | 44,4 | 45,9 / 26,5 | |
+| R3 30 / 25 / 25 / 20, Molinero 36 | 1,43 | 11,7 % | 51,6 | 64,9 / 40,2 | |
+| **R3 30 / 25 / 25 / 20, Molinero 40 (aplicada)** | **1,29** | **9,9 %** | **51,6** | **55,3 / 33,5** | La más cerca de todo |
+| R3 30 / 25 / 25 / 20, Molinero 44 | 1,29 | 8,5 % | 51,6 | 45,6 / 25,4 | |
+Final frente a la línea base de la tarea 2 (R8.1):
+| Objetivo | Línea base | Antes | Final | Cumple |
+| --- | --- | --- | --- | --- |
+| Relación de medianas entre armas (máx. 2) | 1,29 | 2,25 | 1,29 | Sí |
+| Trilladora: daño por turno frente al revólver (máx. 1,5) y turnos por duelo (4 o más) | 1,53 y 4,7 (Trilladora de 6) | 1,36 y 6,5 | 1,25 y 6,1 | Sí |
+| Desbloqueo de la Trilladora (10-25 %) | 10,3 % | 2,2 % | 9,9 % | No, por 0,1 puntos |
+| Tope PvP: ninguna combinación nueva por encima del 10 % | El Predicador con Recortada 20,6 % | ninguna | El Predicador con Recortada 19,7 % (no es nueva) | Sí |
+| Curva del revólver, duelo 1 / 2 / 3 | Chico 93,4 / 89,3 / 88,8; Tahúr 87,8 / 77,5 / 75,3; Viuda 92,3 / 83,9 / 82,7; Juana 98,2 / 96,7 / 96,0; Predicador 89,3 / 83,4 / 81,7 | igual salvo el duelo 3 de El Tahúr, 72,0 | Chico 93,4 / 88,8 / 88,3; Tahúr 87,8 / 76,2 / 73,9; Viuda 92,3 / 83,8 / 82,7; Juana 98,2 / 96,7 / 96,1; Predicador 89,3 / 82,7 / 80,5 | Casi: el duelo 3 de El Tahúr queda en 73,9 (mín. 75; 75,3 en la línea base) |
+| Curva del revólver, jefe 1 (40-60) | 79,2 / 55,6 / 65,0 / 68,4 / 56,3 | 46,2 / 26,9 / 31,7 / 31,9 / 28,1 | 77,0 / 51,6 / 60,5 / 62,5 / 50,8 | Sí: igual o mejor en todos |
+| Curva del revólver, duelo 10 (15-30) | 52,0 / 27,2 / 27,0 / 27,9 / 26,7 | 26,5 / 9,2 / 13,3 / 9,9 / 11,8 | 55,3 / 21,7 / 33,5 / 23,6 / 22,8 | No: El Chico (+3,3) y La Viuda (33,5, antes dentro) |
+| Curva del revólver, El Juez (5-15) | 21,1 / 8,0 / 11,0 / 5,3 / 5,9 | 5,9 / 1,4 / 1,9 / 0,6 / 1,3 | 23,2 / 6,2 / 11,9 / 4,0 / 4,5 | No: El Chico (+2,1), Juana (4,0) y El Predicador (4,5) quedan por debajo de 5 |
+Lo que queda fuera pasa al usuario (D-164): desbloqueo 9,9 %, duelo 10 de El Chico y La Viuda, El Juez de El Chico, Juana y El Predicador, y duelo 3 de El Tahúr. El desbloqueo y el duelo 10 van en sentidos contrarios: los dos dependen de lo que cuesta el tramo 3, y la única palanca que lo mueve es la salud de El Molinero. Con 36 entra el desbloqueo (11,7 %) y se dispara el duelo 10 (40 a 65 %).
+"El duelo del bot no termina" (`bot.lua:280`, tabla de valores variables): reproducido con un aviso en una copia temporal. El bot de valores variables cargó 6 Whisky, sin ninguna bala de daño, contra El Capitán del Riel con revólver (salud 36 / 46, sin escudo ni lazo). El jugador cura lo que le quitan y nadie gana. La causa es esa carga, no los números de esta tarea. Sale o no según el orden de `pairs(Bot.VALUE)` en `Sim.run_bullets`, que cambia el valor de cada bala.
+Recortada y Lazo (informe de un tester): reproducido con un guion en la copia temporal `%TEMP%\rev13\lz\lz.lua` (`lovec lz --lz`). Jugador con Recortada y Lazo en los dos caños contra un rival con Recortada (Plomo, Plomo; 60 de salud; IA `steady`): en 28 turnos del rival dispara 14 veces, las 14 enlazadas (clic), y no hace nada de daño (salud del jugador 40 / 40). El ciclo es: el jugador dispara los dos Lazos, el rival dispara un caño enlazado (clic), el jugador recarga, el rival recarga, y vuelta a empezar. Contra un rival con revólver el rival sí dispara una de cada dos veces (40 de daño en el mismo caso). **No es la misma causa** que "el duelo del bot no termina": allí nadie hace daño; aquí el jugador sí lo hace y el duelo acaba, pero el rival no actúa en todo el duelo. Sin arreglar: es de la Spec 015.
+Comandos y resultado real:
+| Comando | Resultado |
+| --- | --- |
+| `lovec <copia> --sim 2000`, 20 candidatas en 3 rondas | exit 0 en todas salvo Legendaria 10 (exit 1, la tabla de valores variables) |
+| `lovec Revolver --golden write` | HUELLA ESCRITA, 1011 líneas |
+| `powershell -File Revolver\tools\check.ps1` | exit 0, TODO CORRECTO (4 min 2 s): 1099 correctas, 0 fallidas, 90 archivos; 5 arranques con RUN OK; avisos FUERA DE RANGO (curva, desbloqueo 9,9 %, PvP de El Predicador con Recortada) |
+La simulación de `check.ps1` es igual a la de la candidata medida en la copia, salvo la tabla de valores variables (25 líneas, por el orden de `pairs`). Línea base de la Spec: la salida de la entrada "Spec 014, tarea 2".
+Qué falta: revisión; que el usuario decida lo que queda fuera (D-164); el bloqueo de Recortada y Lazo, en la Spec 015. Sin capturas: la tarea no toca pantalla.
+Commit propuesto (sin ejecutar): `feat: Spec 014 tarea 13, pesos de rareza 30/25/25/20 (jefe 20/20/30/30) y El Molinero con 40 (rules_version 21, D-164)`
+Salida final de `--sim 2000` (la de `check.ps1`):
+~~~text
+Personaje / arma            Partidas Racha media Racha máx. Turnos/part.    Daño/turno Daño recib.
+El Chico / Revólver           2000        7.99          20         59.1           5.35        189.3
+  gana duelo 1: 93.4%   gana duelo 2: 88.8%
+  turnos/duelo: 6.6   recargas/duelo: 0.52   mayor daño en un disparo: 24 (punta_hueca, semilla 1570)
+  racha mediana: 9.0   pasa del primer jefe (duelo 5): 77.0%   rachas de más de 20: 0.0%   más derrotas en el duelo 10 (641)
+El Tahúr / Revólver          2000        5.33          15         50.7           3.99        154.1
+  gana duelo 1: 87.8%   gana duelo 2: 76.2%
+  turnos/duelo: 8.0   recargas/duelo: 0.87   mayor daño en un disparo: 14 (punta_hueca, semilla 452)
+  racha mediana: 7.0   pasa del primer jefe (duelo 5): 51.6%   rachas de más de 20: 0.0%   más derrotas en el duelo 5 (411)
+La Viuda / Revólver           2000        6.31          17         55.1           4.35        167.4
+  gana duelo 1: 92.3%   gana duelo 2: 83.8%
+  turnos/duelo: 7.5   recargas/duelo: 0.85   mayor daño en un disparo: 14 (punta_hueca, semilla 162)
+  racha mediana: 7.0   pasa del primer jefe (duelo 5): 60.5%   rachas de más de 20: 0.0%   más derrotas en el duelo 10 (432)
+Juana Desastre / Revólver     2000        6.44          13         59.0           4.02        159.0
+  gana duelo 1: 98.2%   gana duelo 2: 96.7%
+  turnos/duelo: 7.9   recargas/duelo: 0.80   mayor daño en un disparo: 14 (punta_hueca, semilla 452)
+  racha mediana: 7.0   pasa del primer jefe (duelo 5): 62.5%   rachas de más de 20: 0.0%   más derrotas en el duelo 5 (656)
+El Predicador / Revólver      2000        5.52          17         48.5           4.32        146.9
+  gana duelo 1: 89.3%   gana duelo 2: 82.7%
+  turnos/duelo: 7.4   recargas/duelo: 0.72   mayor daño en un disparo: 14 (punta_hueca, semilla 452)
+  racha mediana: 7.0   pasa del primer jefe (duelo 5): 50.8%   rachas de más de 20: 0.0%   más derrotas en el duelo 5 (563)
+El Chico / Recortada           2000       10.27          24         59.7           7.18        204.0
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 5.3   recargas/duelo: 2.12   mayor daño en un disparo: 24 (punta_hueca, semilla 452)
+  racha mediana: 9.0   pasa del primer jefe (duelo 5): 93.3%   rachas de más de 20: 0.9%   más derrotas en el duelo 10 (630)
+El Tahúr / Recortada          2000        9.52          24         63.7           6.21        212.0
+  gana duelo 1: 100.0%   gana duelo 2: 99.5%
+  turnos/duelo: 6.1   recargas/duelo: 2.53   mayor daño en un disparo: 14 (punta_hueca, semilla 162)
+  racha mediana: 9.0   pasa del primer jefe (duelo 5): 85.2%   rachas de más de 20: 0.7%   más derrotas en el duelo 10 (739)
+La Viuda / Recortada           2000       10.20          22         54.2           7.71        184.4
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 4.8   recargas/duelo: 3.25   mayor daño en un disparo: 14 (punta_hueca, semilla 162)
+  racha mediana: 9.0   pasa del primer jefe (duelo 5): 94.8%   rachas de más de 20: 0.5%   más derrotas en el duelo 10 (466)
+Juana Desastre / Recortada     2000        8.26          21         55.3           6.00        164.6
+  gana duelo 1: 100.0%   gana duelo 2: 99.7%
+  turnos/duelo: 6.0   recargas/duelo: 2.49   mayor daño en un disparo: 14 (punta_hueca, semilla 162)
+  racha mediana: 9.0   pasa del primer jefe (duelo 5): 82.0%   rachas de más de 20: 0.1%   más derrotas en el duelo 10 (705)
+El Predicador / Recortada      2000        8.65          27         55.3           6.64        180.3
+  gana duelo 1: 100.0%   gana duelo 2: 98.4%
+  turnos/duelo: 5.7   recargas/duelo: 2.37   mayor daño en un disparo: 14 (punta_hueca, semilla 162)
+  racha mediana: 9.0   pasa del primer jefe (duelo 5): 85.7%   rachas de más de 20: 0.2%   más derrotas en el duelo 10 (733)
+El Chico / Carabina            2000        8.38          19         56.3           5.60        185.3
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 6.0   recargas/duelo: 0.44   mayor daño en un disparo: 20 (punta_hueca, semilla 85)
+  racha mediana: 8.0   pasa del primer jefe (duelo 5): 85.7%   rachas de más de 20: 0.0%   más derrotas en el duelo 10 (422)
+El Tahúr / Carabina           2000        6.84          13         58.1           4.37        181.9
+  gana duelo 1: 100.0%   gana duelo 2: 99.8%
+  turnos/duelo: 7.4   recargas/duelo: 0.72   mayor daño en un disparo: 14 (punta_hueca, semilla 452)
+  racha mediana: 7.0   pasa del primer jefe (duelo 5): 67.1%   rachas de más de 20: 0.0%   más derrotas en el duelo 5 (643)
+La Viuda / Carabina            2000        6.70          13         56.3           4.41        169.8
+  gana duelo 1: 100.0%   gana duelo 2: 99.9%
+  turnos/duelo: 7.3   recargas/duelo: 0.48   mayor daño en un disparo: 14 (punta_hueca, semilla 452)
+  racha mediana: 7.0   pasa del primer jefe (duelo 5): 63.6%   rachas de más de 20: 0.0%   más derrotas en el duelo 5 (715)
+Juana Desastre / Carabina      2000        7.01          13         58.2           4.43        158.6
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 7.3   recargas/duelo: 0.67   mayor daño en un disparo: 14 (punta_hueca, semilla 452)
+  racha mediana: 7.0   pasa del primer jefe (duelo 5): 71.2%   rachas de más de 20: 0.0%   más derrotas en el duelo 5 (571)
+El Predicador / Carabina       2000        7.35          19         54.9           5.03        173.5
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 6.6   recargas/duelo: 0.53   mayor daño en un disparo: 14 (punta_hueca, semilla 452)
+  racha mediana: 8.0   pasa del primer jefe (duelo 5): 71.2%   rachas de más de 20: 0.0%   más derrotas en el duelo 5 (572)
+El Chico / Trilladora          2000        8.36          19         55.7           5.63        160.3
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 6.0   recargas/duelo: 0.94   mayor daño en un disparo: 14 (punta_hueca, semilla 949)
+  racha mediana: 8.0   pasa del primer jefe (duelo 5): 87.1%   rachas de más de 20: 0.0%   más derrotas en el duelo 10 (540)
+El Tahúr / Trilladora         2000        8.73          19         62.4           5.28        181.3
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 6.4   recargas/duelo: 1.10   mayor daño en un disparo: 13 (plata, semilla 1522)
+  racha mediana: 9.0   pasa del primer jefe (duelo 5): 88.4%   rachas de más de 20: 0.0%   más derrotas en el duelo 10 (571)
+La Viuda / Trilladora          2000        7.34          16         54.2           5.03        152.5
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 6.5   recargas/duelo: 0.76   mayor daño en un disparo: 13 (plata, semilla 323)
+  racha mediana: 8.0   pasa del primer jefe (duelo 5): 74.1%   rachas de más de 20: 0.0%   más derrotas en el duelo 10 (595)
+Juana Desastre / Trilladora    2000        9.31          21         62.7           5.64        134.7
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 6.1   recargas/duelo: 0.90   mayor daño en un disparo: 13 (plata, semilla 1522)
+  racha mediana: 9.0   pasa del primer jefe (duelo 5): 99.2%   rachas de más de 20: 0.1%   más derrotas en el duelo 8 (443)
+El Predicador / Trilladora     2000        8.34          17         51.7           6.04        149.3
+  gana duelo 1: 100.0%   gana duelo 2: 100.0%
+  turnos/duelo: 5.5   recargas/duelo: 0.83   mayor daño en un disparo: 13 (plata, semilla 1522)
+  racha mediana: 9.0   pasa del primer jefe (duelo 5): 87.1%   rachas de más de 20: 0.0%   más derrotas en el duelo 10 (679)
+Comparación con el bot aleatorio (mismas semillas):
+  Personaje / arma                 Media bot     Media azar      Mediana bot     Mediana azar
+  El Chico / Revólver                  7.99           2.87              9.0              3.0
+  El Tahúr / Revólver                 5.33           1.39              7.0              1.0
+  La Viuda / Revólver                  6.31           2.65              7.0              2.0
+  Juana Desastre / Revólver            6.44           5.32              7.0              5.0
+  El Predicador / Revólver             5.52           2.01              7.0              2.0
+  El Chico / Recortada                 10.27           6.00              9.0              7.0
+  El Tahúr / Recortada                 9.52           2.46              9.0              2.0
+  La Viuda / Recortada                 10.20           6.94              9.0              7.0
+  Juana Desastre / Recortada            8.26           4.73              9.0              4.0
+  El Predicador / Recortada             8.65           2.76              9.0              3.0
+  El Chico / Carabina                   8.38           4.37              8.0              4.0
+  El Tahúr / Carabina                  6.84           2.93              7.0              3.0
+  La Viuda / Carabina                   6.70           5.20              7.0              4.0
+  Juana Desastre / Carabina             7.01           6.99              7.0              7.0
+  El Predicador / Carabina              7.35           3.76              8.0              4.0
+  El Chico / Trilladora                 8.36           6.41              8.0              7.0
+  El Tahúr / Trilladora                8.73           3.77              9.0              2.0
+  La Viuda / Trilladora                 7.34           1.78              8.0              0.0
+  Juana Desastre / Trilladora           9.31           7.74              9.0              8.0
+  El Predicador / Trilladora            8.34           6.14              9.0              7.0
+Racha mediana por personaje y arma:
+  Personaje        Revólver   Recortada    Carabina  Trilladora
+  El Chico               9.0         9.0         8.0         8.0
+  El Tahúr              7.0         9.0         7.0         9.0
+  La Viuda               7.0         9.0         7.0         8.0
+  Juana Desastre         7.0         9.0         7.0         9.0
+  El Predicador          7.0         9.0         8.0         9.0
+  Bot no fiable con Trilladora: el bot aleatorio la juega mejor que el bot; no fiarse de su curva.
+  mejor: El Chico con Revólver (9.0)   peor: El Tahúr con Revólver (7.0)   relación: 1.29 (máx. 2) OK
+Curva de la racha (2000 partidas por personaje y arma; objetivos de R5.2 solo con Revólver):
+  El Chico / Revólver        gana duelo 1 93.4%; gana duelo 2 88.8%; gana duelo 3 88.3%; pasa el jefe 1 77.0%; llega al duelo 10 55.3%; pasa a El Juez 23.2%  FUERA DE RANGO: gana duelo 1 (objetivo 75-90%), pasa el jefe 1 (objetivo 40-60%), llega al duelo 10 (objetivo 15-30%), pasa a El Juez (objetivo 5-15%)
+  El Tahúr / Revólver       gana duelo 1 87.8%; gana duelo 2 76.2%; gana duelo 3 73.9%; pasa el jefe 1 51.6%; llega al duelo 10 21.7%; pasa a El Juez 6.2%  FUERA DE RANGO: gana duelo 3 (objetivo 75-90%)
+  La Viuda / Revólver        gana duelo 1 92.3%; gana duelo 2 83.8%; gana duelo 3 82.7%; pasa el jefe 1 60.5%; llega al duelo 10 33.5%; pasa a El Juez 11.9%  FUERA DE RANGO: gana duelo 1 (objetivo 75-90%), pasa el jefe 1 (objetivo 40-60%), llega al duelo 10 (objetivo 15-30%)
+  Juana Desastre / Revólver  gana duelo 1 98.2%; gana duelo 2 96.7%; gana duelo 3 96.1%; pasa el jefe 1 62.5%; llega al duelo 10 23.6%; pasa a El Juez 4.0%  FUERA DE RANGO: gana duelo 1 (objetivo 75-90%), gana duelo 2 (objetivo 75-90%), gana duelo 3 (objetivo 75-90%), pasa el jefe 1 (objetivo 40-60%), pasa a El Juez (objetivo 5-15%)
+  El Predicador / Revólver   gana duelo 1 89.3%; gana duelo 2 82.7%; gana duelo 3 80.5%; pasa el jefe 1 50.8%; llega al duelo 10 22.8%; pasa a El Juez 4.5%  FUERA DE RANGO: pasa a El Juez (objetivo 5-15%)
+  El Chico / Recortada        gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 100.0%; pasa el jefe 1 93.3%; llega al duelo 10 72.4%; pasa a El Juez 40.8%
+  El Tahúr / Recortada       gana duelo 1 100.0%; gana duelo 2 99.5%; gana duelo 3 98.5%; pasa el jefe 1 85.2%; llega al duelo 10 69.2%; pasa a El Juez 32.3%
+  La Viuda / Recortada        gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 100.0%; pasa el jefe 1 94.8%; llega al duelo 10 69.4%; pasa a El Juez 46.1%
+  Juana Desastre / Recortada  gana duelo 1 100.0%; gana duelo 2 99.7%; gana duelo 3 98.5%; pasa el jefe 1 82.0%; llega al duelo 10 54.0%; pasa a El Juez 18.8%
+  El Predicador / Recortada   gana duelo 1 100.0%; gana duelo 2 98.4%; gana duelo 3 97.8%; pasa el jefe 1 85.7%; llega al duelo 10 56.2%; pasa a El Juez 19.6%
+  El Chico / Carabina         gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 100.0%; pasa el jefe 1 85.7%; llega al duelo 10 45.9%; pasa a El Juez 24.8%
+  El Tahúr / Carabina        gana duelo 1 100.0%; gana duelo 2 99.8%; gana duelo 3 99.6%; pasa el jefe 1 67.1%; llega al duelo 10 24.9%; pasa a El Juez 10.4%
+  La Viuda / Carabina         gana duelo 1 100.0%; gana duelo 2 99.9%; gana duelo 3 99.7%; pasa el jefe 1 63.6%; llega al duelo 10 23.8%; pasa a El Juez 10.4%
+  Juana Desastre / Carabina   gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 100.0%; pasa el jefe 1 71.2%; llega al duelo 10 26.1%; pasa a El Juez 9.7%
+  El Predicador / Carabina    gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 100.0%; pasa el jefe 1 71.2%; llega al duelo 10 33.0%; pasa a El Juez 12.3%
+  El Chico / Trilladora       gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 100.0%; pasa el jefe 1 87.1%; llega al duelo 10 49.4%; pasa a El Juez 22.4%  [bot no fiable: el bot aleatorio la juega mejor que el bot; no fiarse de su curva]
+  El Tahúr / Trilladora      gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 100.0%; pasa el jefe 1 88.4%; llega al duelo 10 56.5%; pasa a El Juez 28.0%  [bot no fiable: el bot aleatorio la juega mejor que el bot; no fiarse de su curva]
+  La Viuda / Trilladora       gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 100.0%; pasa el jefe 1 74.1%; llega al duelo 10 38.1%; pasa a El Juez 8.3%  [bot no fiable: el bot aleatorio la juega mejor que el bot; no fiarse de su curva]
+  Juana Desastre / Trilladora gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 100.0%; pasa el jefe 1 99.2%; llega al duelo 10 55.0%; pasa a El Juez 39.1%  [bot no fiable: el bot aleatorio la juega mejor que el bot; no fiarse de su curva]
+  El Predicador / Trilladora  gana duelo 1 100.0%; gana duelo 2 100.0%; gana duelo 3 100.0%; pasa el jefe 1 87.1%; llega al duelo 10 52.8%; pasa a El Juez 18.9%  [bot no fiable: el bot aleatorio la juega mejor que el bot; no fiarse de su curva]
+Desbloqueo de armas: rachas con Revólver que llegan al umbral (personajes juntos y por personaje):
+  Recortada   racha  3:  84.3% (sin objetivo)  El Chico 88.3%; El Tahúr 73.9%; La Viuda 82.7%; Juana Desastre 96.1%; El Predicador 80.5%
+  Carabina    racha  6:  60.2% (sin objetivo)  El Chico 76.8%; El Tahúr 51.5%; La Viuda 60.3%; Juana Desastre 62.1%; El Predicador 50.4%
+  Trilladora  racha 10:   9.9% (objetivo 10-25% FUERA DE RANGO)  El Chico 23.2%; El Tahúr 6.2%; La Viuda 11.9%; Juana Desastre 4.0%; El Predicador 4.5%
+Sucesos (Spec 012 R2.12, 2000 partidas por personaje y arma):
+  Revólver   duelos con suceso:  14.9% (10875 de 73184)
+  Recortada   duelos con suceso:  15.8% (16418 de 103804)
+  Carabina    duelos con suceso:  15.6% (12844 de 82565)
+  Trilladora  duelos con suceso:  15.9% (14993 de 94141)
+  Suceso (todas)     Avisos Jugador bala   castigo  sin cobrar  Rival bala   castigo Salud perd./aviso
+  bandidos            14072         6915      4802        2355       13433        72             1.35
+  estampida           13515          704     10563        2248       10204      2875             4.63
+  granero             13952         1301     10592        2059       13365        84             0.00
+  cazarrecompensas    13591         7110      4277        2204       13068         0             2.49
+  (sin cobrar: avisos cuyo duelo acabó antes del turno de pago del jugador; salud perdida del jugador por castigo de salud)
+Combos (R3.9) por cada 100 duelos, jugador / rival:
+  Revólver   mecha_corta 79.4 / 9.4   nudo 0.0 / 0.0   salto_plata 2.8 / 0.9   cuenta_atras 0.0 / 0.0
+  Recortada   mecha_corta 36.8 / 9.1   nudo 0.0 / 0.0   salto_plata 0.0 / 1.4   cuenta_atras 0.0 / 0.0
+  Carabina    mecha_corta 50.8 / 8.8   nudo 0.0 / 0.0   salto_plata 1.7 / 0.8   cuenta_atras 9.8 / 0.0
+  Trilladora  mecha_corta 5.8 / 8.6   nudo 0.1 / 0.0   salto_plata 3.1 / 1.0   cuenta_atras 0.0 / 0.0
+  Daño por aparición con combo y sin él (la mecha cuenta para su Dinamita):
+  Arma        Bala         Con combo Daño/disp.  x Plomo Sin combo Daño/disp.  x Plomo
+  Revólver   Dinamita         49238      10.91     2.70     47313       7.89     1.95
+  Revólver   Punta hueca         14       8.71     2.16     20687       8.24     2.04
+  Revólver   Plata             2015       7.63     1.89     19912       5.34     1.32
+  Recortada   Dinamita         38226       8.87     2.26    305662       7.79     1.98
+  Recortada   Punta hueca          4       8.00     2.04      9356       7.81     1.99
+  Recortada   Plata                0       0.00        -     13439       3.12     0.79
+  Carabina    Dinamita         50017       8.61     2.04     30247       8.01     1.90
+  Carabina    Punta hueca          1       8.00     1.90     26344       8.48     2.02
+  Carabina    Plata             1407       6.94     1.65     23358       6.34     1.51
+  Trilladora  Dinamita          5494       0.83     0.28    154756       6.87     2.29
+  Trilladora  Punta hueca         50       7.00     2.33     15988       6.81     2.27
+  Trilladora  Plata             2945       6.95     2.32      9992       6.43     2.14
+Cierres sin girar (R4.3) por duelo:
+  Revólver   El Chico 0.24; El Tahúr 0.38; La Viuda 0.42; Juana Desastre 0.33; El Predicador 0.31
+  Recortada   El Chico 0.00; El Tahúr 0.00; La Viuda 0.00; Juana Desastre 0.00; El Predicador 0.00
+  Carabina    El Chico 0.00; El Tahúr 0.00; La Viuda 0.00; Juana Desastre 0.00; El Predicador 0.00
+  Trilladora  El Chico 0.00; El Tahúr 0.00; La Viuda 0.00; Juana Desastre 0.00; El Predicador 0.00
+Balas de arma (R5.8):
+  Arma        Bala       Ofrecida  Elegida  % elegida  Disparos Daño/disp.  x Plomo  Efectos
+  Revólver   Trébol       19064      595       3.1%      1297       4.18     1.03  refund_spin 50
+  Recortada   Postas        28871     4628      16.0%      7206       6.04     1.54  triple 7277
+  Carabina    Cierre        22315      696       3.1%      1769       2.58     0.61  recargas gratis usadas 0
+  Trilladora  Metralla      25941     4458      17.2%     10255       3.10     1.03  burn 5985
+Recarga en la última bala (R6.1), personajes con forced_reload_at:
+  La Viuda / Revólver        recargas/duelo: 0.85   con 1 bala viva: 12368 (0.85 por duelo, 99.0% de las recargas)
+  La Viuda / Recortada        recargas/duelo: 3.25   con 1 bala viva: 0 (0.00 por duelo, 0.0% de las recargas)
+  La Viuda / Carabina         recargas/duelo: 0.48   con 1 bala viva: 0 (0.00 por duelo, 0.0% de las recargas)
+  La Viuda / Trilladora       recargas/duelo: 0.76   con 1 bala viva: 1801 (0.11 por duelo, 14.1% de las recargas)
+Armas (Spec 013 R7.1, 2000 partidas por personaje y arma; turnos del jugador):
+  Revólver   daño/turno 4.42 (x 1.00 del Revólver)   turnos/duelo 7.4   calentones 0: recarga 0 (0.0%), espera 0 (0.0%)
+  Recortada   daño/turno 6.74 (x 1.52 del Revólver)   turnos/duelo 5.6   calentones 0: recarga 0 (0.0%), espera 0 (0.0%)
+  Carabina    daño/turno 4.76 (x 1.08 del Revólver)   turnos/duelo 6.9   calentones 0: recarga 0 (0.0%), espera 0 (0.0%)
+  Trilladora  daño/turno 5.52 (x 1.25 del Revólver)   turnos/duelo 6.1   calentones 255353: recarga 85627 (35.0%), espera 158691 (65.0%)
+  (R7.1: Trilladora como mucho 1,5 veces el daño por turno del revólver y 4 turnos o más por duelo)
+Combos por arma y lado (R3.10) por cada 100 duelos con ese arma en ese lado; solo los que valen con el arma:
+  jugador Revólver    73184 duelos: mecha_corta 79.4   nudo 0.0   salto_plata 2.8
+  jugador Recortada   103804 duelos: mecha_corta (variante) 36.8   nudo 0.0
+  jugador Carabina     82565 duelos: mecha_corta 50.8   nudo 0.0   salto_plata 1.7   cuenta_atras (propio) 9.8
+  jugador Trilladora   94141 duelos: mecha_corta (variante) 5.8   nudo 0.1   salto_plata 3.1
+  rival   Revólver   273459 duelos: mecha_corta 11.6   nudo 0.0   salto_plata 1.4
+  rival   Carabina     48212 duelos: mecha_corta 0.0   nudo 0.0   salto_plata 0.0   cuenta_atras (propio) 0.0
+  rival   Trilladora   32023 duelos: mecha_corta (variante) 0.0   nudo 0.0   salto_plata 0.0
+Palanca y Cierre (R4.10) por duelo (objetivo del Cierre: más de 0,2 con la Carabina):
+  Revólver   palancas 0.00   Cierres con recarga gratis 0.00   medianas: El Chico 9.0; El Tahúr 7.0; La Viuda 7.0; Juana Desastre 7.0; El Predicador 7.0
+  Recortada   palancas 0.00   Cierres con recarga gratis 0.00   medianas: El Chico 9.0; El Tahúr 9.0; La Viuda 9.0; Juana Desastre 9.0; El Predicador 9.0
+  Carabina    palancas 0.28   Cierres con recarga gratis 0.00   medianas: El Chico 8.0; El Tahúr 7.0; La Viuda 7.0; Juana Desastre 7.0; El Predicador 8.0
+  Trilladora  palancas 0.00   Cierres con recarga gratis 0.00   medianas: El Chico 8.0; El Tahúr 9.0; La Viuda 8.0; Juana Desastre 9.0; El Predicador 9.0
+Giros voluntarios (R6.2), sin El Tahúr: observado frente a lo esperado con un giro al azar y la carga de ese momento:
+  Revólver   giros  28537   misma recámara  16.3% (esperado  16.7%, z -1.7)   misma bala  36.0% (esperado  36.1%, z -0.6)
+  Recortada   giros      0   misma recámara   0.0% (esperado   0.0%, z -)   misma bala   0.0% (esperado   0.0%, z -)
+  Carabina    giros      0   misma recámara   0.0% (esperado   0.0%, z -)   misma bala   0.0% (esperado   0.0%, z -)
+  Trilladora  giros      0   misma recámara   0.0% (esperado   0.0%, z -)   misma bala   0.0% (esperado   0.0%, z -)
+  Todas       giros  28537   misma recámara  16.3% (esperado  16.7%, z -1.7)   misma bala  36.0% (esperado  36.1%, z -0.6)
+  (misma bala: la recámara nueva tiene el mismo tipo de bala que la de antes, o las dos son hueco; z entre -3 y +3 = dentro del azar)
+Salud al empezar el duelo que sigue a un jefe (R6.4), media de salud / salud máxima:
+  Revólver   El Chico 40.0 / 40.0 (2093); El Tahúr 42.0 / 42.0 (1157); La Viuda 38.0 / 38.0 (1453); Juana Desastre 38.0 / 38.0 (1329); El Predicador 38.0 / 38.0 (1108)
+  Recortada   El Chico 36.0 / 36.0 (2914); El Tahúr 38.0 / 38.0 (2539); La Viuda 34.0 / 34.0 (2989); Juana Desastre 34.0 / 34.0 (2050); El Predicador 34.0 / 34.0 (2221)
+  Carabina    El Chico 40.0 / 40.0 (2235); El Tahúr 42.0 / 42.0 (1551); La Viuda 38.0 / 38.0 (1481); Juana Desastre 38.0 / 38.0 (1618); El Predicador 38.0 / 38.0 (1702)
+  Trilladora  El Chico 34.0 / 34.0 (2210); El Tahúr 36.0 / 36.0 (2361); La Viuda 32.0 / 32.0 (1652); Juana Desastre 32.0 / 32.0 (2843); El Predicador 32.0 / 32.0 (2138)
+Daño por impacto (Spec 014 R2.3, 2000 partidas por personaje y arma; balas del jugador, sin mecha ni quemadura):
+  Arma         Impactos Daño/impacto x Revólver   Con modificador Modificador medio
+  Revólver      351696         3.75      1.00              0.0%              0.00
+  Recortada      321102         3.14      0.84              0.0%              0.00
+  Carabina       464844         3.80      1.01              0.0%              0.00
+  Trilladora     656366         2.81      0.75             98.4%             -1.00
+  (daño bruto: lo que hace la bala antes del escudo; modificador medio: el de damage_mod en los impactos que lo llevan)
+Rarezas en las ofertas (R4.8: recompensas, Vendedor y Diligencia), por cada 100 ofertas del bot (ofrecida / elegida):
+  pesos: Común 30, Poco común 25, Rara 25, Legendaria 20
+  Revólver    80398 ofertas  Común 175.3 /  57.7 (32.9%)   Poco común  61.9 /  14.1 (22.7%)   Rara  55.2 /  10.1 (18.3%)   Legendaria  26.8 /  26.6 (99.4%)
+  Recortada   119033 ofertas  Común 175.6 /  52.7 (30.0%)   Poco común  61.9 /  11.8 (19.0%)   Rara  56.1 /  11.8 (21.1%)   Legendaria  27.2 /  26.9 (98.7%)
+  Carabina     92276 ofertas  Común 175.1 /  57.9 (33.0%)   Poco común  61.8 /  14.0 (22.7%)   Rara  55.8 /  10.2 (18.3%)   Legendaria  26.9 /  26.7 (99.2%)
+  Trilladora  106695 ofertas  Común 175.5 /  54.3 (31.0%)   Poco común  61.9 /  12.2 (19.7%)   Rara  56.0 /  12.3 (22.0%)   Legendaria  27.3 /  27.2 (99.8%)
+  Todas       398402 ofertas  Común 175.4 /  55.3 (31.6%)   Poco común  61.9 /  12.9 (20.8%)   Rara  55.8 /  11.2 (20.1%)   Legendaria  27.1 /  26.9 (99.2%)
+  (entre paréntesis, el % de las ofrecidas de esa rareza que el bot elige; por oferta salen varias balas)
+Turnos con arma de calentón (R1.4): ráfaga, espera, recarga en caliente (voluntaria), recarga obligatoria y recarga en frío:
+  Trilladora  turnos 548575: ráfaga 304169 (55.4%), espera 158691 (28.9%), recarga en caliente 50661 (9.2%), recarga obligatoria 35054 (6.4%, 34966 en caliente), recarga en frío 0 (0.0%)
+Balas con el bot de valores variables (2000 partidas por personaje, Revólver; sumado de los 5 personajes):
+  Bala          Disparos  Daño total Daño/disp.   x Plomo  Ofrecida    Elegida % elegida
+  plomo           162318       653372       4.03      1.00         0          0      0.0%
+  dinamita         53705       473246       8.81      2.19     19337      13392     69.3%
+  punta_hueca      31624       267204       8.45      2.10     22717       9785     43.1%
+  fuego            51022       265520       5.20      1.29     25692      14450     56.2%
+  plata            25946       140674       5.42      1.35     22332       8980     40.2%
+  doble            29956       131980       4.41      1.09     25148      10270     40.8%
+  rebote           30682        99676       3.25      0.81     25440      10183     40.0%
+  lazo             18453        42228       2.29      0.57     22128       6109     27.6%
+  trebol            8483        34572       4.08      1.01     17176       2912     17.0%
+  fogueo           22968         8176       0.36      0.09         0          0      0.0%
+  cierre               0            0       0.00         -         0          0      0.0%
+  esquiva           6241            0       0.00      0.00     25445       4227     16.6%
+  metralla             0            0       0.00         -         0          0      0.0%
+  postas               0            0       0.00         -         0          0      0.0%
+  whisky            6544            0       0.00      0.00     25371       4259     16.8%
+Racha PvP contra los pistoleros del pueblo (retos elegidos al azar entre las mesas):
+  Personaje / arma            Partidas Racha media   Mediana   Máxima Most Wanted ganados    Llegan a 50
+  El Chico / Revólver            2000        2.26       0.0        37       2188 de 2404            0.0%
+  El Tahúr / Revólver           2000        0.35       0.0        20         34 de 42              0.0%
+  La Viuda / Revólver            2000        0.81       0.0        21        247 de 305             0.0%
+  Juana Desastre / Revólver      2000        2.23       1.0        26        958 de 1193            0.0%
+  El Predicador / Revólver       2000        1.08       0.0        44        513 de 583             0.0%
+  El Chico / Recortada            2000       20.24      17.0        50      28851 de 30316           7.2%
+  El Tahúr / Recortada           2000       14.14       5.0        50      20204 de 21002           8.0%
+  La Viuda / Recortada            2000       17.62      15.0        50      22909 de 24650           2.5%
+  Juana Desastre / Recortada      2000       12.85       9.0        50      15765 de 16883           2.8%
+  El Predicador / Recortada       2000       19.87       9.0        50      30252 de 31004          19.7%  FUERA DE RANGO (máx. 10%)
+  El Chico / Carabina             2000        8.49       5.0        50       8542 de 9381            0.1%
+  El Tahúr / Carabina            2000        1.25       1.0        23        174 de 207             0.0%
+  La Viuda / Carabina             2000        1.87       1.0        23        561 de 665             0.0%
+  Juana Desastre / Carabina       2000        6.17       4.0        50       4220 de 4906            0.1%
+  El Predicador / Carabina        2000        5.55       3.0        50       4244 de 4745            0.3%
+  El Chico / Trilladora           2000       10.62      11.0        32       9650 de 11219           0.0%
+  El Tahúr / Trilladora          2000        8.98      10.0        32       8144 de 9428            0.0%
+  La Viuda / Trilladora           2000        3.03       0.0        24       2313 de 2724            0.0%
+  Juana Desastre / Trilladora     2000       15.74      15.0        47      18818 de 20742           0.0%
+  El Predicador / Trilladora      2000       10.41      11.0        25       9137 de 10724           0.0%
+
+~~~
+
+## 2026-12-19 - Spec 014, tarea 14: guía "Cómo cambiar" (R6)
+Qué se hizo: `docs/COMO-CAMBIAR.md` con siete temas (bala, bala nueva con efectos combinados, arma, personaje, combo de un arma, rareza y pesos, rival), la lista de efectos de balas y de combos con una línea cada uno, qué comprobar después (`check.ps1`, `--sim 2000`, `rules_version`, `--golden write`) y qué no se puede hacer solo con datos (dónde programarlo). Los ejemplos están copiados de `src/data/` (`rules_version` 21). No se tocó código ni datos.
+Archivos: `docs/COMO-CAMBIAR.md` (nuevo), `docs/BITACORA.md` y `docs/ESTADO.md`.
+Comprobación: la guía se siguió en una copia de `Revolver/` en `%TEMP%\revolver-guia` (fuera del repositorio, sin `build` ni `.agents`), siempre desde el repositorio limpio. Resultados reales de `check.ps1` en la copia:
+| Cambio en la copia | Resultado |
+| --- | --- |
+| Plomo de 4 a 6 (`bullets.lua`) | exit 1, `FALLOS: - Pruebas (exit 1)`: 43 pruebas fallan (2 de la huella, con partida, duelo y evento; 41 con el 4 escrito). Con `--golden write` en la copia quedan 41. Simulación: `relación: 2.50 (máx. 2) FUERA DE RANGO`, `Trilladora racha 10: 4.7% FUERA DE RANGO` (base: 1.29 OK y 9.9 %). Con 5 falla además `test_dano_de_cada_bala_es_multiplo` |
+| `damage_mod` de la Trilladora de -1 a -2 (`weapons.lua`) | exit 1: 4 fallos (huella x2, `test_todas_las_armas_a_cero_salvo_la_trilladora`, `test_textos_de_la_seleccion`); simulación `relación: 12.00 (máx. 2) FUERA DE RANGO` |
+| Bala nueva "Chispa" solo en `bullets.lua` y `reward_pool` | exit 1: 12 fallos (`text.lua:54: attempt to call a nil value`, sin color ni sprite, huella) |
+| Fuego sin `turns` / efecto `quemar` | el arranque y `--test` paran con `bullets.lua, fuego: el efecto 'burn' necesita 'turns'` / `efecto desconocido 'quemar'` (exit 1) |
+| `nudo` fuera de `order` en `combos.lua` | sin error de datos; fallan las pruebas que lo nombran |
+Repositorio: `powershell -File Revolver\tools\check.ps1` antes de escribir la guía, exit 0: `Pruebas: 1099 correctas, 0 fallidas, 90 archivos`, 5 arranques `RUN OK`, `TODO CORRECTO`; la simulación mantiene los avisos de antes (Trilladora racha 10 9,9 %, El Predicador con Recortada 19,7 %, curva por personaje) y `relación: 1.29 OK`. La guía es solo texto: el repositorio no cambia salvo ella y estas notas.
+
+Qué falta: que el usuario la siga con una bala real (tarea 15, `PRUEBA-014.md`). Las pruebas con el número viejo escrito obligan a actualizarlas tras cambiar un número (la guía lo dice); una bala nueva necesita además texto, color y sprite (la guía lo dice). Sin commit.
+
+## 2026-12-19 - Spec 014, tarea 15: prueba del usuario (preparación)
+Qué se hizo: `docs/PRUEBA-014.md` (nuevo) con tres partes (una partida con la Trilladora, una con el revólver mirando las rarezas y cambiar una bala y un arma en una copia con `COMO-CAMBIAR.md`) y las preguntas del criterio de éxito. Exe rehecho con `tools\build.ps1`: `Revolver\build\Revolver-windows.zip` (35,6 MB, `rules_version` 21). Sin código ni datos tocados.
+Archivos: `docs/PRUEBA-014.md` (nuevo), `docs/BITACORA.md`, `docs/ESTADO.md`.
+Comandos: `powershell -File Revolver\tools\check.ps1`, exit 0, `TODO CORRECTO` (la simulación mantiene los avisos de la tarea 13: Trilladora racha 10 9,9 %, El Predicador con Recortada 19,7 %, curva por personaje; `relación` en rango). `lovec Revolver --test`: `Pruebas: 1099 correctas, 0 fallidas, 90 archivos`. `powershell -File Revolver\tools\build.ps1`: `LISTO`. Comprobado en una copia temporal (borrada) que `robocopy ... /XD build .agents` copia el juego y que arranca con `--char chico --weapon gatling --frames 5` (`RUN OK`). La orden `Copy-Item -Exclude build` de PowerShell no excluye subcarpetas: la guía usa robocopy.
+Qué falta: que el usuario juegue con la guía y responda; recoger sus respuestas aquí y convertirlas en propuestas. Sin commit.
+
+Aplazada (2026-12-19, decisión del usuario): la prueba de la Spec 014 no se hace ahora. Antes entran las correcciones de la prueba de un amigo (Spec 015) y se probará todo junto. La tarea 15 se hará con la prueba de la Spec 015, con `docs/PRUEBA-014.md` vigente. Sin respuestas que recoger todavía; el exe habrá que rehacerlo tras la Spec 015.

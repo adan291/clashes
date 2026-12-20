@@ -9,7 +9,7 @@
 return {
     photo = 3,
     log = 1,
-    rules = 17, -- 2: bloque D de las notas de juego (D-123). 3: La Viuda recarga con 1 bala (Spec 012 R1).
+    rules = 21, -- 2: bloque D de las notas de juego (D-123). 3: La Viuda recarga con 1 bala (Spec 012 R1).
                -- 4: sorteo del suceso en el duelo (Spec 012 R2). 5: pago del suceso (Spec 012 R2.4 a R2.9).
                -- 6: combos por posición (Spec 012 R3). 7: cerrar sin girar (Spec 012 R4.1)
                -- 8: balas de arma en las reglas (Spec 012 R5). 9: balas de arma en la recompensa (R5.1)
@@ -20,4 +20,9 @@ return {
                -- 14: combos por arma: Mecha corta de Trilladora y Recortada, Cuenta atrás (Spec 013 R3)
                -- 15: palanca de la Carabina (Spec 013 R4, D-144)
                -- 16: El Molinero con 15 de salud (Spec 013 R7, D-151)
+               -- 17: Fuego que suma, curación completa tras jefe y variedad de condiciones (D-152 a D-154)
+               -- 18: escala x2 de salud y daño (Spec 014 R2.1)
+               -- 19: Trilladora de 9 con punta fina (-1); El Molinero y Hilario Hierro con 9 (Spec 014 R1)
+               -- 20: rarezas de bala y sorteo con pesos (Spec 014 R4)
+               -- 21: pesos de rareza 30/25/25/20 (jefe 20/20/30/30) y El Molinero con 40 (Spec 014 R8, D-164)
 }

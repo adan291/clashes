@@ -53,6 +53,23 @@ function M.card(r, edge, width)
     love.graphics.setLineWidth(1)
 end
 
+-- Color de la rareza (nombre en src/data/palette.lua: rareza_<id>) y grosor de su marco (R4.7).
+M.RARITY_WIDTH = { comun = 1, poco_comun = 2, rara = 2, legendaria = 3 }
+function M.rarity_color(rarity)
+    return "rareza_" .. rarity
+end
+
+-- Tarjeta de una bala con el marco de su rareza. Con lit (elegida o con el ratón encima) el borde es
+-- el de sello y la rareza queda en una línea fina por dentro. Una tarjeta apagada (descarte, bala ya
+-- usada) conserva el marco de su rareza: se apaga el texto y el botón, no la rareza (R4.7).
+function M.rarity_card(r, rarity, lit)
+    if not lit then return M.card(r, M.rarity_color(rarity), M.RARITY_WIDTH[rarity] or 2) end
+    M.card(r, "sello", 2)
+    M.color(M.rarity_color(rarity))
+    love.graphics.setLineStyle("rough")
+    love.graphics.rectangle("line", r.x + 2.5, r.y + 2.5, r.w - 5, r.h - 5)
+end
+
 -- Botón como el del duelo: rojo de sello, texto de papel. enabled = false lo apaga.
 function M.button(b, font, hover, enabled)
     if enabled == nil then enabled = true end

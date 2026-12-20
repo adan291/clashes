@@ -2,6 +2,7 @@
 --   (sin argumentos)          juego
 --   --test                    pruebas, exit 1 si alguna falla
 --   --sim N                   simulación con bot
+--   --golden write            regenera tests/golden/huella.txt (Spec 014 R7.1); solo a proposito
 --   --determinism N [--out F] N partidas del bot por personaje y arma, una línea por partida, en F
 --                             (o determinism.txt en la carpeta de guardado); Spec 011 R1.5
 --   --frames N [--shot F]     arranca, captura en el fotograma N y sale con 0
@@ -12,6 +13,8 @@
 --                             "wait" termina la animación pendiente sin pulsar nada
 --   --add a,b,c               con --char, añade esas balas a la cartuchera (capturas con la
 --                             cartuchera llena)
+--   --offer a,b,c             con --reward o --event vendedor/diligencia, cambia las balas ofrecidas
+--                             (solo capturas: enseña cada rareza; la partida no cambia; Spec 014 R4.7)
 --   --event ID                con --char, abre ese evento del camino (vendedor, diligencia, saloon,
 --                             enterrador) tras el duelo 1: busca desde --seed la primera semilla
 --                             en la que el bot gana el duelo 1 y sale ese evento (solo capturas)
@@ -46,6 +49,7 @@ local function parse(args)
         if a == "--test" then mode.kind = "test" end
         if a == "--sim" then mode.kind = "sim"; mode.sims = tonumber(args[i + 1]) or 100 end
         if a == "--determinism" then mode.kind = "determinism"; mode.sims = tonumber(args[i + 1]) or 200 end
+        if a == "--golden" then mode.kind = "golden"; mode.golden = args[i + 1] end
         if a == "--server" then mode.kind = "server" end
         if a == "--ping" then mode.kind = "ping"; mode.address = args[i + 1] end
         if a == "--out" then mode.out = args[i + 1] end
@@ -69,6 +73,10 @@ local function parse(args)
         if a == "--add" then
             for k in (args[i + 1] or ""):gmatch("[^,]+") do mode.add[#mode.add + 1] = k end
         end
+        if a == "--offer" then
+            mode.offer = {}
+            for k in (args[i + 1] or ""):gmatch("[^,]+") do mode.offer[#mode.offer + 1] = k end
+        end
         if a == "--keys" then
             for k in (args[i + 1] or ""):gmatch("[^,]+") do mode.keys[#mode.keys + 1] = k end
         end
@@ -82,6 +90,17 @@ local Confirm
 
 function love.load(args)
     parse(args)
+
+    -- Spec 014 R5.7: los datos de src/data/ se comprueban al arrancar, en todos los modos. Al jugar,
+    -- los errores salen en la pantalla de error de LÖVE; en los demás modos, en la consola y exit 1.
+    local problems = require("src.rules.validate").all()
+    if #problems > 0 then
+        local text = "Errores en los datos (src/data/):\n" .. table.concat(problems, "\n")
+        if mode.kind == "game" and not mode.frames and not mode.sheet then error(text, 0) end
+        print(text)
+        love.event.quit(1)
+        return
+    end
 
     if mode.sheet then
         -- Las pantallas aún no usan el lienzo (tareas 5 a 7); de momento solo la hoja de prueba.
@@ -156,6 +175,8 @@ function love.load(args)
         print(Sim.format_spec012(report))
         -- Spec 013: armas, combos por arma y lado, palanca, giros (R6.2) y salud tras el jefe (R6.4).
         print(Sim.format_spec013(report))
+        -- Spec 014: daño por impacto por arma, rarezas por cada 100 ofertas y turnos de la Trilladora.
+        print(Sim.format_spec014(report))
         print(Sim.format_bullets(Sim.run_bullets(mode.sims), mode.sims))
         -- Spec 007 R4.7: racha PvP con el bot contra los pistoleros del pueblo.
         print(Sim.format_pvp(Sim.run_pvp(mode.sims, order)))
@@ -163,6 +184,19 @@ function love.load(args)
         return
     end
 
+    if mode.kind == "golden" then
+        -- Spec 014 R7.1: regenera tests/golden/huella.txt (solo a proposito, en las tareas que cambian el resultado).
+        if mode.golden ~= "write" then
+            print("uso: --golden write")
+            love.event.quit(2)
+            return
+        end
+        local G = require("tests.golden.golden")
+        local text = G.write()
+        print(string.format("HUELLA ESCRITA %s (%d lineas)", G.path(), select(2, text:gsub("\n", "\n"))))
+        love.event.quit(0)
+        return
+    end
     if mode.kind == "determinism" then
         -- Spec 011 R1.5: una línea por partida del bot para comparar entre sistemas.
         local D = require("src.determinism")
@@ -325,6 +359,7 @@ function love.load(args)
         end
         if not found then error("no se llega al duelo " .. mode.duel .. " en 5000 semillas") end
         print("duelo " .. mode.duel .. " con la semilla " .. seed)
+        for _, id in ipairs(mode.add) do found.bandolier:add(id) end
         Screens.push(require(mode.reward and "src.ui.reward" or "src.ui.load_view"), found, seed)
     elseif mode.char then
         local run = require("src.rules.run").new(mode.char, mode.weapon, seed)
@@ -332,6 +367,12 @@ function love.load(args)
         Screens.push(require("src.ui.load_view"), run, seed)
     else
         Screens.push(require("src.ui.street_view"), seed)
+    end
+    -- Solo capturas: balas ofrecidas a elegir (la recompensa, el vendedor o la diligencia).
+    if mode.offer then
+        local top = Screens.top()
+        if top.options then top.options = mode.offer
+        elseif top.ev and top.ev.offer then top.ev.offer = mode.offer end
     end
     -- Cada tecla espera a que termine la animación anterior (se salta de golpe); la animación de
     -- la última queda en marcha para poder capturarla a mitad con --frames.

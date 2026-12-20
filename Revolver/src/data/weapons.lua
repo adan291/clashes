@@ -16,6 +16,10 @@
 --   independent_barrels (false) los caños no siguen el puntero: el jugador puede disparar cualquiera
 --                    que siga cargado, y ambos se resuelven en el orden de carga
 --   max_hp_mod       (0) suma a la salud máxima del jugador en la partida (negativo = menos)
+--   damage_mod       (0) suma a la base de cada impacto de las balas que hacen daño con este arma,
+--                    para quien la lleve, jugador o rival (Spec 014 R2.3); un impacto nunca baja de 1
+--                    por él. No toca escudo, curación, quemaduras ni mechas
+--   damage_mod_name  nombre del modificador en la previsión y el registro ("-1 punta fina")
 --   overheat         (false) calentón (Spec 013 R1.3): tras un disparo, el turno propio siguiente
 --                    de quien la lleva es caliente: no dispara; espera o recarga (la recarga usa
 --                    ese turno y no cuesta el siguiente)
@@ -23,7 +27,8 @@
 --                    (Spec 013 R1.6). Sin él vale el de src/data/bullets.lua
 --   lever            (false) palanca (Spec 013 R4.1): una vez por turno el jugador puede saltar la
 --                    recámara actual sin dispararla (queda gastada) y el turno sigue
---   layout           "circle" | "row": cómo se dibuja el tambor (solo presentación)
+--   layout           "circle" | "row" | "gatling": cómo se dibuja el tambor (solo presentación). "circle" de 6
+--                    recámaras es el revólver; "gatling", la corona de 3 grupos (Spec 014 R3)
 --   unlock_streak    mejor racha necesaria para desbloquearla (0 = desde el principio)
 --   name, pro, con   textos de la selección (solo presentación): nombre, ventaja e inconveniente
 local M = {}
@@ -39,6 +44,7 @@ M.revolver = {
     shots_per_fire = 1,
     can_fire_all = false,
     max_hp_mod = 0,
+    damage_mod = 0,
     layout = "circle",
     unlock_streak = 0,
     name = "Revólver",
@@ -58,12 +64,13 @@ M.shotgun = {
     shots_per_fire = 1,
     can_fire_all = true,
     independent_barrels = true,
-    max_hp_mod = -2,
+    max_hp_mod = -4,
+    damage_mod = 0,
     layout = "row",
     unlock_streak = 3,
     name = "Recortada",
     pro = "Dos caños: eliges uno o descargas ambos en el orden de carga.",
-    con = "Solo 2 balas y 2 de salud menos.",
+    con = "Solo 2 balas y 4 de salud menos.",
 }
 
 -- Carabina: 8 recámaras en fila que no giran ni vuelven al principio.
@@ -78,6 +85,7 @@ M.carbine = {
     can_fire_all = false,
     lever = true, -- Spec 013 R4 (D-144): hipótesis que se mide
     max_hp_mod = 0,
+    damage_mod = 0,
     layout = "row",
     unlock_streak = 6,
     name = "Carabina",
@@ -85,10 +93,11 @@ M.carbine = {
     con = "No vuelve a la primera: al llegar al final hay que recargar.",
 }
 
--- Trilladora (Spec 013 R1, D-142): 6 recámaras (2 ráfagas), 3 por disparo, recarga de 1 turno,
--- calentón y 1 mecha a la vez. max_hp_mod -3, medido en la tarea 12 (D-151).
+-- Trilladora (Spec 013 R1, D-142; Spec 014 R1, D-156): 9 recámaras (3 ráfagas), 3 por disparo, recarga de 1 turno,
+-- calentón y 1 mecha a la vez. max_hp_mod -3, medido en la tarea 12 (D-151); -6 con la escala x2 (Spec 014 R2.1).
+-- damage_mod -1, punta fina (Spec 014 R2.3, D-157; provisional hasta la medida de la tarea 13).
 M.gatling = {
-    capacity = 6,
+    capacity = 9,
     spin_on_start = false,
     spin_on_reload = false,
     voluntary_spins = 0,
@@ -98,12 +107,14 @@ M.gatling = {
     can_fire_all = false,
     overheat = true,
     max_fuses = 1,
-    max_hp_mod = -3,
-    layout = "circle",
+    max_hp_mod = -6,
+    damage_mod = -1,
+    damage_mod_name = "punta fina",
+    layout = "gatling",
     unlock_streak = 10,
     name = "Trilladora",
-    pro = "6 recámaras y cada disparo resuelve 3 balas seguidas.",
-    con = "Se calienta: tras disparar, el turno siguiente esperas o recargas. 3 de salud menos.",
+    pro = "9 recámaras y cada disparo resuelve 3 balas seguidas.",
+    con = "Se calienta: tras disparar, el turno siguiente esperas o recargas. Punta fina: 1 de daño menos por impacto. 6 de salud menos.",
 }
 
 M.default = "revolver"

@@ -9,7 +9,7 @@
 -- normal_wins es múltiplo de Balance.events.every, evento seguro: solo la tirada que elige entre
 -- los eventos que no son `previous` (Spec 009 R4.1). Si no, 1 tirada de probabilidad
 -- (Balance.events.chance) y, si sale, la de elegir. open: el vendedor y la diligencia sacan sus balas distintas de Balance.reward_pool
--- (Fisher-Yates parcial, una tirada por bala); el saloon y el enterrador no tiran.
+-- (M.draw: una tirada por bala, con los pesos de rareza normales); el saloon y el enterrador no tiran.
 --
 -- Elecciones (choice) de cada evento. Las posiciones son de la cartuchera (1..tamaño) antes de
 -- aplicar; las de la oferta, 1..#offer. Para no hacer nada, la partida tiene run:skip_event().
@@ -26,6 +26,8 @@
 --   enterrador: { remove = pos }  quita esa bala para siempre si la cartuchera tiene más de min.
 local Balance = require("src.data.run")
 local Health = require("src.rules.health")
+local BulletData = require("src.data.bullets")
+local Rarities = require("src.data.rarities")
 
 local M = {}
 
@@ -42,19 +44,44 @@ function M.roll(normal_wins, was_boss, previous, rng)
     return options[rng:random(#options)]
 end
 
+-- Pesos normales de cada rareza (rareza -> peso), sacados de src/data/rarities.lua.
+function M.normal_weights()
+    local w = {}
+    for _, r in ipairs(Rarities.order) do w[r] = Rarities[r].weight end
+    return w
+end
 -- `count` balas distintas al azar de Balance.reward_pool (mismo método que la recompensa).
 -- extra (opcional): ids que se suman al final del grupo (la recompensa pasa las del arma,
--- Balance.weapon_pool; Spec 012 R5.1). Saca min(count, tamaño del grupo) tiradas: con el grupo de
--- 9 o más balas, siempre count, con extra o sin él; solo cambia qué balas salen.
-function M.draw(count, rng, extra)
-    local pool = {}
-    for i, id in ipairs(Balance.reward_pool) do pool[i] = id end
-    for _, id in ipairs(extra or {}) do pool[#pool + 1] = id end
+-- Balance.weapon_pool; Spec 012 R5.1). weights (opcional): peso de cada rareza (rareza -> peso);
+-- por defecto, los normales; la recompensa de jefe y el botín de Most Wanted pasan
+-- Rarities.boss_weights (Spec 014 R4.6). Cada bala pesa lo que pesa su rareza (R4.4); una bala con
+-- peso 0 no entra en el grupo. Una tirada por bala ofrecida, rng:random(suma de los pesos que
+-- quedan), y se quita la elegida: min(count, tamaño del grupo) tiradas, como antes de las rarezas;
+-- con el grupo de 9 o más balas, siempre count. Solo cambia qué balas salen.
+function M.draw(count, rng, extra, weights)
+    weights = weights or M.normal_weights()
+    local pool, w = {}, {}
+    local function add(id)
+        local rarity = BulletData[id] and BulletData[id].rarity
+        local wt = rarity and weights[rarity] or 0
+        if wt > 0 then pool[#pool + 1], w[#pool + 1] = id, wt end
+    end
+    for _, id in ipairs(Balance.reward_pool) do add(id) end
+    for _, id in ipairs(extra or {}) do add(id) end
+    local total = 0
+    for _, x in ipairs(w) do total = total + x end
     local picks = {}
     for n = 1, math.min(count, #pool) do
-        local j = n + rng:random(#pool - n + 1) - 1
-        pool[n], pool[j] = pool[j], pool[n]
-        picks[n] = pool[n]
+        local r = rng:random(total)
+        local j = #pool
+        for k = 1, #pool do
+            r = r - w[k]
+            if r <= 0 then j = k; break end
+        end
+        picks[n] = pool[j]
+        total = total - w[j]
+        table.remove(pool, j)
+        table.remove(w, j)
     end
     return picks
 end

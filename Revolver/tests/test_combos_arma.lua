@@ -118,8 +118,8 @@ function S.test_trilladora_mecha_corta_alarga_la_quemadura()
 end
 
 function S.test_trilladora_sin_quemadura_no_hay_combo()
-    -- La Dinamita de la 1 tiene el Fuego (la 6) detrás, pero el blanco no está quemado.
-    local d = duel(Weapons.gatling, { "dinamita", "plomo", "plomo", "plomo", "plomo", "fuego" })
+    -- La Dinamita de la 1 tiene el Fuego (la 9) detrás, pero el blanco no está quemado.
+    local d = duel(Weapons.gatling, { "dinamita", "plomo", "plomo", "plomo", "plomo", "plomo", "plomo", "plomo", "fuego" })
     local ev = d:player_fire()
     t.eq(combo_ev(ev), nil)
     t.eq(d.rival.burn_turns, 0)
@@ -129,12 +129,12 @@ end
 -- Con el blanco ya quemado (Fuego vecino de una ráfaga anterior), la quemadura pasa a 3; con 3 o
 -- más no cambia ni sale el combo (no la acorta ni la suma).
 function S.test_trilladora_quemadura_se_fija_en_3()
-    local d = duel(Weapons.gatling, { "dinamita", "plomo", "plomo", "plomo", "plomo", "fuego" })
+    local d = duel(Weapons.gatling, { "dinamita", "plomo", "plomo", "plomo", "plomo", "plomo", "plomo", "plomo", "fuego" })
     d.rival.burn_turns = 1
     local ev = d:player_fire()
     t.truthy(combo_ev(ev, "mecha_corta"))
     t.eq(d.rival.burn_turns, 3, "de 1 a 3, no 1 + 3")
-    local e = duel(Weapons.gatling, { "dinamita", "plomo", "plomo", "plomo", "plomo", "fuego" })
+    local e = duel(Weapons.gatling, { "dinamita", "plomo", "plomo", "plomo", "plomo", "plomo", "plomo", "plomo", "fuego" })
     e.rival.burn_turns = 3
     t.eq(combo_ev(e:player_fire()), nil, "ya en 3: sin combo")
     t.eq(e.rival.burn_turns, 3)

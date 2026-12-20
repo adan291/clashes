@@ -402,13 +402,13 @@ end
 local function has(s, sub) return s ~= nil and s:find(sub, 1, true) ~= nil end
 
 -- Carga inicial de El Chico: Plomo, Fogueo, Plomo, Rebote, Plomo, Plomo.
-function S.test_bonos_recamara_tras_rebote_da_mas_2_y_nombra_el_rebote()
+function S.test_bonos_recamara_tras_rebote_da_mas_4_y_nombra_el_rebote()
     local v = open("chico")
     local info = hover(v, 5)
     t.eq(info.id, "plomo")
-    t.truthy(has(info.desc, "+2") and has(info.desc, "recámara 4"), info.desc)
+    t.truthy(has(info.desc, "+4") and has(info.desc, "recámara 4"), info.desc)
     local tags = v:drum_tags()
-    t.eq(tags[5], "+2")
+    t.eq(tags[5], "+4")
     -- la x2 de la recámara 1 ya se dibuja aparte: no se repite
     t.eq(tags[1], nil)
     for _, i in ipairs({ 2, 3, 4, 6 }) do t.eq(tags[i], nil, "recámara " .. i) end
@@ -418,7 +418,7 @@ function S.test_bonos_rebote_nombra_su_receptora()
     local v = open("chico")
     local info = hover(v, 4)
     t.eq(info.id, "rebote")
-    t.truthy(has(info.desc, "da +2 a Plomo (recámara 5)"), info.desc)
+    t.truthy(has(info.desc, "da +4 a Plomo (recámara 5)"), info.desc)
     -- con el teclado (sin ratón), la recámara seleccionada da el mismo texto
     local k = open("chico")
     k:keypressed("right"); k:keypressed("right"); k:keypressed("right")
@@ -442,7 +442,7 @@ function S.test_bonos_cambiar_el_orden_mueve_la_marca()
     t.truthy(p, "el Rebote está fuera")
     t.truthy(v:put(2, p), "Rebote en la 2 (sustituye al Fogueo)")
     local tags = v:drum_tags()
-    t.eq(tags[3], "+2")
+    t.eq(tags[3], "+4")
     t.eq(tags[5], nil)
     t.truthy(has(hover(v, 2).desc, "Plomo (recámara 3)"), hover(v, 2).desc)
 end

@@ -76,10 +76,10 @@ function S.test_la_saltada_cuenta_como_hueco_para_la_plata()
     local d = duel(full)
     d:player_lever()
     local dmg = of_type(d:player_fire(), "damage")[1]
-    t.eq(dmg.amount, 3 - 1, "Plata con 1 recámara muerta: 1 + 1")
-    -- Sin palanca, la Plata con el tambor lleno hace 1.
+    t.eq(dmg.amount, 4, "Plata con 1 recámara muerta: 2 + 2")
+    -- Sin palanca, la Plata con el tambor lleno hace 2.
     local e = duel({ "plata", "plomo", "plomo", "plomo", "plomo", "plomo", "plomo", "plomo" })
-    t.eq(of_type(e:player_fire(), "damage")[1].amount, 1)
+    t.eq(of_type(e:player_fire(), "damage")[1].amount, 2)
     -- Salto de plata: la saltada no es una bala viva.
     local s = duel({ "plomo", "plomo" })
     s:player_lever()

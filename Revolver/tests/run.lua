@@ -19,6 +19,10 @@ function R.run_all()
         if name:match("^test_.+%.lua$") then files[#files + 1] = name end
     end
     table.sort(files)
+    -- Spec 014 tarea 3: las pruebas de cada bala leen los números con los nombres de antes.
+    require("tests.bullet_fields").install()
+    -- Spec 014 tarea 4: las pruebas de cada rasgo leen sus números con los nombres de antes.
+    require("tests.trait_fields").install()
 
     -- Las pantallas guardan fotos al ganar: que las pruebas no ensucien las del jugador.
     local Photos = require("src.photos")
