@@ -114,27 +114,23 @@ end
 
 function S.test_recortada_invierte_la_descarga_doble()
     local d = duel("shotgun", { "fuego", "dinamita" })
-    -- Primer turno de un solo disparo (D-167): no hay descarga doble, así que no hay Corte ni se gasta.
-    t.truthy(d:first_turn_cap() ~= nil)
-    t.truthy(not d:can_cut(), "primer turno: sin descarga doble")
-    t.truthy(not pcall(function() d:player_cut(1) end))
-    t.eq(d.player.cuts_left, 1, "el Corte no se gasta")
-    local fires = of_type(d:player_fire_slots({ 1, 2 }), "fire")
-    t.eq(#fires, 1); t.eq(fires[1].slot, 1, "sin Corte sale el primero pedido")
-    d:rival_turn()
-    -- Recarga y descarga doble entera, al revés.
-    d:player_fire_slots({ 2 }); d:rival_turn()
-    assert(d:player_reload_close(d:player_reload_start()))
-    d:rival_turn()
-    t.eq(d.player.cuts_left, 1, "vuelve con la recarga")
-    t.truthy(d:can_cut(1))
+    -- D-209: la Recortada no tiene límite en el primer turno, así que hay descarga doble y Corte desde el turno 1.
+    t.eq(d:first_turn_cap(), nil)
+    t.truthy(d:can_cut(1), "primer turno: descarga doble, con Corte")
     t.eq(d:cut_target(1), nil, "la Recortada no mueve el puntero")
     local ev = d:player_cut(-1)
     t.eq(ev[1].swap, true); t.eq(ev[1].reversed, true)
+    t.eq(d.player.cuts_left, 0, "el Corte se gasta")
     t.eq(d.player.cylinder.pointer, 1)
     t.eq(d.phase, "player")
     local both = of_type(d:player_fire(2), "fire")
     t.eq(#both, 2); t.eq(both[1].slot, 2); t.eq(both[2].slot, 1)
+    d:rival_turn()
+    -- Recarga: el Corte vuelve y la descarga doble sale al revés otra vez.
+    assert(d:player_reload_close(d:player_reload_start()))
+    d:rival_turn()
+    t.eq(d.player.cuts_left, 1, "vuelve con la recarga")
+    t.truthy(d:can_cut(-1))
     -- Sin Corte, en el orden de carga.
     local e = duel("shotgun", { "fuego", "dinamita" })
     e:player_fire_slots({ 1 }); e:rival_turn()

@@ -288,9 +288,10 @@ function M.barrel_name(d, slot)
 end
 
 -- Balas que resuelve un disparo del arma cuando no se elige cuántas (Trilladora: 3); 1 en el resto.
--- side: "player" (por defecto) o "rival". El rival dispara siempre shots_per_fire (no elige).
+-- side: "player" (por defecto) o "rival". El rival no elige: dispara shots_per_fire o, con la Recortada, todos
+-- sus caños cargados (Duel.rival_volley, D-215).
 function M.volley_size(d, side)
-    if side == "rival" then return d.rival_weapon.shots_per_fire or 1 end
+    if side == "rival" then return d:rival_volley() end
     local w = d.weapon
     if w.can_fire_all then return 1 end
     -- Primer turno (Spec 015 R2.3): la ráfaga resuelve una sola recámara.

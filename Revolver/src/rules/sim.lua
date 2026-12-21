@@ -134,6 +134,21 @@ function M.run(n, random, weapons)
     return report
 end
 
+-- Spec 018 R5.3: combinaciones del informe del bot en las que el bot saca menos racha mediana que el
+-- bot aleatorio con las mismas semillas (informe del bot aleatorio). Lista de { name, weapon_name, median,
+-- random_median }; vacía si el bot juega al menos tan bien en todas.
+function M.bot_below_random(report, random_report)
+    local by, out = {}, {}
+    for _, a in ipairs(random_report) do by[a.id .. "/" .. a.weapon] = a end
+    for _, r in ipairs(report) do
+        local a = by[r.id .. "/" .. r.weapon]
+        if a and r.median_streak < a.median_streak then
+            out[#out + 1] = { name = r.name, weapon_name = r.weapon_name, median = r.median_streak,
+                random_median = a.median_streak }
+        end
+    end
+    return out
+end
 -- Equilibrio de armas (Spec 006 R3.5): mejor y peor racha mediana del informe y su relación.
 -- Devuelve { best, worst, ratio, ok } (best/worst = entradas del informe; ok = ratio <= MAX_RATIO).
 -- Con la peor mediana 0, ratio = math.huge salvo que la mejor también sea 0.
@@ -406,7 +421,7 @@ function M.run_azar(n, weapons)
     local Azar = require("src.rules.azar")
     local report = {}
     for _, wid in ipairs(weapons or Weapons.order) do
-        local r = { weapon = wid, name = Weapons[wid].name, duels = 0, wins = 0, turns = 0,
+        local r = { weapon = wid, name = Weapons[wid].name, duels = 0, wins = 0, turns = 0, stalled = 0,
             picks = { player = {}, rival = {} }, first = {} }
         for seed = 1, n do
             local a = Azar.new(seed, { weapon = wid })
@@ -424,14 +439,27 @@ function M.run_azar(n, weapons)
                 end
             end
             local run = a:start_duel()
-            Bot.load_and_spin(run)
-            local events = Bot.play_duel(run.duel, nil, { character = a.player, weapon = wid, rival = a.rival, seed = seed })
-            for _, e in ipairs(events) do
-                if e.type == "turn" and e.who == "player" then r.turns = r.turns + 1 end
-            end
-            run:finish_duel()
+            -- Con el mismo bot a los dos lados: sin la valoración situacional del jugador (Spec 018 R5); el
+            -- rival carga con el valor fijo y, si el jugador cargara mejor, el % de victorias mediría al bot.
+            local ok, events = pcall(Bot.with_static, function()
+                Bot.load_and_spin(run)
+                return Bot.play_duel(run.duel, nil, { character = a.player, weapon = wid, rival = a.rival, seed = seed })
+            end)
             r.duels = r.duels + 1
-            if run.result == "won" then r.wins = r.wins + 1 end
+            if ok then
+                for _, e in ipairs(events) do
+                    if e.type == "turn" and e.who == "player" then r.turns = r.turns + 1 end
+                end
+                run:finish_duel()
+                if run.result == "won" then r.wins = r.wins + 1 end
+            elseif tostring(events):find("no termina", 1, true) then
+                -- Empate sin final (Spec 018): los dos lados cargan Plomo y Esquiva y cada Esquiva anula
+                -- el Plomo del otro. No lo rompe ninguna regla del juego; el duelo cuenta como no ganado
+                -- y se avisa en el informe en vez de abortar la corrida.
+                r.stalled = r.stalled + 1
+            else
+                error(events, 0)
+            end
         end
         report[#report + 1] = r
     end
@@ -468,6 +496,11 @@ function M.format_azar(report)
         total = total .. string.format("  FUERA DE RANGO (%d-%d%%)", AzarData.target.total[1], AzarData.target.total[2])
     end
     lines[#lines + 1] = total
+    for _, r in ipairs(report) do
+        if (r.stalled or 0) > 0 then
+            lines[#lines + 1] = string.format("  AVISO %s: %d duelos sin final (empate de Plomo y Esquiva); cuentan como no ganados", r.name, r.stalled)
+        end
+    end
     return table.concat(lines, "\n")
 end
 -- Spec 012 R6.1: detail de las entradas del informe sumado por arma, en el orden del informe.
@@ -779,6 +812,11 @@ function M.format(report, random_report)
                 lines[#lines + 1] = string.format("  %-27s %14.2f %14.2f %16.1f %16.1f",
                     r.name .. " / " .. r.weapon_name, r.avg_streak, a.avg_streak, r.median_streak, a.median_streak)
             end
+        end
+        -- Spec 018 R5.3: el bot juega peor que el aleatorio (mediana) con estas combinaciones.
+        for _, r in ipairs(M.bot_below_random(report, random_report)) do
+            lines[#lines + 1] = string.format("  Bot no fiable con %s: su mediana (%.1f) es menor que la del bot aleatorio (%.1f).",
+                r.name .. " / " .. r.weapon_name, r.median, r.random_median)
         end
     end
     return table.concat(lines, "\n")

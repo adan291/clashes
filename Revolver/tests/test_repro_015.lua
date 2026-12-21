@@ -122,12 +122,14 @@ local function dano_primer_turno(weapon)
     d:player_fire(d.player_weapon.can_fire_all and d:max_shots() or nil)
     return 100 - d.rival.hp
 end
-function S.test_r2_primer_turno_de_la_recortada_no_pega_mas_que_el_del_revolver()
+-- D-209 (Spec 018): la Recortada descarga sus dos caños en el primer turno (ya no pega lo mismo que el
+-- revólver, pega el doble). Su freno es la recarga obligatoria que sigue, con el rival jugando entre medias.
+function S.test_r2_primer_turno_de_la_recortada_descarga_los_dos_canos()
     local revolver = dano_primer_turno(Weapons.revolver)
     t.truthy(revolver > 0, "el revólver con Plomo hace daño en su primer turno")
     local recortada = dano_primer_turno(Weapons.shotgun)
     t.truthy(recortada > 0, "la Recortada con Plomo hace daño en su primer turno")
-    t.eq(recortada <= revolver, true,
+    t.eq(recortada, 2 * revolver,
         "la Recortada hace " .. recortada .. " antes del primer turno del rival y el revólver " .. revolver)
 end
 -- R2.2: fallaba (8 de daño frente a 4 del revólver); pasa con el primer turno de un solo disparo de

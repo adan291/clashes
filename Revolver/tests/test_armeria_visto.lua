@@ -34,7 +34,7 @@ function S.test_las_pestanas_salen_de_los_datos()
     local _, bullets = Armeria.count(Armeria.empty(), "bullet")
     local _, weapons = Armeria.count(Armeria.empty(), "weapon")
     local _, combos = Armeria.count(Armeria.empty(), "combo")
-    t.eq(bullets, 15); t.eq(weapons, #Weapons.order); t.eq(combos, 6)
+    t.eq(bullets, 15); t.eq(weapons, #Weapons.order); t.eq(combos, 7)
     t.eq(Armeria.entries("bullet")[1], "plomo"); t.eq(Armeria.entries("bullet")[2], "fogueo")
     t.eq(Armeria.entries("combo")[#Armeria.entries("combo")], "cuenta_larga")
 end

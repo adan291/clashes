@@ -9,7 +9,7 @@
 return {
     photo = 3,
     log = 1,
-    rules = 38, -- 2: bloque D de las notas de juego (D-123). 3: La Viuda recarga con 1 bala (Spec 012 R1).
+    rules = 42, -- 2: bloque D de las notas de juego (D-123). 3: La Viuda recarga con 1 bala (Spec 012 R1).
                -- 4: sorteo del suceso en el duelo (Spec 012 R2). 5: pago del suceso (Spec 012 R2.4 a R2.9).
                -- 6: combos por posición (Spec 012 R3). 7: cerrar sin girar (Spec 012 R4.1)
                -- 8: balas de arma en las reglas (Spec 012 R5). 9: balas de arma en la recompensa (R5.1)
@@ -43,4 +43,8 @@ return {
                -- 37: corrige la tarea 12 (con ráfaga el umbral de La Viuda sube a shots_per_fire - 1, en vez de saltarse)
                --     y mecha de la Dinamita de 8 a 6 (Spec 016 tarea 14, D-194)
                -- 38: modo Al azar de La Horca: modo "azar" de Run y acción pick del registro de la racha (Spec 017, D-200 a D-205)
+               -- 39: la Trilladora no tiene el límite del primer turno (D-208): ráfaga entera
+               -- 40: la Recortada tampoco tiene el límite del primer turno (D-209): descarga los dos caños desde el turno 1
+               -- 41: efecto de combo shield_on_reload y combo Dos tiempos de la Recortada (Spec 018 R2, D-210)
+               -- 42: el rival con la Recortada descarga todos sus caños cargados en un turno, como el jugador (Spec 018, D-215); modo Al azar: con la Recortada empieza el rival (first_shooter, D-212)
 }

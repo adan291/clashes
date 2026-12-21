@@ -24,7 +24,9 @@ function S.test_bot_no_carga_seis_whisky_y_el_duelo_termina()
         Bot.load_and_spin(run)
         local plomo = 0
         for slot = 1, #run.bullets do if run.bullets[slot] == "plomo" then plomo = plomo + 1 end end
-        t.eq(plomo, 1, "cambia el Whisky de menor valor por la bala de más daño")
+        -- Con la valoración situacional (Spec 018 R5) un segundo Whisky cura sobre lo que falta tras el primero,
+        -- así que el bot carga menos Whisky todavía: basta que cambie alguno por una bala que hace daño.
+        t.truthy(plomo >= 1, "cambia el Whisky de menor valor por la bala de más daño")
         local ok, err = pcall(Bot.play_duel, run.duel)
         t.truthy(ok, "el duelo termina: " .. tostring(err))
         t.truthy(run.duel:is_over(), "duelo acabado")
@@ -66,6 +68,14 @@ function S.test_run_bullets_da_la_misma_salida_dos_veces()
     t.eq(a, out, "misma salida")
 end
 
+-- Spec 018 (revisión): Al azar con la semilla 538 y la Recortada (El Tahúr contra Juana, los dos con
+-- Plomo y Esquiva) es un empate sin final. La simulación lo cuenta y avisa; no aborta la corrida.
+function S.test_run_azar_cuenta_el_empate_sin_final_y_sigue()
+    local report = Sim.run_azar(538, { "shotgun" })
+    t.eq(report[1].duels, 538, "juega las 538 partidas")
+    t.truthy(report[1].stalled >= 1, "cuenta el duelo sin final de la semilla 538")
+    t.truthy(Sim.format_azar(report):find("sin final", 1, true), "el informe lo avisa")
+end
 local function cuenta(load, id)
     local n = 0
     for slot = 1, #load do if load[slot] == id then n = n + 1 end end

@@ -309,4 +309,42 @@ function S.test_etiqueta_en_ahora_luego_e_intencion()
     t.truthy(texts.intent:find("(Mecha corta)", 1, true), "Intención: " .. texts.intent)
 end
 
+-- Dos tiempos (Spec 018 R2): nombre, línea de la carga, intención y registro.
+function S.test_dos_tiempos_textos()
+    t.eq(Text.combo_name("dos_tiempos"), "Dos tiempos")
+    t.eq(Text.combo_tag("dos_tiempos"), "(Dos tiempos)")
+    t.eq(Text.combo_line("dos_tiempos", "shotgun"), "Dos tiempos: al recargar, +4 de escudo.")
+    t.eq(Text.combo_line("dos_tiempos", "revolver"), nil, "solo con la Recortada")
+    t.eq(Text.combo_line("dos_tiempos"), nil)
+    local width = LoadView.L.info.w - 16
+    t.truthy(ulen(Text.combo_line("dos_tiempos", "shotgun")) * DuelView.CHAR_W <= width, "cabe en una línea")
+    local v = weapon_load_view("shotgun", { "plomo", "fogueo" }, 2)
+    t.eq(#v:links(), 1); t.eq(v:links()[1].combo, "dos_tiempos"); t.eq(v:links()[1].slot, 2)
+    t.eq(v:info_texts().combo, "Dos tiempos: al recargar, +4 de escudo.", "el cartel de la carga lo dice")
+    t.eq(#weapon_load_view("shotgun", { "fogueo", "plomo" }, 1):links(), 0, "el Fogueo en el primer caño no es combo")
+end
+
+function S.test_dos_tiempos_registro()
+    local mine = {
+        { type = "fire", who = "player", slot = 2, bullet = "fogueo" },
+        { type = "combo", who = "player", combo = "dos_tiempos", slot = 2 },
+        { type = "shield", target = "player", amount = 6, source = "player", bullet = "fogueo" },
+    }
+    local lines = Text.describe(mine, NAMES)
+    t.eq(lines[2], "Dos tiempos: al recargar ganas 4 de escudo.")
+    local his = {
+        { type = "fire", who = "rival", slot = 2, bullet = "fogueo" },
+        { type = "combo", who = "rival", combo = "dos_tiempos", slot = 2 },
+    }
+    t.eq(Text.describe(his, NAMES)[2], "Dos tiempos (El Forastero): al recargar gana 4 de escudo.")
+    local reload = {
+        { type = "reload", who = "player", bullets = { "plomo", "fogueo" } },
+        { type = "shield", target = "player", amount = 4, combo = "dos_tiempos", reload = true },
+    }
+    lines = Text.describe(reload, NAMES)
+    t.eq(lines[#lines], "Dos tiempos: +4 de escudo al recargar.")
+    reload[1].who = "rival"; reload[2].target = "rival"
+    lines = Text.describe(reload, NAMES)
+    t.eq(lines[#lines], "Dos tiempos (El Forastero): +4 de escudo al recargar.")
+end
 return S

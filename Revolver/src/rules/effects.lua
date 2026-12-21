@@ -330,6 +330,9 @@ M.combo_catalog = {
     burn_turns = { moment = "resolve", fields = { "burn_turns" } },
     -- La mecha de esa bala estalla cuando su tirador recarga. Solo si la mecha va a prender (tope).
     on_reload = { moment = "resolve", fields = {} },
+    -- Spec 018 R2 (D-210): al resolver esa bala el tirador queda con `amount` de escudo pendiente, que cobra
+    -- al recargar (M.take_reload_shield). Una sola vez por recarga.
+    shield_on_reload = { moment = "resolve", fields = { "amount" } },
     -- El puntero salta los huecos seguidos hasta la siguiente bala viva. Con caños independientes no actúa.
     pointer_skip = { moment = "after_shot", fields = {} },
 }
@@ -366,6 +369,18 @@ end
 local on_resolve = {}
 function on_resolve.fuse_turns(c) return c.fuse_turns, nil end
 function on_resolve.on_reload(_, id) return nil, id end
+function on_resolve.shield_on_reload(c, id, ctx)
+    ctx.shooter.reload_shield = { amount = c.amount, combo = id }
+end
+-- Recarga de `actor`: si un combo le dejó escudo pendiente (shield_on_reload), se lo da y devuelve el
+-- evento { type = "shield", target, amount, combo, reload = true }; si no, nil. Lo cobra una vez.
+function M.take_reload_shield(actor)
+    local pending = actor.reload_shield
+    if not pending then return nil end
+    actor.reload_shield = nil
+    actor.shield = actor.shield + pending.amount
+    return { type = "shield", target = actor.side, amount = pending.amount, combo = pending.combo, reload = true }
+end
 function on_resolve.shield_break(_, _, ctx, events)
     events[#events + 1] = { type = "shield_break", who = ctx.shooter.side, target = ctx.target.side,
         amount = ctx.target.shield + (ctx.target.barrel or 0) }

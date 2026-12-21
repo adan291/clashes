@@ -73,6 +73,7 @@ local Events = require("src.rules.events")
 local Rarities = require("src.data.rarities")
 local Balance = require("src.data.run")
 local Weapons = require("src.data.weapons")
+local AzarData = require("src.data.azar")
 local Health = require("src.rules.health")
 local Daily = require("src.rules.daily")
 local Versions = require("src.data.versions")
@@ -342,8 +343,10 @@ function M:close_and_spin()
     self.bandolier:set_mark(nil)
     -- Paso 3 del orden del azar.
     local rival_weapon = Weapons[self.opponent.weapon or Weapons.default]
+    -- Spec 018 R4 (D-212): en el modo "Al azar", quién dispara primero lo dice el arma (src/data/azar.lua).
+    local first = self.mode == "azar" and AzarData.first_shooter and AzarData.first_shooter[self.weapon_id] or nil
     local d, events = Duel.new(def, Opponents.definition(self.opponent), self.rng:random(1000000000),
-        self.weapon, self.opponent.condition, rival_weapon, self:incident_allowed())
+        self.weapon, self.opponent.condition, rival_weapon, self:incident_allowed(), first)
     d.actions = self.actions -- las acciones del duelo van al registro de la partida
     -- Spec 017 R2.3, R2.4: las armas de los dos lados y los combos de la carga cerrada quedan vistos.
     Armeria.note_weapon(self.seen, self.weapon_id)

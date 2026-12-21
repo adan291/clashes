@@ -276,4 +276,93 @@ function S.test_las_reglas_suben_a_38_y_un_run_de_azar_entra_en_el_registro()
     t.truthy(Replay.check_versions(log, "log"))
 end
 
+-- Spec 018 R4 (D-212): palanca first_shooter del modo Al azar (src/data/azar.lua): vacía, empieza siempre el
+-- jugador; con `shotgun = "rival"` (los datos de hoy) empieza el rival solo con la Recortada y solo aquí.
+local function with_first_shooter(levers, f)
+    local saved = Data.first_shooter
+    Data.first_shooter = levers
+    local ok, err = pcall(f)
+    Data.first_shooter = saved
+    if not ok then error(err, 0) end
+end
+
+local function first_turn_of(d)
+    for _, e in ipairs(d.history) do
+        if e.type == "turn" then return e end
+    end
+end
+
+function S.test_first_shooter_de_los_datos_y_vacio()
+    t.eq(Data.first_shooter.shotgun, "rival", "los datos de hoy: con la Recortada empieza el rival (D-212)")
+    t.eq(Data.first_shooter.revolver, nil); t.eq(Data.first_shooter.carbine, nil); t.eq(Data.first_shooter.gatling, nil)
+    with_first_shooter({}, function()
+        for _, wid in ipairs(Weapons.order) do
+            local a = Azar.new(5, { weapon = wid })
+            pick_all(a)
+            local run = a:start_duel()
+            Bot.load_and_spin(run)
+            t.eq(run.duel.first, "player", wid)
+            t.eq(first_turn_of(run.duel).who, "player", wid)
+        end
+    end)
+end
+function S.test_en_al_azar_con_first_shooter_rival_empieza_el_rival_solo_con_esa_arma()
+    with_first_shooter({ shotgun = "rival" }, function()
+        for _, wid in ipairs(Weapons.order) do
+            local a = Azar.new(5, { weapon = wid })
+            pick_all(a)
+            local run = a:start_duel()
+            Bot.load_and_spin(run)
+            local d = run.duel
+            local expected = Data.first_shooter[wid] or "player"
+            t.eq(d.first, expected, wid)
+            t.eq(first_turn_of(d).who, expected, wid .. ": el primer turno")
+            t.eq(d.phase, "player", wid)
+            if expected == "rival" then
+                t.eq(first_turn_of(d).turn, 1)
+                t.eq(d.turn, 2, "tras el turno del rival, el del jugador")
+                for _, act in ipairs(run.actions) do t.truthy(act.t ~= "rival", "el turno de apertura no va al registro") end
+            else
+                t.eq(d.turn, 1)
+            end
+        end
+    end)
+end
+
+function S.test_en_los_otros_modos_la_recortada_la_empieza_el_jugador()
+    with_first_shooter({ shotgun = "rival" }, function()
+        for _, mode in ipairs({ "pve", "camino" }) do
+            local run = Run.new("chico", "shotgun", 7, mode)
+            assert(run:close_and_spin())
+            t.eq(run.duel.first, "player", mode)
+            t.eq(run.duel.turn, 1, mode)
+        end
+    end)
+end
+
+function S.test_el_duelo_al_azar_con_el_rival_primero_se_repite_igual()
+    with_first_shooter({ shotgun = "rival" }, function()
+        local a = Azar.new(14, { weapon = "shotgun" })
+        local run = play(a)
+        local res, step, why = Replay.replay(run.start, run.actions)
+        t.truthy(res, tostring(step) .. " " .. tostring(why))
+        t.eq(res.result, run.result); t.eq(res.player_hp, run.duel.player.hp); t.eq(res.rival_hp, run.duel.rival.hp)
+        local b, bstep, bwhy = Azar.replay(14, a.actions, { weapon = "shotgun" })
+        t.truthy(b, tostring(bstep) .. " " .. tostring(bwhy))
+        t.eq(b.streak, a.streak)
+    end)
+end
+function S.test_first_shooter_se_valida()
+    local Validate = require("src.rules.validate")
+    local function errors(first_shooter)
+        local azar = {}
+        for k, v in pairs(Data) do azar[k] = v end
+        azar.first_shooter = first_shooter
+        return table.concat(Validate.all({ azar = azar }), "\n")
+    end
+    t.eq(errors({ shotgun = "rival" }), "")
+    t.truthy(errors({ shotgun = "nadie" }):find("first_shooter de 'shotgun'", 1, true))
+    t.truthy(errors({ lanza = "rival" }):find("first_shooter nombra el arma 'lanza'", 1, true))
+    t.truthy(errors("rival"):find("first_shooter debe ser una tabla", 1, true))
+end
 return S

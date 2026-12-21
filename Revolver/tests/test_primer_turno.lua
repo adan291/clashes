@@ -22,6 +22,14 @@ local function of_type(events, ty, who)
     end
     return n
 end
+-- Una Recortada con el límite del primer turno (D-167): sin first_turn_free. Ya ninguna arma de los datos
+-- lo lleva (D-208, D-209); sirve para probar que la regla sigue ahí para armas nuevas.
+local function limited_shotgun()
+    local w = {}
+    for k, v in pairs(Weapons.shotgun) do w[k] = v end
+    w.first_turn_free = nil
+    return w
+end
 -- Jugador con `weapon` y Plomo en todo; rival con revólver y Plomo, salud de sobra.
 local function duel(weapon)
     local d = Duel.new({ name = "J", hp = 1000, bullets = rep("plomo", weapon.capacity) },
@@ -43,12 +51,27 @@ end
 function S.test_a_que_armas_afecta()
     t.eq(Duel.first_turn_applies(Weapons.revolver), false)
     t.eq(Duel.first_turn_applies(Weapons.carbine), false)
-    t.eq(Duel.first_turn_applies(Weapons.shotgun), true, "can_fire_all")
-    t.eq(Duel.first_turn_applies(Weapons.gatling), true, "shots_per_fire 3")
+    t.eq(Duel.first_turn_applies(Weapons.shotgun), false, "D-209: la Recortada descarga los dos caños")
+    t.eq(Duel.first_turn_applies(Weapons.gatling), false, "D-208: la Trilladora dispara su ráfaga entera")
+    t.eq(Duel.first_turn_applies(limited_shotgun()), true, "can_fire_all sin first_turn_free")
 end
 
-function S.test_la_recortada_dispara_un_cano_en_el_primer_turno()
+-- D-209: la Recortada descarga los dos caños en el primer turno; su freno es la recarga obligatoria.
+function S.test_la_recortada_descarga_los_dos_canos_en_el_primer_turno()
     local d = duel(Weapons.shotgun)
+    t.eq(d:first_turn_limited(), false)
+    t.eq(d:first_turn_cap(), nil)
+    t.truthy(d:can_fire_all(), "el botón de ambos caños desde el turno 1")
+    local ev = d:player_fire(2)
+    t.eq(of_type(ev, "first_turn_limit"), 0, "sin aviso de límite")
+    t.eq(of_type(ev, "fire", "player"), 2, "los dos caños")
+    t.eq(1000 - d.rival.hp, 2 * (require("src.data.bullets").plomo.effects[1].amount + (Weapons.shotgun.damage_mod or 0)), "el daño de dos Plomos")
+    t.eq(d.player.cylinder:live_count(), 0, "los dos caños gastados: el turno siguiente es recarga")
+    t.eq(d.phase, "rival", "el rival juega entre la descarga y la recarga")
+end
+
+function S.test_un_arma_sin_first_turn_free_sigue_recortando()
+    local d = duel(limited_shotgun())
     t.eq(d:first_turn_limited(), true, "lo dice antes de disparar")
     local ev = d:player_fire(2)
     t.eq(of_type(ev, "first_turn_limit", "player"), 1, "evento first_turn_limit")
@@ -60,7 +83,7 @@ function S.test_la_recortada_dispara_un_cano_en_el_primer_turno()
 end
 
 function S.test_con_canos_elegidos_dispara_el_primero_pedido()
-    local d = duel(Weapons.shotgun)
+    local d = duel(limited_shotgun())
     local ev = d:player_fire_slots({ 2, 1 })
     t.eq(of_type(ev, "fire", "player"), 1)
     t.eq(d.player.cylinder:live(2) and true or false, false, "el caño elegido primero")
@@ -69,14 +92,14 @@ function S.test_con_canos_elegidos_dispara_el_primero_pedido()
 end
 
 function S.test_un_cano_en_el_primer_turno_no_avisa()
-    local d = duel(Weapons.shotgun)
+    local d = duel(limited_shotgun())
     local ev = d:player_fire(1)
     t.eq(of_type(ev, "first_turn_limit"), 0, "no recorta nada")
     t.eq(of_type(ev, "fire", "player"), 1)
 end
 
 function S.test_despues_del_primer_turno_descarga_doble()
-    local d = duel(Weapons.shotgun)
+    local d = duel(limited_shotgun())
     d:player_fire(1)
     d:rival_turn()
     t.eq(d:first_turn_limited(), false, "segundo turno sin límite")
@@ -86,15 +109,17 @@ function S.test_despues_del_primer_turno_descarga_doble()
     t.eq(of_type(ev, "fire", "player"), 2, "los dos caños")
 end
 
-function S.test_la_trilladora_dispara_1_y_se_calienta()
+-- D-208: la Trilladora no tiene límite en el primer turno: ráfaga de 3 y calentón.
+function S.test_la_trilladora_dispara_la_rafaga_entera_y_se_calienta()
     local d = duel(Weapons.gatling)
+    t.eq(d:first_turn_limited(), false)
     local ev = d:player_fire()
-    t.eq(of_type(ev, "first_turn_limit", "player"), 1)
-    t.eq(of_type(ev, "fire", "player"), 1, "1 recámara de la ráfaga")
-    t.eq(d.player.cylinder.pointer, 2, "el puntero avanza 1")
-    t.eq(of_type(ev, "hot", "player"), 1, "el calentón se aplica igual")
+    t.eq(of_type(ev, "first_turn_limit", "player"), 0)
+    t.eq(of_type(ev, "fire", "player"), 3, "las 3 recámaras de la ráfaga")
+    t.eq(d.player.cylinder.pointer, 4, "el puntero avanza 3")
+    t.eq(of_type(ev, "hot", "player"), 1)
     t.eq(d.player.hot, true)
-    t.eq(1000 - d.rival.hp, 3 + (Weapons.gatling.damage_mod or 0), "el daño de una bala")
+    t.eq(1000 - d.rival.hp, 3 * (3 + (Weapons.gatling.damage_mod or 0)), "el daño de tres balas")
 end
 
 function S.test_el_revolver_no_cambia()
@@ -108,14 +133,14 @@ end
 function S.test_la_prevision_se_recorta_igual()
     local d = duel(Weapons.gatling)
     local vol = Preview.volley(d, "player", 3)
-    t.eq(vol.count, 1, "previsión de 1 recámara")
+    t.eq(vol.count, 3, "previsión de la ráfaga entera (D-208)")
     local hp = d.rival.hp
     d:player_fire()
     t.eq(hp - d.rival.hp, vol.total, "la previsión cuadra con el disparo")
 end
 
 function S.test_linea_de_registro()
-    local d = duel(Weapons.shotgun)
+    local d = duel(limited_shotgun())
     local lines = Text.describe(d:player_fire(2), { player = "J", rival = "R" })
     t.eq(lines[1], Text.FIRST_TURN_LOG)
     t.eq(Text.FIRST_TURN_LOG, "Primer turno: un solo disparo.")
@@ -133,11 +158,13 @@ function S.test_misma_semilla_mismo_primer_turno()
         end
         return table.concat(out, ","), d.rival.hp
     end
-    for _, w in ipairs({ Weapons.shotgun, Weapons.gatling }) do
+    local limited = limited_shotgun()
+    for _, w in ipairs({ Weapons.shotgun, Weapons.gatling, limited }) do
         local a, hp = play(w)
         local b, hp2 = play(w)
         t.eq(a, b); t.eq(hp, hp2)
-        t.truthy(a:find("first_turn_limit", 1, true), "pasa por el recorte")
+        -- Solo pasa por el recorte un arma sin first_turn_free (la Recortada y la Trilladora ya no: D-209, D-208).
+        t.eq(a:find("first_turn_limit", 1, true) ~= nil, w == limited, "recorte")
     end
 end
 

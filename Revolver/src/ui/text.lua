@@ -589,6 +589,7 @@ local COMBO_TEXT = {
     salto_plata = { name = "Salto de plata", tag = "Salto" },
     cuenta_atras = { name = "Cuenta atrás", tag = "Cuenta atrás" }, -- Spec 013 R3.5
     traca = { name = "Traca", tag = "Traca" }, -- Spec 016 R6.2
+    dos_tiempos = { name = "Dos tiempos", tag = "Dos tiempos" }, -- Spec 018 R2
 }
 
 local function combo_data(id)
@@ -622,6 +623,8 @@ function M.combo_line(id, weapon)
         return name .. ": el puntero salta los huecos."
     elseif c.effect == "on_reload" then
         return name .. ": estalla al recargar."
+    elseif c.effect == "shield_on_reload" then
+        return name .. ": al recargar, +" .. c.amount .. " de escudo."
     end
     return nil
 end
@@ -929,6 +932,8 @@ local function combo_line_log(events, i, names)
             .. (amount and (" (" .. amount .. ")") or "") .. " antes del impacto."
     elseif combo_data(ev.combo) and combo_data(ev.combo).effect == "on_reload" then
         return head .. "estalla al recargar."
+    elseif combo_data(ev.combo) and combo_data(ev.combo).effect == "shield_on_reload" then
+        return head .. "al recargar " .. (mine and "ganas " or "gana ") .. combo_data(ev.combo).amount .. " de escudo."
     end
     local skip
     for j = i + 1, #events do
@@ -1088,6 +1093,10 @@ function M.describe(events, names)
                 add(M.lever_log(ev), i)
             elseif ev.type == "cut" then
                 add(M.cut_log(ev, names), i)
+            elseif ev.type == "shield" and ev.combo and ev.reload then
+                -- Dos tiempos (Spec 018 R2): el escudo que da la recarga.
+                add(M.combo_name(ev.combo) .. (ev.target == "player" and "" or (" (" .. names.rival .. ")"))
+                    .. ": +" .. ev.amount .. " de escudo al recargar.", i)
             elseif ev.type == "reload" and ev.hot then
                 -- Turno caliente (Spec 013 R1.3): la recarga usa este turno y no cuesta el siguiente.
                 add(ev.who == "player" and M.HOT_RELOAD_LOG

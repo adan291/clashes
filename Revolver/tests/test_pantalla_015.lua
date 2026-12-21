@@ -22,6 +22,15 @@ local function rep(id, n)
     for i = 1, n do l[i] = id end
     return l
 end
+-- Ya ninguna arma de los datos lleva el límite del primer turno (D-208, D-209). Para probar su pantalla
+-- se quita first_turn_free a la Recortada mientras corre `f` y se restaura siempre.
+local function with_limit(f)
+    local saved = Weapons.shotgun.first_turn_free
+    Weapons.shotgun.first_turn_free = nil
+    local ok, err = pcall(f)
+    Weapons.shotgun.first_turn_free = saved
+    if not ok then error(err, 0) end
+end
 local function view(char, weapon, keep_first)
     local run = Run.new(char, weapon, SEED)
     run.opponent.condition = nil
@@ -137,18 +146,19 @@ function S.test_el_rasgo_de_cada_personaje_con_cada_arma_cabe_en_dos_lineas_de_l
 end
 -- Registro ---------------------------------------------------------------------------------
 function S.test_el_primer_turno_tiene_linea_de_registro()
-    for _, weapon in ipairs({ "shotgun", "gatling" }) do
-        local run = Run.new("chico", weapon, SEED)
+    with_limit(function()
+        local run = Run.new("chico", "shotgun", SEED)
         assert(run:close_and_spin())
         local d = run.duel
-        local events = weapon == "shotgun" and d:player_fire(2) or d:player_fire()
+        local events = d:player_fire(2)
         local i = index_of(events, "first_turn_limit")
-        t.truthy(i, weapon .. ": el primer disparo se recorta")
-        t.eq(starts_at(events, i), Text.FIRST_TURN_LOG, weapon .. ": línea del evento")
-    end
+        t.truthy(i, "el primer disparo se recorta")
+        t.eq(starts_at(events, i), Text.FIRST_TURN_LOG, "línea del evento")
+    end)
 end
 -- Ruta real de la interfaz: el botón de cada caño llama player_fire_slots({ caño }) con un solo caño.
 function S.test_el_primer_disparo_de_un_cano_elegido_tiene_linea_de_registro()
+    with_limit(function()
     for _, slot in ipairs({ 1, 2 }) do
         local run = Run.new("chico", "shotgun", SEED)
         assert(run:close_and_spin())
@@ -158,6 +168,7 @@ function S.test_el_primer_disparo_de_un_cano_elegido_tiene_linea_de_registro()
         t.truthy(i, "caño " .. slot .. ": el primer disparo anuncia la regla")
         t.eq(starts_at(events, i), Text.FIRST_TURN_LOG, "caño " .. slot .. ": línea del evento")
     end
+    end)
 end
 function S.test_el_corte_tiene_linea_de_registro()
     local run = Run.new("tahur", "carbine", SEED)
@@ -241,7 +252,18 @@ function S.test_la_animacion_sigue_el_estado_suelto_con_los_eventos()
     t.truthy(Anim.step_duration({ type = "lasso_resist" }) > 0, "duración propia")
 end
 -- Primer turno en pantalla -------------------------------------------------------------------------
-function S.test_el_primer_turno_de_la_recortada_no_ofrece_ambos()
+-- D-209: la Recortada ofrece la descarga doble desde el primer turno, sin aviso de límite.
+function S.test_el_primer_turno_de_la_recortada_ofrece_ambos()
+    local v, d = view("chico", "shotgun", true)
+    t.eq(d:first_turn_limited(), false)
+    t.truthy(by_key(v, "f"), "F descarga ambos desde el turno 1")
+    for _, key in ipairs({ "space", "d" }) do
+        t.eq(by_key(v, key).label:find(Text.FIRST_TURN_BARREL_SUFFIX, 1, true), nil, "sin '(solo uno)'")
+    end
+    for _, b in ipairs(v:buttons()) do t.truthy(b.x >= 0 and b.x + b.w <= 640, b.label) end
+end
+function S.test_el_primer_turno_de_un_arma_con_limite_no_ofrece_ambos()
+    with_limit(function()
     local v, d = view("chico", "shotgun", true)
     t.truthy(d:first_turn_limited(), "primer turno limitado")
     t.truthy(by_key(v, "space") and by_key(v, "d"), "un caño o el otro")
@@ -256,19 +278,14 @@ function S.test_el_primer_turno_de_la_recortada_no_ofrece_ambos()
     local w, d2 = view("chico", "shotgun")
     t.truthy(d2:can_fire_all(), "sin primer turno")
     t.truthy(by_key(w, "f"), "con F ambos")
+    end)
 end
-function S.test_el_primer_turno_de_la_trilladora_lo_dice_el_boton_y_el_panel()
+-- D-208: la Trilladora dispara su ráfaga entera desde el primer turno; no hay botón ni aviso especiales.
+function S.test_el_primer_turno_de_la_trilladora_no_se_recorta()
     local v, d = view("chico", "gatling", true)
-    t.truthy(d:first_turn_limited())
-    local b = by_key(v, "space")
-    t.eq(b.label, Text.FIRST_TURN_SHOT_BUTTON)
-    t.truthy(b.x >= 0 and b.x + b.w <= 640, "el botón cabe")
-    t.eq(DuelView.volley_size(d, "player"), 1, "una recámara, no tres")
-    t.eq(DuelView.panel_texts(v).now:find("^Un disparo de"), nil, "el panel no dice 'Un disparo de 3'")
-    -- Tras su primer turno, vuelven las tres
-    local w = view("chico", "gatling")
-    t.eq(by_key(w, "space").label, "[Espacio] Disparar")
-    t.eq(DuelView.volley_size(w.run.duel, "player"), 3)
+    t.eq(d:first_turn_limited(), false)
+    t.eq(by_key(v, "space").label, "[Espacio] Disparar")
+    t.eq(DuelView.volley_size(d, "player"), 3, "las tres recámaras desde el primer turno")
 end
 function S.test_las_otras_armas_no_cambian_en_el_primer_turno()
     local v, d = view("chico", "revolver", true)
@@ -279,13 +296,18 @@ function S.test_las_otras_armas_no_cambian_en_el_primer_turno()
     t.eq(by_key(c, "space").label, "[Espacio] Disparar")
 end
 function S.test_la_carga_anuncia_el_primer_turno_solo_si_cambia_algo()
-    for weapon, expected in pairs({ revolver = false, carbine = false, shotgun = true, gatling = true }) do
+    local function check(weapon, expected)
         local run = Run.new("chico", weapon, SEED)
         local lv = setmetatable({}, { __index = LoadView })
         lv:enter(run, SEED)
         t.eq(lv:first_turn_note() == Text.FIRST_TURN_NOTICE, expected, weapon)
         t.eq(lv:first_turn_note() == nil, not expected, weapon .. ": nada si no aplica")
     end
+    -- D-208, D-209: ninguna arma de los datos recorta el primer turno.
+    for weapon, expected in pairs({ revolver = false, carbine = false, shotgun = false, gatling = false }) do
+        check(weapon, expected)
+    end
+    with_limit(function() check("shotgun", true) end)
 end
 function S.test_ahora_de_la_recortada_muestra_el_cano_que_queda()
     local v, d = view("chico", "shotgun")

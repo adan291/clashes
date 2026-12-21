@@ -20,10 +20,10 @@ return {
     -- de min % o en más de max % de las partidas.
     hard = { key = "d1", min = 50, max = 99 },
 
-    -- R5.4: armas con las que el bot no es fiable (la Trilladora: el bot aleatorio la juega mejor).
-    unreliable_bot = {
-        gatling = "el bot aleatorio la juega mejor que el bot; no fiarse de su curva",
-    },
+    -- R5.4: armas con las que el bot no es fiable, anotadas a mano (arma = motivo). Vacío desde la Spec 018
+    -- R5.3: la Trilladora salió al enseñar al bot el calentón. Además el informe de --sim avisa solo (Sim.bot_below_random)
+    -- si la mediana del bot queda por debajo de la del bot aleatorio en alguna combinación.
+    unreliable_bot = {},
 
     -- R6.2: el bot de balas variables multiplica el valor de cada bala por un factor entre min y
     -- max, distinto en cada partida (determinista por semilla).

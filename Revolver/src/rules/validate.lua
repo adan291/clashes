@@ -15,7 +15,7 @@ local M = {}
 M.WEAPON_FIELDS = {
     capacity = "number", spin_on_start = "boolean", spin_on_reload = "boolean", voluntary_spins = "number",
     hold_spin_cost = "number", reload_turns = "number", circular = "boolean", shots_per_fire = "number",
-    can_fire_all = "boolean", independent_barrels = "boolean", max_hp_mod = "number", overheat = "boolean",
+    can_fire_all = "boolean", independent_barrels = "boolean", max_hp_mod = "number", overheat = "boolean", first_turn_free = "boolean",
     max_fuses = "number", lever = "boolean", layout = "string", unlock_streak = "number",
     damage_mod = "number", damage_mod_name = "string", start_extra = "table", bandolier_max_mod = "number",
     name = "string", pro = "string", con = "string",
@@ -464,6 +464,20 @@ local function check_azar(errs, data)
     end
     if type(a.distinct_characters) ~= "boolean" then
         errs[#errs + 1] = "azar.lua: distinct_characters debe ser true o false"
+    end
+    if a.first_shooter ~= nil then
+        if type(a.first_shooter) ~= "table" then
+            errs[#errs + 1] = "azar.lua: first_shooter debe ser una tabla arma -> \"rival\" o \"player\""
+        else
+            for _, id in ipairs(sorted_keys(a.first_shooter)) do
+                local v = a.first_shooter[id]
+                if type((data.weapons or {})[id]) ~= "table" then
+                    errs[#errs + 1] = string.format("azar.lua: first_shooter nombra el arma '%s', que no existe", tostring(id))
+                elseif v ~= "rival" and v ~= "player" then
+                    errs[#errs + 1] = string.format("azar.lua: first_shooter de '%s' debe ser \"rival\" o \"player\"", tostring(id))
+                end
+            end
+        end
     end
 end
 -- Lista de errores (vacía si todo está bien). data (opcional, para las pruebas): tablas que

@@ -30,6 +30,8 @@ local Rng = require("src.rules.rng")
 local Matchmaking = require("src.rules.matchmaking")
 local Health = require("src.rules.health")
 local Preview = require("src.rules.preview")
+local Opponents = require("src.rules.opponents")
+local BotData = require("src.data.bot")
 
 local M = {}
 
@@ -90,6 +92,105 @@ function M.with_values(values, fn)
     active = before
     if not ok then error(a, 0) end
     return a
+end
+
+-- Valoración situacional de la Esquiva, el Whisky y el Lazo (Spec 018 R5, números en
+-- src/data/bot.lua) al cargar y al elegir recompensa. Solo la usa el bot del jugador (M.context y
+-- M.run_context); el rival y el resto de llamadas a M.load, M.pick_reward y M.value siguen con el
+-- valor fijo. Dentro del duelo el valor fijo se queda: con la situacional el bot giraba a la
+-- recámara de al lado en lugar de disparar y perdía 11 puntos con el revólver (Al azar, Spec 018).
+-- M.with_static apaga la situacional un momento (la simulación de Al azar, con el bot en los dos
+-- lados, mide con el mismo bot a los dos lados).
+-- Golpe más fuerte de una sola recámara que haría un tirador con `bullets` (lista de ids o false)
+-- y el arma `weapon`: el daño de un impacto, o el de su mecha. Una Esquiva o un Lazo paran uno solo.
+function M.threat(bullets, weapon)
+    local mod, best = damage_mod(weapon), 0
+    for _, id in ipairs(bullets) do
+        if id then
+            local d, f = Effects.find(id, "damage"), Effects.find(id, "fuse")
+            local n = 0
+            if d and d.amount > 0 then n = with_mod(math.max(d.amount, d.no_shield or 0), mod) end
+            if f then n = math.max(n, f.amount) end
+            best = math.max(best, n)
+        end
+    end
+    return best
+end
+
+-- Contexto de valoración del jugador: hit = golpe más fuerte que podría recibir, hp y max_hp = su
+-- salud, missing = la que le falta (con plan = true, porque la bala se dispara más adelante en
+-- la carga o la recompensa, como mínimo expect_loss).
+local function make_context(hit, hp, max_hp, plan)
+    local missing = max_hp - hp
+    if plan then missing = math.max(missing, BotData.heal.expect_loss) end
+    return { hit = hit, hp = hp, max_hp = max_hp, missing = missing }
+end
+
+local situational_on = true
+
+-- Ejecuta fn() sin valoración situacional (M.context y M.run_context dan nil) y la restaura al
+-- terminar, también si fn falla. Devuelve lo que devuelve fn.
+function M.with_static(fn)
+    local before = situational_on
+    situational_on = false
+    local ok, a = pcall(fn)
+    situational_on = before
+    if not ok then error(a, 0) end
+    return a
+end
+
+-- Del duelo en curso (el rival que hay en la mesa, con sus balas vivas sin su orden). nil con
+-- M.with_static.
+function M.context(duel, plan)
+    if not situational_on then return nil end
+    local cyl, bullets = duel.rival.cylinder, {}
+    for i = 1, cyl:size() do bullets[i] = cyl:live(i) end
+    return make_context(M.threat(bullets, duel.rival_weapon), duel.player.hp, duel.player.max_hp or duel.player.hp, plan)
+end
+
+-- De la partida: opponent = el rival del duelo que se carga (run.opponent) o el del siguiente
+-- (run.next_opponent, en la recompensa). nil con M.with_static.
+function M.run_context(run, opponent, plan)
+    if not situational_on then return nil end
+    opponent = opponent or run.opponent
+    local bullets = opponent and Opponents.definition(opponent).bullets or {}
+    local weapon = opponent and Weapons[opponent.weapon or Weapons.default]
+    return make_context(M.threat(bullets, weapon), run.hp, Health.max(run), plan)
+end
+
+local SITUATIONAL = { esquiva = true, whisky = true, lazo = true }
+
+-- Valor de `id` con el contexto `ctx`; taken[id] = copias ya elegidas en la misma carga (una
+-- segunda Esquiva o Lazo vale menos; un segundo Whisky cura sobre lo que falta tras el primero).
+local function situational_base(ctx, id, taken)
+    local n = taken and taken[id] or 0
+    if id == "esquiva" then
+        local D = BotData.dodge
+        local v = math.min(D.max, D.base + D.per_damage * ctx.hit)
+        return n > 0 and v * D.again or v
+    elseif id == "whisky" then
+        local H = BotData.heal
+        local amount = Effects.find("whisky", "heal").amount
+        local missing = math.max(0, ctx.missing - n * amount)
+        local v = H.per_point * math.min(amount, missing)
+        if v > 0 and n == 0 and ctx.hp <= ctx.max_hp * H.low then v = v + H.urgent end
+        return v
+    end
+    local L = BotData.lasso
+    local own = M.value("plomo") * Effects.find("lazo", "damage").amount / Effects.find("plomo", "damage").amount
+    local v = own + math.min(L.max, L.per_damage * ctx.hit)
+    return n > 0 and v * L.again or v
+end
+
+-- El bot de valores variables (Spec 009 R6.2) escala también estas tres: su factor es el de la tabla activa.
+local function situational_value(ctx, id, taken)
+    return situational_base(ctx, id, taken) * (active[id] or M.VALUE[id]) / M.VALUE[id]
+end
+
+-- Valor de `id` en una carga o recompensa: el fijo (con el arma), o el situacional si hay ctx.
+local function ctx_value(ctx, id, weapon, taken)
+    if ctx and id and SITUATIONAL[id] then return situational_value(ctx, id, taken) end
+    return M.value(id, weapon)
 end
 
 -- Valor de una bala en el duelo: con el rival suelto (Respiro, Spec 015 R1.3) una bala con Lazo
@@ -164,7 +265,7 @@ function M.reload(duel)
     local n = lo:size()
     local cyl, w = duel.player.cylinder, duel.weapon
     local start = (cyl.circular and not w.spin_on_reload) and cyl.pointer or 1
-    local want = M.load(duel.player.bandolier, nil, n, w.shots_per_fire, start, cyl.circular, w)
+    local want = M.load(duel.player.bandolier, nil, n, w.shots_per_fire, start, cyl.circular, w, M.context(duel))
     for slot = 1, n do lo:clear(slot) end
     for slot = 1, n do
         if want[slot] then assert(lo:place(slot, want[slot]), "recarga del bot no válida") end
@@ -318,7 +419,9 @@ function M.player_step(duel)
         add(M.choose_spin(duel))
         if duel.phase ~= "player" then return events end
     end
-    -- Turno caliente (Spec 013 R1.12): la misma decisión que el rival (Duel.hot_choice). Con 0 balas
+    -- Turno caliente (Spec 013 R1.12): la misma decisión que el rival (Duel.hot_choice). Spec 018 R5.3: se
+    -- midió recargar también con una ráfaga siguiente peor que una recarga y no ayuda (Al azar con la
+    -- Trilladora, 5 puntos menos); lo que ayuda es la carga (M.load con contexto). Con 0 balas
     -- (must_reload) no puede esperar y recarga abajo.
     if duel:can_wait() then
         if Duel.hot_choice(duel.player, duel.weapon, duel:can_reload()) == "reload" then
@@ -387,10 +490,16 @@ end
 -- Decide la recompensa sin tocar la partida. Devuelve (id, descarte) o nil para pasar.
 -- Coge la mejor bala ofrecida. Con la cartuchera llena descarta la peor bala de la cartuchera
 -- (la última si hay empate) solo si la nueva vale más; si no, pasa.
-function M.pick_reward(options, bandolier)
+-- ctx (opcional, M.run_context con el rival siguiente; Spec 018 R5): valora la Esquiva, el Whisky y el
+-- Lazo según el rival y la salud, con las copias que ya lleva la cartuchera.
+function M.pick_reward(options, bandolier, ctx)
+    local have = {}
+    if ctx then
+        for _, id in ipairs(bandolier:list()) do have[id] = (have[id] or 0) + 1 end
+    end
     local best, best_value = nil, -1
     for _, id in ipairs(options) do
-        local v = M.value(id)
+        local v = ctx_value(ctx, id, nil, have)
         if v > best_value then best, best_value = id, v end
     end
     if not best then return nil end
@@ -398,7 +507,7 @@ function M.pick_reward(options, bandolier)
     local list = bandolier:list()
     local worst_i, worst_value = nil, math.huge
     for i, id in ipairs(list) do
-        local v = M.value(id)
+        local v = ctx_value(ctx, id)
         if not Bandolier.is_locked_id(id) and v <= worst_value then worst_i, worst_value = i, v end
     end
     if worst_i and best_value > worst_value then return best, worst_i end
@@ -690,7 +799,7 @@ end
 
 -- Elige la recompensa para la cartuchera; la partida queda en fase "load".
 function M.choose_reward(run)
-    local id, discard = M.pick_reward(run:reward_options(), run.bandolier)
+    local id, discard = M.pick_reward(run:reward_options(), run.bandolier, M.run_context(run, run.next_opponent, true))
     if id then
         run:choose_reward(id, discard)
     else
@@ -852,17 +961,36 @@ end
 
 -- weapon (opcional, id o tabla de src/data/weapons.lua): arma del bot, para juntar solo las parejas
 -- de los combos que valen con ella y poner la Dinamita de la Cuenta atrás (Spec 013 R3.8).
-function M.load(bandolier, character, capacity, per, start, circular, weapon)
+-- ctx (opcional, M.context o M.run_context; Spec 018 R5): valora la Esquiva, el Whisky y el Lazo
+-- según la situación. Sin él, la carga de siempre (el rival del modo Al azar carga así).
+function M.load(bandolier, character, capacity, per, start, circular, weapon, ctx)
     local _ = character -- la regla vale igual para todos; con El Chico importa la recámara 1
     capacity = capacity or Weapons[Weapons.default].capacity
     local list = bandolier:list()
     local idx = {}
-    for i = 1, #list do idx[i] = i end
-    table.sort(idx, function(a, b)
-        local va, vb = M.value(list[a], weapon), M.value(list[b], weapon)
-        if va ~= vb then return va > vb end
-        return a < b
-    end)
+    if ctx then
+        -- De una en una, la que más vale con lo ya elegido (la segunda Esquiva o Lazo vale menos).
+        local left, taken = {}, {}
+        for i = 1, #list do left[i] = true end
+        for k = 1, #list do
+            local best, best_value
+            for i = 1, #list do
+                if left[i] then
+                    local v = ctx_value(ctx, list[i], weapon, taken)
+                    if not best or v > best_value then best, best_value = i, v end
+                end
+            end
+            idx[k], left[best] = best, nil
+            taken[list[best]] = (taken[list[best]] or 0) + 1
+        end
+    else
+        for i = 1, #list do idx[i] = i end
+        table.sort(idx, function(a, b)
+            local va, vb = M.value(list[a], weapon), M.value(list[b], weapon)
+            if va ~= vb then return va > vb end
+            return a < b
+        end)
+    end
     local out = {}
     for slot = 1, capacity do
         local i = idx[slot]
@@ -909,7 +1037,7 @@ end
 function M.load_and_spin(run, rng)
     local lo = run:loadout()
     local n = lo:size()
-    local want = rng and M.random.load(run.bandolier, n, rng) or M.load(run.bandolier, run.character, n, run.weapon.shots_per_fire, nil, run.weapon.circular, run.weapon)
+    local want = rng and M.random.load(run.bandolier, n, rng) or M.load(run.bandolier, run.character, n, run.weapon.shots_per_fire, nil, run.weapon.circular, run.weapon, M.run_context(run))
     for slot = 1, n do lo:clear(slot) end
     for slot = 1, n do
         if want[slot] then
@@ -1181,7 +1309,7 @@ function M.play_run(character_id, seed, random, weapon_id, photos, max_streak)
                 local opts = run:reward_options()
                 stats.offers = stats.offers + 1
                 for _, id in ipairs(opts) do per(id).offered = per(id).offered + 1 end
-                local pick = M.pick_reward(opts, run.bandolier)
+                local pick = M.pick_reward(opts, run.bandolier, M.run_context(run, run.next_opponent, true))
                 if pick then per(pick).picked = per(pick).picked + 1 end
                 M.choose_reward(run)
             end

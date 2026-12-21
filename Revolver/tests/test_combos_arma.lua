@@ -9,7 +9,8 @@ local Weapons = require("src.data.weapons")
 local BulletData = require("src.data.bullets")
 local S = {}
 
-local EFFECTS = { fuse_turns = true, shield_break = true, pointer_skip = true, burn_turns = true, on_reload = true }
+local EFFECTS = { fuse_turns = true, shield_break = true, pointer_skip = true, burn_turns = true, on_reload = true,
+    shield_on_reload = true }
 
 local function of_type(events, ty, who)
     local out = {}
@@ -344,4 +345,143 @@ function S.test_determinismo_por_arma()
     end
 end
 
+-- Dos tiempos (Spec 018 R2, D-210): Fogueo en el último caño cargado de la Recortada; al recargar, escudo.
+function S.test_dos_tiempos_datos_y_efecto()
+    local Effects = require("src.rules.effects")
+    t.eq(ComboData.own.shotgun, "dos_tiempos")
+    local c = Combos.spec("dos_tiempos", "shotgun")
+    t.eq(c.effect, "shield_on_reload"); t.eq(c.bullet, "fogueo"); t.eq(c.position, "last_loaded"); t.eq(c.amount, 4)
+    t.eq(Combos.spec("dos_tiempos", "revolver"), nil, "solo con la Recortada")
+    t.eq(Combos.spec("dos_tiempos", "carbine"), nil)
+    t.eq(Effects.combo_catalog.shield_on_reload.moment, "resolve")
+    t.eq(Effects.combo_catalog.shield_on_reload.fields[1], "amount")
+    -- Cobra una sola vez y solo si hay escudo pendiente.
+    local f = { side = "player", shield = 2, reload_shield = { amount = 4, combo = "dos_tiempos" } }
+    local ev = Effects.take_reload_shield(f)
+    t.eq(ev.type, "shield"); t.eq(ev.target, "player"); t.eq(ev.amount, 4); t.eq(ev.combo, "dos_tiempos"); t.eq(ev.reload, true)
+    t.eq(f.shield, 6); t.eq(f.reload_shield, nil)
+    t.eq(Effects.take_reload_shield(f), nil, "una vez por recarga")
+    t.eq(Effects.take_reload_shield({ side = "rival", shield = 0 }), nil, "sin combo no hay nada")
+end
+
+function S.test_dos_tiempos_da_escudo_al_recargar_una_vez()
+    local d = duel(Weapons.shotgun, { "plomo", "fogueo" })
+    local ev = d:player_fire(2)
+    local c = combo_ev(ev, "dos_tiempos")
+    t.truthy(c, "sale el combo al disparar el Fogueo del último caño")
+    t.eq(c.slot, 2); t.eq(c.neighbor_slot, nil)
+    t.eq(d.player.reload_shield.amount, 4, "queda pendiente")
+    d:rival_turn()
+    t.eq(d.player.shield, 0, "el escudo del Fogueo ya se perdió al empezar tu turno")
+    local re = d:player_reload_close(d:player_reload_start())
+    local sh = of_type(re, "shield")
+    t.eq(#sh, 1, "un solo escudo")
+    t.eq(sh[1].amount, 4); t.eq(sh[1].combo, "dos_tiempos"); t.eq(sh[1].target, "player"); t.eq(sh[1].reload, true)
+    local ri, si
+    for i, e in ipairs(re) do
+        if e.type == "reload" then ri = i end
+        if e.type == "shield" then si = i end
+    end
+    t.truthy(ri and si and ri < si, "el escudo llega con el cierre de la recarga")
+    t.eq(d.player.shield, 4); t.eq(d.player.reload_shield, nil)
+    -- Sin volver a disparar el Fogueo del último caño, la siguiente recarga no da nada.
+    d:rival_turn()
+    d:player_fire_slots({ 1 }); d:rival_turn()
+    d:player_fire_slots({ 2 }) -- el Fogueo, otra vez
+    d:rival_turn()
+    local again = d:player_reload_close(d:player_reload_start())
+    t.eq(#of_type(again, "shield"), 1, "el Fogueo disparado otra vez da su escudo otra vez")
+end
+
+function S.test_dos_tiempos_no_da_nada_sin_el_fogueo_disparado_en_el_ultimo_cano()
+    local a = duel(Weapons.shotgun, { "fogueo", "plomo" })
+    t.eq(combo_ev(a:player_fire(2), "dos_tiempos"), nil, "el Fogueo en el primer caño no vale")
+    a:rival_turn()
+    t.eq(#of_type(a:player_reload_close(a:player_reload_start()), "shield"), 0)
+    local b = duel(Weapons.shotgun, { "plomo", "fogueo" })
+    b:player_fire_slots({ 1 }); b:rival_turn()
+    t.eq(#of_type(b:player_reload_close(b:player_reload_start()), "shield"), 0, "recargar sin disparar el Fogueo no da escudo")
+    local single = duel(Weapons.shotgun, { "fogueo", false })
+    t.truthy(combo_ev(single:player_fire_slots({ 1 }), "dos_tiempos"), "con un solo caño cargado, ese es el último")
+    for _, w in ipairs({ "revolver", "carbine", "gatling" }) do
+        local o = duel(Weapons[w], { "fogueo", "plomo", "plomo", "plomo", "plomo", "plomo", "plomo", "fogueo", "plomo" })
+        for _, e in ipairs(o:player_fire()) do t.truthy(not (e.type == "combo" and e.combo == "dos_tiempos"), w) end
+    end
+end
+
+function S.test_dos_tiempos_no_suma_dano()
+    local d = duel(Weapons.shotgun, { "plomo", "fogueo" })
+    d:player_fire(2); d:rival_turn()
+    local hp = d.rival.hp
+    local re = d:player_reload_close(d:player_reload_start())
+    t.eq(#of_type(re, "damage"), 0)
+    t.eq(d.rival.hp, hp)
+end
+
+function S.test_intencion_del_jugador_anuncia_dos_tiempos()
+    local s = duel(Weapons.shotgun, { "plomo", "fogueo" })
+    local v = s:visible("player")
+    t.eq(v[1].combo, nil); t.eq(v[2].combo, "dos_tiempos")
+end
+
+function S.test_rival_recortada_dos_tiempos()
+    local d = rival_duel(Weapons.shotgun, { "plomo", "fogueo" })
+    t.eq(d:visible("rival")[2].combo, "dos_tiempos", "la intención del rival lo anuncia")
+    local combo, shield
+    for _ = 1, 6 do
+        d:player_fire()
+        local ev = d:rival_turn()
+        combo = combo or combo_ev(ev, "dos_tiempos")
+        for _, e in ipairs(ev) do if e.type == "shield" and e.reload then shield = e end end
+        if shield then break end
+    end
+    t.truthy(combo, "el rival dispara su Fogueo del último caño")
+    t.truthy(shield, "y al recargar gana el escudo")
+    t.eq(shield.target, "rival"); t.eq(shield.amount, 4); t.eq(shield.combo, "dos_tiempos")
+end
+-- El rival con la Recortada descarga todos sus caños cargados en un turno, como el jugador con "ambos"
+-- (Spec 018, D-215); con uno solo cargado dispara ese.
+function S.test_rival_recortada_descarga_los_dos_canos()
+    local d = rival_duel(Weapons.shotgun, { "plomo", "plomo" })
+    t.eq(d.rival_weapon.can_fire_all, true)
+    t.eq(d:rival_volley(), 2)
+    d:player_fire()
+    local ev = d:rival_turn()
+    local fires = of_type(ev, "fire", "rival")
+    t.eq(#fires, 2, "los dos caños en el mismo turno")
+    t.eq(fires[1].slot, 1); t.eq(fires[2].slot, 2)
+    t.eq(fires[1].volley_of, 2)
+    t.eq(d.rival.cylinder:live_count(), 0)
+    t.eq(d:rival_volley(), 1, "sin caños cargados, el del arma")
+    -- Los dos golpes, sumados.
+    t.eq(d.player.hp, 60 - 2 * (BulletData.plomo.effects[1].amount + (Weapons.shotgun.damage_mod or 0)))
+    -- El turno siguiente recarga.
+    d:player_fire()
+    local re = d:rival_turn()
+    t.eq(#of_type(re, "reload", "rival"), 1)
+end
+
+function S.test_rival_recortada_con_un_cano_dispara_ese()
+    local d = rival_duel(Weapons.shotgun, { "plomo", false })
+    t.eq(d:rival_volley(), 1)
+    d:player_fire()
+    local fires = of_type(d:rival_turn(), "fire", "rival")
+    t.eq(#fires, 1)
+    t.eq(fires[1].volley_of, nil)
+end
+
+function S.test_la_intencion_del_rival_con_recortada_son_los_dos_canos_y_su_mecha_corta()
+    local d = rival_duel(Weapons.shotgun, { "fuego", "dinamita" })
+    local v = d:visible("rival")
+    t.eq(v[1].slot, 1); t.eq(v[2].slot, 2)
+    t.eq(v[2].combo, "mecha_corta", "descargados juntos hay Mecha corta")
+    d:player_fire()
+    local ev = d:rival_turn()
+    t.truthy(combo_ev(ev, "mecha_corta"), "y sale al disparar")
+    -- Otras armas: el rival sigue disparando lo suyo.
+    local c = rival_duel(Weapons.carbine, { "plomo", "plomo", "plomo" })
+    t.eq(c:rival_volley(), 1)
+    local g = rival_duel(Weapons.gatling, { "plomo", "plomo", "plomo", "plomo", "plomo", "plomo" })
+    t.eq(g:rival_volley(), Weapons.gatling.shots_per_fire)
+end
 return S

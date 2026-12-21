@@ -27,6 +27,7 @@
 --   overheat         (false) calentón (Spec 013 R1.3): tras un disparo, el turno propio siguiente
 --                    de quien la lleva es caliente: no dispara; espera o recarga (la recarga usa
 --                    ese turno y no cuesta el siguiente)
+--   first_turn_free  (false) no le afecta el límite del primer turno (D-167): dispara su ráfaga entera
 --   max_fuses        (nil) mechas activas por tirador con este arma; manda sobre el de la Dinamita
 --                    (Spec 013 R1.6). Sin él vale el de src/data/bullets.lua
 --   lever            (false) palanca (Spec 013 R4.1): una vez por turno el jugador puede saltar la
@@ -68,6 +69,7 @@ M.shotgun = {
     shots_per_fire = 1,
     can_fire_all = true,
     independent_barrels = true,
+    first_turn_free = true, -- D-209: descarga los dos caños desde el primer turno (su freno es la recarga obligatoria)
     max_hp_mod = -4,
     damage_mod = 0,
     layout = "row",
@@ -110,6 +112,7 @@ M.gatling = {
     shots_per_fire = 3,
     can_fire_all = false,
     overheat = true,
+    first_turn_free = true, -- D-208: su primer turno dispara la ráfaga entera (el calentón ya es su freno)
     max_fuses = 1,
     max_hp_mod = -6,
     damage_mod = -1,

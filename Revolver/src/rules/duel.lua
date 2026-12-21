@@ -97,6 +97,8 @@ M.__index = M
 -- caños pedidos; con la Trilladora 1 recámara, el puntero avanza 1 y el calentón se aplica igual) y
 -- emiten { type = "first_turn_limit", who, asked, fired } antes del primer "fire". El registro de
 -- acciones guarda la petición, así que la repetición recorta igual.
+-- Excepción (Spec 018 R4, D-212): en el modo "Al azar", Duel.new(..., first = "rival") hace que empiece el
+-- rival; Duel.new juega su primer turno y devuelve sus eventos tras los de la preparación.
 M.FIRST = "player"
 
 M.VISIBLE = { player = 3, rival = 2 }
@@ -139,6 +141,7 @@ local function make_fighter(side, def, weapon)
         upgrades = def.upgrades, -- Armero (Spec 015 R13): bala -> suma a su daño o escudo, o nil
         free_reload = false, -- Cierre (Spec 012 R5): la siguiente recarga no cuesta el turno
         barrel = 0, -- Barril de Juana (Spec 016 R7): escudo que dura entre turnos y se pierde al recargar
+        reload_shield = nil, -- Dos tiempos (Spec 018 R2): { amount, combo } que cobra al recargar
         shots_since_reload = 0, -- impactos propios desde la última recarga (Plata, Spec 016 R5); a 0 al cerrar una recarga
         spun = false, -- giró de forma voluntaria en este turno y aún no ha disparado (Trébol)
         hot = false, -- calentón (Spec 013 R1.3): su turno propio siguiente es caliente
@@ -576,7 +579,7 @@ local function fire(self, events, side, n, slots, announce)
     local weapon = weapon_for(self, side)
     local count = slots and #slots or volley_size(shooter.cylinder, n or weapon.shots_per_fire or 1)
     -- Primer turno (Spec 015 R2.3): recorta el disparo de quien empieza.
-    local limit = RunData.first_turn_limit
+    local limit = (not weapon.first_turn_free) and RunData.first_turn_limit or nil
     -- player_fire_slots (el botón de cada caño de la Recortada) pasa announce: el evento sale también si
     -- ya pide un solo disparo con un arma afectada, para que el registro anuncie la regla en el primer
     -- disparo real. player_fire(n), que usa el bot, no lo emite si no recorta (la huella no cambia).
@@ -649,7 +652,8 @@ end
 -- Con Emboscada, antes del giro inicial (y de sus tiradas) se emiten los "spent" con ambush = true.
 -- incident: true si la partida permite un suceso en este duelo (Spec 012 R2.1); se sortea tras los
 -- giros iniciales (ver "Sucesos" arriba).
-function M.new(player_def, rival_def, seed, player_weapon, condition, rival_weapon, incident)
+local rival_play -- turno del rival sin registro de acción (más abajo); lo usa M.new si empieza el rival
+function M.new(player_def, rival_def, seed, player_weapon, condition, rival_weapon, incident, first)
     local self = setmetatable({}, M)
     self.player_weapon = player_weapon or Weapons[Weapons.default]
     self.rival_weapon = rival_weapon or self.player_weapon
@@ -660,7 +664,7 @@ function M.new(player_def, rival_def, seed, player_weapon, condition, rival_weap
     self.rival = make_fighter("rival", rival_def, self.rival_weapon)
     self.spins_left = self.player_weapon.voluntary_spins
     self.turn = 0
-    self.first = M.FIRST -- quien empieza (Spec 015 R2.3): sin tirada, siempre el jugador
+    self.first = first or M.FIRST -- quien empieza (Spec 015 R2.3): sin tirada, el jugador salvo first = "rival" (Spec 018 R4)
     self.phase = "start"
     self.winner = nil
     self.history = {}
@@ -681,6 +685,13 @@ function M.new(player_def, rival_def, seed, player_weapon, condition, rival_weap
         push(self, events, { type = "spin", who = "rival", slot = self.rival.cylinder:spin(self.rng) })
     end
     self.incident = incident and roll_incident(self) or nil
+    if self.first == "rival" then
+        -- Spec 018 R4 (D-212): empieza el rival. Su turno no va al registro de acciones: Duel.new lo repite igual.
+        if choosing then error("empieza el rival: el jugador no puede elegir el giro inicial", 2) end
+        self.phase = "rival"
+        for _, ev in ipairs(rival_play(self)) do events[#events + 1] = ev end
+        return self, events
+    end
     -- El Tahúr elige su giro inicial ya en su turno (tras el evento "turn").
     if not start_turn(self, events, "player") and choosing then
         self.phase = "choose"
@@ -856,7 +867,7 @@ end
 
 -- Corte del rival (IA de las fotos, R4.2): si va a disparar, con la misma lógica de valor que la
 -- Palanca del bot (Bot.pointer_cut: hueco bajo el puntero, o la recámara de al lado vale al menos
--- LEVER_GAIN más). Con caños independientes no (el rival dispara un caño cada vez), ni caliente
+-- LEVER_GAIN más). Con caños independientes no (el rival descarga los caños juntos, D-215), ni caliente
 -- ni enlazado. Devuelve dir o nil. Bot se carga aquí porque bot.lua carga este módulo.
 function M.rival_cut(self)
     local r = self.rival
@@ -999,6 +1010,7 @@ function M:player_reload_close(load, opts)
     end
     p.cylinder:reload(list)
     p.last_load = list
+    local reload_shield = Effects.take_reload_shield(p) -- Dos tiempos (Spec 018 R2): escudo al recargar
     p.last_fired = nil -- la recarga rompe la cadena de El Predicador (R7.2)
     p.lasso_free = false -- la recarga acaba el respiro del Lazo (Spec 015 R1.3)
     p.spun = false -- el giro de antes de recargar ya no cuenta para el Trébol
@@ -1029,6 +1041,7 @@ function M:player_reload_close(load, opts)
     if keep then p.threshold_reloaded = true end
     push(self, events, { type = "reload", who = "player", bullets = copy, forced = self.reload_forced,
         live_left = live_left > 0 and live_left or nil, free = free or nil, hot = hot or nil, kept_shots = kept_shots })
+    if reload_shield then push(self, events, reload_shield) end
     -- Barril de Juana (Spec 016 R7.2): se pierde entero al cerrar cualquier recarga.
     if p.barrel > 0 then
         push(self, events, { type = "barrel_lost", target = "player", amount = p.barrel })
@@ -1289,6 +1302,13 @@ function M:_visible(side)
         if cut_dir then nxt = cut_to(self.rival, cut_dir) end
         local first_fire = true
         local volley_left, skip_pending = 0, false -- recámaras que quedan del disparo en curso
+        -- Recortada del rival (D-215): descarga todos sus caños cargados juntos (Mecha corta de dos caños).
+        local rper = M.rival_volley(self)
+        local together
+        if rw.independent_barrels and rper >= 2 then
+            together = {}
+            for s = 1, cyl:size() do if cyl:live(s) then together[s] = true end end
+        end
         for n = 0, M.VISIBLE[side] - 1 do
             if reloaded then
                 list[#list + 1] = { intent = "unknown" }
@@ -1306,14 +1326,14 @@ function M:_visible(side)
                 local slot = nxt
                 if slot then -- sin tambor circular no hay recámara más allá de la última
                     local b = not fired[slot] and cyl:live(slot) or nil
-                    local combo = entry_combo(self, side, slot, b, fired, lasso and first_fire)
+                    local combo = entry_combo(self, side, slot, b, fired, lasso and first_fire, together)
                     first_fire = false
                     list[#list + 1] = { slot = slot, bullet = b, intent = "fire", combo = combo }
                     fired[slot] = true
                     if b then live = live - 1 end
                     if volley_left == 0 then -- empieza un disparo: tantas recámaras como volley_count
                         local most = cyl.circular and cyl:size() or math.max(cyl:size() - slot + 1, 1)
-                        volley_left = math.max(1, math.min(rw.shots_per_fire or 1, most))
+                        volley_left = math.max(1, math.min(rper, most))
                     end
                     volley_left = volley_left - 1
                     if combo and ComboData[combo].effect == "pointer_skip" then skip_pending = true end
@@ -1360,7 +1380,7 @@ end
 function M:first_turn_cap(side)
     side = side or "player"
     local limit = RunData.first_turn_limit
-    if not limit or side ~= self.first or self.turn ~= 1 or self.phase == other(side) or self:is_over() then
+    if not limit or weapon_for(self, side).first_turn_free or side ~= self.first or self.turn ~= 1 or self.phase == other(side) or self:is_over() then
         return nil
     end
     return limit
@@ -1368,7 +1388,7 @@ end
 
 function M.first_turn_applies(weapon)
     local limit = RunData.first_turn_limit
-    return limit ~= nil and (weapon.can_fire_all == true or (weapon.shots_per_fire or 1) > limit)
+    return limit ~= nil and not weapon.first_turn_free and (weapon.can_fire_all == true or (weapon.shots_per_fire or 1) > limit)
 end
 
 function M:first_turn_limited(side)
@@ -1447,6 +1467,7 @@ local function rival_reload(self, events)
     local copy = {}
     for i = 1, r.cylinder:size() do copy[i] = r.last_load[i] or false end
     r.cylinder:reload(copy)
+    local reload_shield = Effects.take_reload_shield(r)
     r.last_fired = nil
     r.lasso_free = false -- la recarga acaba el respiro del Lazo (Spec 015 R1.3)
     r.spun = false
@@ -1468,6 +1489,7 @@ local function rival_reload(self, events)
     for i, id in ipairs(copy) do ev_bullets[i] = id end
     push(self, events, { type = "reload", who = "rival", bullets = ev_bullets, forced = true, free = free or nil,
         hot = hot or nil, kept_shots = kept_shots })
+    if reload_shield then push(self, events, reload_shield) end -- Dos tiempos (Spec 018 R2)
     if r.barrel > 0 then -- Barril (Spec 016 R7.2)
         push(self, events, { type = "barrel_lost", target = "rival", amount = r.barrel })
         r.barrel = 0
@@ -1481,9 +1503,17 @@ end
 -- Turno completo del rival y comienzo del turno del jugador. El rival dispara, salvo que al
 -- empezar su turno (tras quemaduras, mechas y escudo) no le quede ninguna bala sin gastar:
 -- entonces recarga y no dispara (R4.1).
-function M:rival_turn()
-    if self.phase ~= "rival" then error("no es el turno del rival (fase " .. self.phase .. ")", 2) end
-    record(self, { t = "rival" })
+-- Recámaras que dispara el rival de una vez (Spec 018, D-215): las del arma (shots_per_fire) y, con un arma
+-- que deja elegir (can_fire_all) y caños independientes, todos los caños cargados si quedan dos o más,
+-- como el jugador con "ambos".
+local function rival_volley(self)
+    local w, cyl = self.rival_weapon, self.rival.cylinder
+    if w.can_fire_all and w.independent_barrels and cyl:live_count() >= 2 then return cyl:live_count() end
+    return w.shots_per_fire or 1
+end
+M.rival_volley = rival_volley
+
+function rival_play(self)
     local events = {}
     -- Con reload_turns > 1 quien recargó pierde los turnos siguientes (evento "reload_wait"): el otro
     -- lado actúa sin que él lo haga ni se le apliquen quemaduras, mechas o pérdida de escudo.
@@ -1503,7 +1533,7 @@ function M:rival_turn()
                 push(self, events, { type = "wait", who = "rival" })
             elseif action == "reload" then
                 if countdown_burst(self, events, "rival") then return events end -- Cuenta atrás (R3.5)
-                if rival_reload(self, events) and fire(self, events, "rival") then
+                if rival_reload(self, events) and fire(self, events, "rival", rival_volley(self)) then
                     return events
                 end
             else
@@ -1518,7 +1548,7 @@ function M:rival_turn()
                     local dir = M.rival_cut(self)
                     if dir then apply_cut(self, events, self.rival, dir) end
                 end
-                if fire(self, events, "rival") then
+                if fire(self, events, "rival", rival_volley(self)) then
                 return events
                 end
             end
@@ -1531,6 +1561,12 @@ function M:rival_turn()
     until not again
     start_turn(self, events, "player")
     return events
+end
+
+function M:rival_turn()
+    if self.phase ~= "rival" then error("no es el turno del rival (fase " .. self.phase .. ")", 2) end
+    record(self, { t = "rival" })
+    return rival_play(self)
 end
 
 return M
