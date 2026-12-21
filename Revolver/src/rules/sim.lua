@@ -13,6 +13,7 @@ local Combos = require("src.rules.combos")
 local BulletData = require("src.data.bullets")
 local Rarities = require("src.data.rarities")
 local WeaponPool = require("src.data.run").weapon_pool
+local AzarData = require("src.data.azar")
 
 local M = {}
 
@@ -398,6 +399,77 @@ function M.format_pvp(report)
     return table.concat(lines, "\n")
 end
 
+-- Modo Al azar (Spec 017 R9.6): n duelos por arma con el bot en los dos lados. Elige las balas con
+-- Bot.draft_pick, carga con Bot.load y juega con Bot.play_duel. La semilla i da el sorteo i; devuelve
+-- { { weapon, name, duels, wins, turns, picks = { player = {rareza = n}, rival = {rareza = n} }, first = { bala = n } } }.
+function M.run_azar(n, weapons)
+    local Azar = require("src.rules.azar")
+    local report = {}
+    for _, wid in ipairs(weapons or Weapons.order) do
+        local r = { weapon = wid, name = Weapons[wid].name, duels = 0, wins = 0, turns = 0,
+            picks = { player = {}, rival = {} }, first = {} }
+        for seed = 1, n do
+            local a = Azar.new(seed, { weapon = wid })
+            if a.opening[1] then
+                local b = a.opening[1].bullet
+                r.first[b] = (r.first[b] or 0) + 1
+            end
+            while not a.draft.done do
+                assert(a:pick(Bot.draft_pick(a.draft, "player", a.player, a.weapon)))
+            end
+            for _, side in ipairs({ "player", "rival" }) do
+                for _, id in ipairs(a.draft.picks[side]) do
+                    local rar = BulletData[id].rarity
+                    r.picks[side][rar] = (r.picks[side][rar] or 0) + 1
+                end
+            end
+            local run = a:start_duel()
+            Bot.load_and_spin(run)
+            local events = Bot.play_duel(run.duel, nil, { character = a.player, weapon = wid, rival = a.rival, seed = seed })
+            for _, e in ipairs(events) do
+                if e.type == "turn" and e.who == "player" then r.turns = r.turns + 1 end
+            end
+            run:finish_duel()
+            r.duels = r.duels + 1
+            if run.result == "won" then r.wins = r.wins + 1 end
+        end
+        report[#report + 1] = r
+    end
+    return report
+end
+-- R9.6: el % de victorias del jugador está fuera del rango objetivo.
+function M.azar_out_of_range(wins, duels, range)
+    local p = pct(wins, duels)
+    return p < range[1] or p > range[2]
+end
+function M.format_azar(report)
+    local lines = { "Al azar (Spec 017): el bot elige y juega en los dos lados; el rival elige primero (" .. AzarData.first_pick .. "):" }
+    lines[#lines + 1] = string.format("  %-12s %7s %9s %14s  %s", "Arma", "Duelos", "Gana tú", "Turnos/duelo", "Balas elegidas por rareza (tú / rival) y 1.ª del rival")
+    local duels, wins = 0, 0
+    for _, r in ipairs(report) do
+        duels, wins = duels + r.duels, wins + r.wins
+        local rar = {}
+        for _, name in ipairs(Rarities.order) do
+            rar[#rar + 1] = string.format("%s %d/%d", Rarities[name].name, r.picks.player[name] or 0, r.picks.rival[name] or 0)
+        end
+        local top, top_n = "-", 0
+        for id, c in pairs(r.first) do
+            if c > top_n or (c == top_n and id < top) then top, top_n = id, c end
+        end
+        local line = string.format("  %-12s %7d %8.1f%% %14.2f  %s; 1.ª: %s (%d)", r.name, r.duels, pct(r.wins, r.duels),
+            r.duels > 0 and r.turns / r.duels or 0, table.concat(rar, ", "), top, top_n)
+        if M.azar_out_of_range(r.wins, r.duels, AzarData.target.per_weapon) then
+            line = line .. string.format("  FUERA DE RANGO (%d-%d%%)", AzarData.target.per_weapon[1], AzarData.target.per_weapon[2])
+        end
+        lines[#lines + 1] = line
+    end
+    local total = string.format("  %-12s %7d %8.1f%%", "Total", duels, pct(wins, duels))
+    if M.azar_out_of_range(wins, duels, AzarData.target.total) then
+        total = total .. string.format("  FUERA DE RANGO (%d-%d%%)", AzarData.target.total[1], AzarData.target.total[2])
+    end
+    lines[#lines + 1] = total
+    return table.concat(lines, "\n")
+end
 -- Spec 012 R6.1: detail de las entradas del informe sumado por arma, en el orden del informe.
 -- Devuelve una lista de { weapon, name, detail, entries }.
 function M.by_weapon(report)

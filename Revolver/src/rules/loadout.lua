@@ -60,6 +60,7 @@ function M:place(slot, id)
         self.slots[slot] = old
         return false
     end
+    if self.mark_slot == slot then self.mark_slot = false end -- la copia marcada sale de esa recámara
     return true
 end
 
@@ -68,7 +69,31 @@ function M:clear(slot)
     if not valid_slot(self, slot) then return nil end
     local old = self.slots[slot]
     self.slots[slot] = false
+    if self.mark_slot == slot then self.mark_slot = false end
     return old
+end
+-- Saloon (Spec 016 R3.2, tarea 11): recámara donde está la copia marcada de la cartuchera. Sin
+-- elegir (mark_slot nil), la copia marcada va a la primera recámara con esa bala (como antes de la
+-- marca). Devuelve la recámara, false si la copia marcada queda fuera del tambor, o nil si no hay
+-- copia marcada en la cartuchera.
+function M:marked_slot()
+    local m = self.bandolier.mark
+    local id = m and self.bandolier.items[m]
+    if not id then return nil end
+    if self.mark_slot ~= nil then return self.mark_slot end
+    for i = 1, self.capacity do
+        if self.slots[i] == id then return i end
+    end
+    return false
+end
+-- Fija dónde está la copia marcada: una recámara con su bala, o false si queda fuera del tambor.
+function M:set_marked_slot(slot)
+    local m = self.bandolier.mark
+    local id = m and self.bandolier.items[m]
+    if not id then return false end
+    if slot ~= false and not (valid_slot(self, slot) and self.slots[slot] == id) then return false end
+    self.mark_slot = slot
+    return true
 end
 
 -- Cada bala cargada se posee al menos tantas veces como aparece.

@@ -29,7 +29,7 @@ local function damage_of(events)
     end
     return total
 end
--- Partida de El Chico (real: hp 40, cartuchera de 4 Plomo y 1 Fogueo) en la fase "event" con El Armero.
+-- Partida de El Chico (real: hp 36, cartuchera de 4 Plomo y 1 Fogueo) en la fase "event" con El Armero.
 local function at_armero(extra_bullets)
     local run = Run.new("chico", 1)
     run.event = Events.open("armero", run.rng)
@@ -63,8 +63,8 @@ function S.test_datos_del_evento()
     for _, id in ipairs(Cfg.list) do if id == "armero" then found = true end end
     t.truthy(found, "armero está en la lista de eventos")
     local c = Cfg.armero
-    t.eq(c.upgrades.plomo.effect, "damage"); t.eq(c.upgrades.plomo.amount, 2)
-    t.eq(c.upgrades.fogueo.effect, "shield"); t.eq(c.upgrades.fogueo.amount, 2)
+    t.eq(c.upgrades.plomo.effect, "damage"); t.eq(c.upgrades.plomo.amount, 1)
+    t.eq(c.upgrades.fogueo.effect, "shield"); t.eq(c.upgrades.fogueo.amount, 1) -- Spec 016 R2.1: +1
     t.eq(c.max_hp_cost, 8)
     t.eq(Events.open("armero", Run.new("chico", 1).rng).offer, nil, "sin oferta")
 end
@@ -76,35 +76,35 @@ function S.test_abrir_el_armero_no_tira_el_generador()
 end
 -- Efecto damage: la mejora suma a la base del Plomo, antes del daño por arma, y a nada más.
 function S.test_la_mejora_suma_al_dano_del_plomo_y_no_a_otras_balas()
-    local shooter, target = fighter("player", { upgrades = { plomo = 2 } }), fighter("rival")
+    local shooter, target = fighter("player", { upgrades = { plomo = 1 } }), fighter("rival")
     local ev = Bullets.resolve("plomo", { shooter = shooter, target = target })[1]
-    t.eq(ev.amount, 6); t.eq(ev.parts.base, 4); t.eq(ev.parts.upgrade, 2)
+    t.eq(ev.amount, 4); t.eq(ev.parts.base, 3); t.eq(ev.parts.upgrade, 1)
     t.eq(damage_of(Bullets.resolve("rebote", { shooter = shooter, target = fighter("rival") })), 2, "Rebote no cambia")
     local plain = Bullets.resolve("plomo", { shooter = fighter("player"), target = fighter("rival") })[1]
-    t.eq(plain.amount, 4); t.eq(plain.parts.upgrade, nil, "sin mejora no hay campo")
+    t.eq(plain.amount, 3); t.eq(plain.parts.upgrade, nil, "sin mejora no hay campo")
     -- con la mejora del Fogueo (otro efecto) el Plomo no cambia
-    local other = Bullets.resolve("plomo", { shooter = fighter("player", { upgrades = { fogueo = 2 } }), target = fighter("rival") })[1]
-    t.eq(other.amount, 4)
+    local other = Bullets.resolve("plomo", { shooter = fighter("player", { upgrades = { fogueo = 1 } }), target = fighter("rival") })[1]
+    t.eq(other.amount, 3)
 end
 function S.test_la_mejora_va_antes_del_dano_por_arma()
-    local shooter = fighter("player", { upgrades = { plomo = 2 }, damage_mod = -1, damage_mod_name = "punta fina" })
+    local shooter = fighter("player", { upgrades = { plomo = 1 }, damage_mod = -1, damage_mod_name = "punta fina" })
     local ev = Bullets.resolve("plomo", { shooter = shooter, target = fighter("rival") })[1]
-    t.eq(ev.amount, 5, "4 + 2 - 1")
-    t.eq(ev.parts.base, 4); t.eq(ev.parts.upgrade, 2); t.eq(ev.parts.weapon, -1)
+    t.eq(ev.amount, 3, "3 + 1 - 1")
+    t.eq(ev.parts.base, 3); t.eq(ev.parts.upgrade, 1); t.eq(ev.parts.weapon, -1)
 end
 -- No suma a la cadena, al Saloon ni al Rebote: esos números se suman aparte y la mejora no los toca.
 function S.test_la_mejora_no_cambia_extra_ni_rebote()
-    local shooter = fighter("player", { upgrades = { plomo = 2 }, next_bonus = 4 })
+    local shooter = fighter("player", { upgrades = { plomo = 1 }, next_bonus = 4 })
     local ev = Bullets.resolve("plomo", { shooter = shooter, target = fighter("rival"), extra = 3 })[1]
-    t.eq(ev.amount, 4 + 2 + 4 + 3); t.eq(ev.parts.rebote, 4); t.eq(ev.parts.extra, 3)
+    t.eq(ev.amount, 3 + 1 + 4 + 3); t.eq(ev.parts.rebote, 4); t.eq(ev.parts.extra, 3)
     t.eq(shooter.next_bonus, 0, "el Rebote se gasta como siempre")
 end
 function S.test_la_mejora_suma_al_escudo_del_fogueo()
-    local shooter = fighter("player", { upgrades = { fogueo = 2 } })
+    local shooter = fighter("player", { upgrades = { fogueo = 1 } })
     local ev = Bullets.resolve("fogueo", { shooter = shooter, target = fighter("rival") })[1]
-    t.eq(ev.amount, 8); t.eq(ev.parts.base, 6); t.eq(ev.parts.upgrade, 2)
-    t.eq(shooter.shield, 8)
-    local plain = fighter("player", { upgrades = { plomo = 2 } })
+    t.eq(ev.amount, 7); t.eq(ev.parts.base, 6); t.eq(ev.parts.upgrade, 1)
+    t.eq(shooter.shield, 7)
+    local plain = fighter("player", { upgrades = { plomo = 1 } })
     t.eq(Bullets.resolve("fogueo", { shooter = plain, target = fighter("rival") })[1].amount, 6, "la del Plomo no es del Fogueo")
 end
 -- Las balas mejorables se nombran en el dato: con otra entrada en el dato, la regla la aplica sin cambios.
@@ -143,34 +143,34 @@ function S.test_la_mejora_dura_toda_la_partida()
     t.truthy(run:choose_event({ upgrade = "plomo", pay_bullet = 6 }))
     run:skip_reward()
     Bot.load_and_spin(run)
-    t.eq(run.duel.player.upgrades.plomo, 2)
+    t.eq(run.duel.player.upgrades.plomo, 1)
     local d = run:to_data()
-    t.eq(d.upgrades.plomo, 2)
-    t.eq(run.upgrades.plomo, 2)
+    t.eq(d.upgrades.plomo, 1)
+    t.eq(run.upgrades.plomo, 1)
 end
 function S.test_elecciones_validas_y_precio_en_bala()
     local run = at_armero()
     t.eq(run.bandolier:size(), 5)
     t.truthy(run:choose_event({ upgrade = "plomo", pay_bullet = 5 }), "paga con el Fogueo")
     t.eq(joined(run.bandolier:list()), "plomo,plomo,plomo,plomo")
-    t.eq(run.upgrades.plomo, 2)
+    t.eq(run.upgrades.plomo, 1)
     t.eq(run.phase, "reward")
-    t.eq(run.hp, 40); t.eq(Health.max(run), 40, "pagar con una bala no toca la salud")
+    t.eq(run.hp, 36); t.eq(Health.max(run), 36, "pagar con una bala no toca la salud")
 end
 function S.test_precio_en_salud_maxima()
     local run = at_armero()
     t.truthy(run:choose_event({ upgrade = "fogueo", pay_hp = true }))
-    t.eq(Health.max(run), 32); t.eq(run.hp, 32, "la salud actual baja lo mismo"); t.eq(run.upgrades.fogueo, 2)
+    t.eq(Health.max(run), 28); t.eq(run.hp, 28, "la salud actual baja lo mismo"); t.eq(run.upgrades.fogueo, 1)
     t.eq(run.bandolier:size(), 5, "la cartuchera no cambia")
     local hurt = at_armero()
     hurt.hp = 5
     t.truthy(hurt:choose_event({ upgrade = "plomo", pay_hp = true }))
     t.eq(hurt.hp, 1, "la salud actual no baja de 1")
-    t.eq(Health.max(hurt), 32)
+    t.eq(Health.max(hurt), 28)
     -- el duelo siguiente sale con la salud máxima nueva
     hurt:skip_reward()
     Bot.load_and_spin(hurt)
-    t.eq(hurt.duel.player.max_hp, 32)
+    t.eq(hurt.duel.player.max_hp, 28)
 end
 function S.test_elecciones_no_validas_no_cambian_nada()
     local run = at_armero({ "lazo" })
@@ -216,7 +216,7 @@ function S.test_segunda_vez_suma_la_otra_y_no_la_misma()
     t.eq(ok, nil); t.truthy(why)
     t.eq(run.bandolier:size(), 6, "no se pagó")
     t.truthy(run:choose_event({ upgrade = "fogueo", pay_bullet = 6 }))
-    t.eq(run.upgrades.plomo, 2); t.eq(run.upgrades.fogueo, 2)
+    t.eq(run.upgrades.plomo, 1); t.eq(run.upgrades.fogueo, 1)
 end
 -- La foto lleva la mejora y se lee de vuelta; las fotos sin el campo no tienen mejora.
 function S.test_la_foto_guarda_y_lee_las_mejoras()

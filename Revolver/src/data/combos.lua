@@ -21,7 +21,7 @@
 -- own: combo propio de cada arma (como mucho uno), comprobado después de los de order.
 -- Ningún combo suma daño (regla del usuario, Spec 012). Nombres y textos, en src/ui/text.lua.
 return {
-    order = { "mecha_corta", "nudo", "salto_plata" },
+    order = { "mecha_corta", "nudo", "salto_plata", "traca" },
     mecha_corta = { bullet = "dinamita", neighbor = "fuego", side = "before", effect = "fuse_turns", fuse_turns = 1,
         weapons = {
             gatling = { effect = "burn_turns", burn_turns = 4 }, -- R3.3: la quemadura dura 4 turnos (3 hasta D-177, con el Fuego a 2)
@@ -30,6 +30,9 @@ return {
     nudo = { bullet = "punta_hueca", neighbor = "lazo", side = "before", effect = "shield_break" },
     salto_plata = { bullet = "plata", hollow = true, side = "after", effect = "pointer_skip",
         weapons = { shotgun = false } }, -- R3.6
+    -- Traca (Spec 016 R6.2, D-185): una Dinamita justo antes del Cierre estalla al recargar. Va después de
+    -- Mecha corta: con Fuego antes de esa Dinamita gana la Mecha corta.
+    traca = { bullet = "dinamita", neighbor = "cierre", side = "after", effect = "on_reload" },
     own = { carbine = "cuenta_atras" }, -- R3.5
     cuenta_atras = { bullet = "dinamita", position = "last_loaded", effect = "on_reload" },
 }

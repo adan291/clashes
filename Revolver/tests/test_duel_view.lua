@@ -179,13 +179,13 @@ function S.test_rebote_pendiente_en_panel()
     t.eq(d.player.next_bonus, 2, "Rebote pendiente")
     t.eq(d.player.cylinder.pointer, 5)
     local text = DuelView.panel_texts(v).now
-    t.eq(text, "Plomo: 6 de daño (4 +2 Rebote)")
+    t.eq(text, "Plomo: 5 de daño (3 +2 Rebote)")
     -- el número es el del disparo real
     local Preview = require("src.rules.preview")
     local copy = Preview.deep_copy(d.player)
     local target = Preview.deep_copy(d.rival)
     local Duel = require("src.rules.duel")
-    t.eq(raw_damage(Duel.resolve_shot(copy, target, "plomo", 5, 0), "player"), 6)
+    t.eq(raw_damage(Duel.resolve_shot(copy, target, "plomo", 5, 0), "player"), 5)
 end
 
 -- R3.5: mientras se anima el intercambio, el panel sale del modelo animado y sin previsión.
@@ -205,7 +205,7 @@ function S.test_sin_prevision_durante_la_animacion()
     end
     t.truthy(seen, "se ha visto el Plomo actual durante la animación")
     t.truthy(not v:busy(), "la animación termina")
-    t.eq(DuelView.panel_texts(v).now, "Plomo: 6 de daño (4 +2 Rebote)", "con la animación parada, la previsión")
+    t.eq(DuelView.panel_texts(v).now, "Plomo: 5 de daño (3 +2 Rebote)", "con la animación parada, la previsión")
     t.eq(run.duel.player.next_bonus, 2)
 end
 

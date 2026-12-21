@@ -24,6 +24,7 @@ local Palette = require("src.data.palette")
 local Balance = require("src.data.run")
 local Events = require("src.rules.events")
 local Bandolier = require("src.rules.bandolier")
+local Health = require("src.rules.health")
 
 local M = {}
 
@@ -77,17 +78,25 @@ M.TEXT = {
     armero = {
         title = "EL ARMERO",
         phrase = "El armero te ofrece mejorar tus balas hasta el final de la partida.",
+        -- Spec 016 R2.2: el precio dice qué se pierde ("Pagas 1 bala o 8 de salud máxima" no se entendía).
         rule = function()
-            local names = {}
-            for _, id in ipairs(Cfg.armero.order) do
-                local up = Cfg.armero.upgrades[id]
-                names[#names + 1] = Text.bullet_name(id) .. " +" .. up.amount
-            end
-            return "Mejora todos tus " .. table.concat(names, " o tus ") .. ". Pagas 1 bala o "
-                .. Cfg.armero.max_hp_cost .. " de salud máxima."
+            return M.armero_price()
         end,
     },
 }
+
+-- Precio de la mejora del Armero, con lo que se pierde (Spec 016 R2.2).
+function M.armero_price()
+    return "Precio: entregas 1 bala de tu cartuchera (la pierdes) o bajas " .. Cfg.armero.max_hp_cost
+        .. " tu salud máxima (para siempre)."
+end
+
+-- Qué hace la mejora del Armero: "Todos tus Plomo hacen +1 de daño" o "Todos tus Fogueo dan +1 de escudo".
+function M.armero_effect(up_id)
+    local up = Cfg.armero.upgrades[up_id]
+    return "Todos tus " .. Text.bullet_name(up_id) .. (up.effect == "damage" and " hacen +" or " dan +") .. up.amount
+        .. (up.effect == "damage" and " de daño" or " de escudo")
+end
 
 -- Modos en los que 1-9/0 marcan la cartuchera (y no las tarjetas).
 local BELT_MODES = { give = true, discard = true, rob = true, bonus = true, remove = true, pay_bullet = true }
@@ -160,8 +169,8 @@ end
 -- Primera bala de la cartuchera que admite el bonus del saloon (para ver si se puede pagar).
 local function bonus_sample(self)
     local why
-    for _, id in ipairs(self.run.bandolier:list()) do
-        local copy, w = M.preview(self.run, self.ev, { bonus = id })
+    for pos = 1, self.run.bandolier:size() do
+        local copy, w = M.preview(self.run, self.ev, { bonus = pos })
         if copy then return copy end
         why = w
     end
@@ -222,8 +231,8 @@ function M:cards()
             label = "[1] Curar" })
         local copy, why = bonus_sample(self)
         add({ kind = "bonus", icon = "bonus", title = "PAGAR " .. Cfg.saloon.cost,
-            text = copy and ("Salud " .. hp .. " -> " .. copy.hp .. ". Una bala hace +" .. Cfg.saloon.bonus
-                .. " en el duelo siguiente.") or (capital(why or "no se puede") .. "."),
+            text = copy and ("Pagas " .. Cfg.saloon.cost .. " de salud (" .. hp .. " -> " .. copy.hp .. "). La bala que elijas hará +"
+                .. Cfg.saloon.bonus .. " en el duelo siguiente.") or (capital(why or "no se puede") .. "."),
             enabled = copy ~= nil, state = self.mode == "bonus" and "picked" or nil,
             label = self.mode == "bonus" and "Elegida" or "[2] Pagar" })
     elseif ev.id == "enterrador" then
@@ -244,8 +253,8 @@ function M:cards()
             local picked = self.mode == "pay_bullet" or self.mode == "pay_hp"
             add({ kind = "upgrade", upgrade = up_id, icon = up.effect == "damage" and "damage" or "shield",
                 title = Text.bullet_name(up_id):upper() .. " +" .. up.amount,
-                text = capital(Text.bullet_desc(up_id)) .. ". Todos harán +" .. up.amount .. " "
-                    .. (up.effect == "damage" and "de daño" or "de escudo") .. ".",
+                text = M.armero_effect(up_id) .. " hasta el final de la partida. Precio: 1 bala (la pierdes) u "
+                    .. Cfg.armero.max_hp_cost .. " de salud máxima.",
                 enabled = can_pick, state = picked and self.take == up_id and "picked" or (already and "used" or nil),
                 label = already and "Ya tienes" or (picked and self.take == up_id and "Elegida" or ("[" .. i .. "] Elegir")) })
         end
@@ -264,7 +273,7 @@ function M:pickable(p)
     if self.mode == "give" then
         for _, s in ipairs(self.pairs) do if s.give == p then return false end end
     elseif self.mode == "bonus" then
-        return M.preview(self.run, self.ev, { bonus = id }) ~= nil
+        return M.preview(self.run, self.ev, { bonus = p }) ~= nil
     elseif self.mode == "pay_bullet" then
         return M.preview(self.run, self.ev, { upgrade = self.take, pay_bullet = p }) ~= nil
     end
@@ -289,7 +298,7 @@ function M:choice()
     elseif m == "rob" then
         c = { rob = true, discards = { unpack(self.marks) } }
     elseif m == "bonus" and #self.marks == 1 then
-        c = { bonus = list[self.marks[1]] }
+        c = { bonus = self.marks[1] }
     elseif m == "remove" and #self.marks == 1 then
         c = { remove = self.marks[1] }
     elseif m == "pay_bullet" and #self.marks == 1 then
@@ -317,8 +326,8 @@ function M:targets()
     end
     if BELT_MODES[self.mode] then
         for p = 1, self.run.bandolier:size() do
-            local r = Reward.loop_rect(p)
-            out[#out + 1] = { kind = "loop", pos = p, key = tostring(p % 10),
+            local r = Reward.loop_rect(p, self.run.bandolier.max)
+            out[#out + 1] = { kind = "loop", pos = p, key = p <= 10 and tostring(p % 10) or nil,
                 x = r.x - 2, y = r.y - 4, w = r.w + 4, h = r.h + 20 }
         end
     end
@@ -514,8 +523,8 @@ function M:info()
             .. #self.marks .. " de " .. need .. ").", "sello"
     elseif m == "bonus" then
         if after then
-            return Text.bullet_name(c.bonus) .. " hará +" .. Cfg.saloon.bonus .. " en el duelo siguiente. Salud "
-                .. run.hp .. " -> " .. after.hp .. ".", "tinta"
+            return Text.bullet_name(list[c.bonus]) .. " (bala " .. c.bonus .. "): +" .. Cfg.saloon.bonus
+                .. " en el duelo siguiente, solo en esta copia, esté donde esté en el tambor. Salud " .. run.hp .. " -> " .. after.hp .. ".", "tinta"
         end
         return "Elige la bala que hará +" .. Cfg.saloon.bonus .. " en el duelo siguiente. Las grises no tienen número que subir.", "sello"
     elseif m == "remove" then
@@ -526,18 +535,17 @@ function M:info()
     elseif m == "pay_bullet" then
         if after then
             local up = Cfg.armero.upgrades[self.take]
-            return "Pagas " .. Text.bullet_name(list[self.marks[1]]) .. ". Todos tus " .. Text.bullet_name(self.take)
-                .. " harán +" .. up.amount .. " " .. (up.effect == "damage" and "de daño" or "de escudo") .. ".", "tinta"
+            return "Entregas " .. Text.bullet_name(list[self.marks[1]]) .. " (la pierdes). " .. M.armero_effect(self.take)
+                .. " hasta el final de la partida.", "tinta"
         end
-        return "Elige la bala que pagas: 1-9 y 0, o clic. O pulsa H para pagar con salud máxima.", "sello"
+        return "Elige la bala que entregas: 1-9 y 0, o clic. O pulsa H para bajar tu salud máxima " .. Cfg.armero.max_hp_cost .. ".", "sello"
     elseif m == "pay_hp" then
         if after then
             local up = Cfg.armero.upgrades[self.take]
-            return "Pagas " .. Cfg.armero.max_hp_cost .. " de salud máxima: " .. run.hp .. " -> " .. after.hp
-                .. ". Todos tus " .. Text.bullet_name(self.take) .. " harán +" .. up.amount .. " "
-                .. (up.effect == "damage" and "de daño" or "de escudo") .. ".", "tinta"
+            return "Salud máxima " .. Health.max(run) .. " -> " .. Health.max(after) .. " (para siempre). "
+                .. M.armero_effect(self.take) .. " hasta el final de la partida.", "tinta"
         end
-        return "Pagar con salud máxima. Pulsa Intro para confirmar o Retroceso para volver.", "sello"
+        return "Bajas tu salud máxima " .. Cfg.armero.max_hp_cost .. ". Pulsa Intro para confirmar o Retroceso para volver.", "sello"
     end
     return "Elige una opción, o pulsa Espacio para seguir sin hacer nada.", "tinta_suave"
 end
@@ -607,12 +615,12 @@ local function draw_belt(self, F)
     local hover
     if belt and self.mx then
         for p = 1, #list do
-            local r = Reward.loop_rect(p)
+            local r = Reward.loop_rect(p, run.bandolier.max)
             if Style.inside({ x = r.x - 2, y = r.y - 4, w = r.w + 4, h = r.h + 20 }, self.mx, self.my) then hover = p end
         end
     end
     for p = 1, run.bandolier.max do
-        local r = Reward.loop_rect(p)
+        local r = Reward.loop_rect(p, run.bandolier.max)
         Style.color("madera_osc")
         love.graphics.rectangle("fill", r.x - 1, r.y - 1, r.w + 2, r.h + 2)
         local id = list[p]
@@ -625,6 +633,9 @@ local function draw_belt(self, F)
                 Sprites.draw("cart_" .. id, r.x, r.y, 2, off and Palette.papel_quemado or nil)
             end
             local sel = marked(self, p) or given[p]
+            if self.mode == "bonus" and marked(self, p) then -- Spec 016 R3.2: la copia elegida lleva su marca
+                Sprites.draw_number("+" .. Cfg.saloon.bonus, r.x + 8, B.y - 11, 2, Palette.sello)
+            end
             if sel or (hover == p and not off) then
                 Style.color(sel and "sello" or "laton_claro")
                 love.graphics.setLineStyle("rough")
@@ -634,7 +645,7 @@ local function draw_belt(self, F)
             end
             love.graphics.setFont(F.body)
             Style.color(sel and "sello" or (in_drum[p] and "papel_quemado" or "tinta"))
-            love.graphics.printf(tostring(p % 10), r.x - 6, B.y + B.h + 2, r.w + 12, "center")
+            love.graphics.printf(p <= 10 and tostring(p % 10) or "", r.x - 6, B.y + B.h + 2, r.w + 12, "center")
             -- M3: además del gris, subrayado (el gris solo casi no se distingue del negro).
             if in_drum[p] then
                 Style.color("tinta_suave")
@@ -669,7 +680,8 @@ function M:draw()
     love.graphics.print(label, bar.x + bar.w + 8, bar.y + math.floor((bar.h - gain_font:getHeight()) / 2))
     love.graphics.setFont(F.body)
     Style.color("tinta")
-    love.graphics.print("Siguiente rival: " .. Rivals[run.next_rival_id].name .. ".", 424, 44)
+    -- Alineado a la derecha: los nombres largos ("El Capitán del Riel") se salían del cartel.
+    love.graphics.printf(Reward.next_rival_label(run), 340, 44, Canvas.W - 24 - 340, "right")
 
     Style.color("tinta")
     love.graphics.printf(T.phrase, 0, 61, Canvas.W, "center")

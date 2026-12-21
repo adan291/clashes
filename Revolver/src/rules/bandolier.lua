@@ -27,6 +27,14 @@ function M.new(list, max)
     return self
 end
 
+-- Marca de copia (Spec 016 R3.2, tarea 11): posición de la copia concreta que lleva el +3 del Saloon.
+-- La cartuchera la mantiene al quitar o cambiar balas (si esa copia sale, se pierde). nil = sin marca.
+function M:set_mark(i)
+    if i == nil then self.mark = nil; return true end
+    if type(i) ~= "number" or i < 1 or i > #self.items or i % 1 ~= 0 then return false end
+    self.mark = i
+    return true
+end
 function M:size() return #self.items end
 
 function M:is_full() return #self.items >= self.max end
@@ -42,6 +50,9 @@ end
 -- Quita la bala de la posición i. Devuelve su id, o nil sin cambiar nada si i no existe.
 function M:remove(i)
     if type(i) ~= "number" or i < 1 or i > #self.items or i % 1 ~= 0 then return nil end
+    if self.mark then
+        if self.mark == i then self.mark = nil elseif self.mark > i then self.mark = self.mark - 1 end
+    end
     return table.remove(self.items, i)
 end
 
@@ -50,6 +61,7 @@ function M:replace(i, id)
     check_id(id)
     if type(i) ~= "number" or i < 1 or i > #self.items or i % 1 ~= 0 then return nil end
     local old = self.items[i]
+    if self.mark == i then self.mark = nil end
     self.items[i] = id
     return old
 end
@@ -86,14 +98,16 @@ end
 
 -- Datos simples para guardar o enviar (R1.4).
 function M:to_data()
-    return { max = self.max, bullets = self:list() }
+    return { max = self.max, bullets = self:list(), mark = self.mark }
 end
 
 function M.from_data(t)
     if type(t) ~= "table" or type(t.bullets) ~= "table" then
         error("cartuchera: datos no válidos", 2)
     end
-    return M.new(t.bullets, t.max)
+    local self = M.new(t.bullets, t.max)
+    self:set_mark(t.mark)
+    return self
 end
 
 return M

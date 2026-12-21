@@ -108,12 +108,12 @@ end
 function S.test_predicador_cadena_suma_sin_acumular()
     local d = duel(Characters.predicador)
     local e1 = shoot(d)
-    t.eq(damages(e1), "4", "primer Plomo sin cadena"); t.eq(find(e1, "trait"), nil)
+    t.eq(damages(e1), "3", "primer Plomo sin cadena"); t.eq(find(e1, "trait"), nil)
     local e2 = shoot(d)
-    t.eq(damages(e2), "6", "segundo Plomo +2")
+    t.eq(damages(e2), "5", "segundo Plomo +2")
     local tr = find(e2, "trait", { trait = "chain_bonus" })
     t.truthy(tr, "evento trait"); t.eq(tr.amount, 2); t.eq(tr.bullet, "plomo"); t.eq(tr.who, "player"); t.eq(tr.slot, 2)
-    t.eq(damages(shoot(d)), "6", "tercer Plomo: +2, no +4")
+    t.eq(damages(shoot(d)), "5", "tercer Plomo: +2, no +4")
     local e4 = shoot(d)
     t.eq(find(e4, "shield").amount, 6, "Fogueo tras Plomo: sin cadena"); t.eq(find(e4, "trait"), nil)
     local e5 = shoot(d)
@@ -136,45 +136,45 @@ function S.test_predicador_rebote_dinamita_y_plata()
     t.eq(d.player.next_bonus, 2, "el bonus que deja Rebote no cambia")
 
     d = duel(pdef({ "dinamita", "dinamita", false, false, false, false }, "chain_bonus"))
-    t.eq(find(shoot(d), "fuse").amount, 8)
-    t.eq(find(shoot(d), "fuse").amount, 10, "cadena suma al daño de la mecha")
+    t.eq(find(shoot(d), "fuse").amount, 6)
+    t.eq(find(shoot(d), "fuse").amount, 8, "cadena suma al daño de la mecha")
 
-    -- Plata: 2 + tope 6; la cadena va fuera del tope (D-041).
+    -- Plata: 2 + 1 por disparo previo; la cadena (+2) va fuera del tope (D-041).
     d = duel(pdef({ "plata", "plata", false, false, false, false }, "chain_bonus"))
-    t.eq(damages(shoot(d)), "8")
-    t.eq(damages(shoot(d)), "10", "Plata con tope y cadena")
+    t.eq(damages(shoot(d)), "2")
+    t.eq(damages(shoot(d)), "5", "Plata con un disparo previo y cadena")
 end
 
 function S.test_predicador_clic_rompe_la_cadena()
     local d = duel(pdef({ "plomo", false, "plomo", "plomo", "plomo", "plomo" }, "chain_bonus"))
-    t.eq(damages(shoot(d)), "4")
+    t.eq(damages(shoot(d)), "3")
     t.truthy(find(shoot(d), "click"), "vacía")
-    t.eq(damages(shoot(d)), "4", "tras vacía, sin cadena")
-    t.eq(damages(shoot(d)), "6", "la cadena vuelve a empezar")
+    t.eq(damages(shoot(d)), "3", "tras vacía, sin cadena")
+    t.eq(damages(shoot(d)), "5", "la cadena vuelve a empezar")
 
     d = duel(pdef({ "plomo", "plomo", "plomo", "plomo", "plomo", "plomo" }, "chain_bonus"))
     d.player.cylinder:spend(2)
-    t.eq(damages(shoot(d)), "4")
+    t.eq(damages(shoot(d)), "3")
     t.truthy(find(shoot(d), "click"), "gastada")
-    t.eq(damages(shoot(d)), "4", "tras gastada, sin cadena")
+    t.eq(damages(shoot(d)), "3", "tras gastada, sin cadena")
 end
 
 function S.test_predicador_girar_no_rompe_y_recargar_si()
     local all = { "plomo", "plomo", "plomo", "plomo", "plomo", "plomo" }
     local d = duel(pdef(all, "chain_bonus"))
-    t.eq(damages(shoot(d)), "4")
+    t.eq(damages(shoot(d)), "3")
     d:player_spin()
     local e = shoot(d)
-    t.eq(damages(e), "6", "girar no rompe la cadena")
+    t.eq(damages(e), "5", "girar no rompe la cadena")
     t.truthy(find(e, "trait", { trait = "chain_bonus" }))
 
     d = duel(pdef(all, "chain_bonus"))
-    t.eq(damages(shoot(d)), "4")
+    t.eq(damages(shoot(d)), "3")
     local lo = d:player_reload_start()
     t.truthy(d:player_reload_close(lo))
     d:rival_turn()
     local e2 = shoot(d)
-    t.eq(damages(e2), "4", "recargar rompe la cadena")
+    t.eq(damages(e2), "3", "recargar rompe la cadena")
     t.eq(find(e2, "trait"), nil)
 end
 
@@ -184,7 +184,7 @@ function S.test_predicador_registro_muestra_la_cadena()
     local lines = Text.describe(d:player_fire(), { player = "El Predicador", rival = "R" })
     t.eq(#lines, 1)
     t.truthy(lines[1]:find("(cadena: +2)", 1, true), "línea: " .. lines[1])
-    t.truthy(lines[1]:find("6 de daño", 1, true), "línea: " .. lines[1])
+    t.truthy(lines[1]:find("5 de daño", 1, true), "línea: " .. lines[1])
 end
 
 -- R7.1: La Viuda.

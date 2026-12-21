@@ -9,20 +9,38 @@
 --   Session.pvp_best(streak)    mejor racha PvP; true si es nueva y se guardó
 --   Session.abandon(run)        al abandonar: en PvP, la mejor racha PvP; en PvE, nada (D-089)
 --   Session.leave_horca(run)    al salir de La Horca con racha PvP: su marca
+--   Session.azar_best(streak)   mejor racha del modo Al azar (Spec 017 R10); true si es nueva y se guardó
+--   Session.leave_azar(azar)    sale del modo Al azar entre duelos: lo visto y la mejor marca
+--   Session.save_seen(run)      lo visto en la Armería (Spec 017 R4.5); en todos los modos y al abandonar
 local Save = require("src.save")
 local PhotosOnline = require("src.photos_online")
 local Replay = require("src.rules.replay")
 local Stats = require("src.rules.stats")
 local Daily = require("src.rules.daily")
 local Unlocks = require("src.rules.unlocks")
+local Armeria = require("src.rules.armeria")
 
 local M = {}
 
 -- Nombre de la foto sin nombre guardado aún (se pide al entrar en La Horca).
 M.DEFAULT_NAME = "Forastero"
 
+-- Lo visto en la partida se une con lo guardado (Spec 017 R4.5, D-197, D-199). No es un registro de progreso:
+-- se guarda también en la práctica y al abandonar. Con el duelo a medias, apunta antes lo que ya ha pasado.
+-- true si escribió algo nuevo.
+function M.save_seen(run)
+    if not run or not run.seen then return false end
+    if run.duel then Armeria.note_events(run.seen, run.duel.history) end
+    local progress = Save.load_progress()
+    Armeria.start(progress.seen) -- lo de siempre no cuenta como cambio
+    local _, changed = Armeria.merge(progress.seen, run.seen)
+    if not changed then return false end
+    return Save.save_progress(progress) == true
+end
+
 -- Foto al ganar un duelo, en cualquier modo salvo la práctica (no cuenta, como las estadísticas).
 function M.duel_won(run)
+    M.save_seen(run)
     if not run.duel or run.duel.winner ~= "player" or not run.records then return false end
     local progress = Save.load_progress()
     run:set_profile(progress.name or M.DEFAULT_NAME, progress.equipped[run.character.id] or {})
@@ -50,6 +68,19 @@ function M.pvp_best(streak)
     return Save.save_progress(progress) and true or false
 end
 
+-- Mejor racha del modo Al azar (Spec 017 R10.1): aparte de la racha PvP y de las mejores de los personajes.
+function M.azar_best(streak)
+    local progress = Save.load_progress()
+    if streak <= 0 or streak <= (progress.azar_best or 0) then return false end
+    progress.azar_best = streak
+    return Save.save_progress(progress) and true or false
+end
+-- Salir del modo Al azar entre duelos (sorteo o elección): guarda lo visto y la marca de la racha (R10.3).
+function M.leave_azar(az)
+    if not az then return false end
+    M.save_seen({ seen = az.seen })
+    return M.azar_best(az.streak)
+end
 -- La partida terminada tal como la suma Stats.record.
 function M.game_of(run)
     return { character = run.character.id, weapon = run.weapon_id, streak = run.streak,
@@ -62,9 +93,20 @@ end
 -- La práctica no cuenta (Spec 007 R3.4). La racha PvP va aparte (R4.7, D-077): no toca la mejor
 -- racha del personaje, ni la pizarra, ni los desbloqueos.
 function M.run_over(run)
+    M.save_seen(run)
     local id = run.character.id
     local progress = Save.load_progress()
     local out = { prev_best = progress.best[id] }
+    if run.mode == "azar" then
+        -- Spec 017 R10: la mejor marca al azar va aparte; no toca ninguna otra marca ni estadística.
+        local streak = run.azar_streak or 0
+        local prev = run.azar and run.azar.best_at_start or progress.azar_best or 0
+        out.prev_best = prev
+        M.azar_best(streak)
+        out.new_best = streak > 0 and streak > prev
+        out.best = out.new_best and streak or prev
+        return out
+    end
     if run.records == false then
         out.new_best = false
         out.best = out.prev_best or 0
@@ -97,6 +139,8 @@ end
 
 -- Abandonar deja la partida sin guardar su resultado (D-089), salvo la marca PvP.
 function M.abandon(run)
+    M.save_seen(run)
+    if run and run.mode == "azar" then return M.azar_best(run.azar_streak or 0) end -- Spec 017 R10.3
     if run and run.mode == "pvp" then
         PhotosOnline.report(run)
         return M.pvp_best(run.streak)
@@ -105,6 +149,7 @@ function M.abandon(run)
 end
 
 function M.leave_horca(run)
+    M.save_seen(run)
     if run then
         PhotosOnline.report(run)
         return M.pvp_best(run.streak)

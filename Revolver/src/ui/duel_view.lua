@@ -182,7 +182,7 @@ end
 function M.center_info(run, iv)
     local c = run.duel and run.duel.condition
     local info = {
-        head = "Duelo " .. run:duel_number() .. ". " .. Text.progress(run) .. ".",
+        head = run.mode == "azar" and (Text.progress(run) .. ".") or ("Duelo " .. run:duel_number() .. ". " .. Text.progress(run) .. "."),
         condition = c and (Text.condition_name(c) .. ": " .. Text.condition_short(c) .. ".") or nil,
         icon = c and Sprites.CONDITION_ICON[c] or nil,
     }
@@ -300,10 +300,10 @@ function M.volley_size(d, side)
 end
 
 -- "Un disparo de N: A + B + C" con las N primeras entradas visibles (gastada/vacía incluidas).
-function M.volley_text(pvis, per)
+function M.volley_text(pvis, per, upgrades)
     local names = {}
     for i = 1, math.min(per, #pvis) do
-        names[#names + 1] = Text.volley_name(pvis[i])
+        names[#names + 1] = Text.volley_name(pvis[i], upgrades)
     end
     return "Un disparo de " .. per .. ": " .. table.concat(names, " + ")
 end
@@ -386,6 +386,9 @@ function M:continue()
     Sfx.play("ui")
     run:finish_duel()
     M.save_photo(run)
+    if run.mode == "azar" then -- Spec 017 R11.4: sorteo siguiente o final de la racha al azar
+        return require("src.ui.azar_view").after_duel(run, self.seed)
+    end
     if run.phase == "event" then
         Screens.switch(require("src.ui.event_view"), run, self.seed)
     elseif run.phase == "reward" then
@@ -488,7 +491,8 @@ function M:buttons()
         add(Text.incident_penalty_button(d.incident.id), "2", function() self:pay_incident("penalty") end)
     elseif d:is_over() then
         local more = d.winner == "player" -- la racha sigue tras cada victoria
-        add(more and "[Intro] Recompensa" or "[Intro] Ver resultado", "return", function() self:continue() end)
+        add(more and (self.run.mode == "azar" and "[Intro] Siguiente sorteo" or "[Intro] Recompensa") or "[Intro] Ver resultado",
+            "return", function() self:continue() end)
     end
     -- En una fila centrada en el lienzo.
     local total = (#list - 1) * B.gap
@@ -507,7 +511,8 @@ end
 
 function M:keypressed(key)
     if key == "kpenter" then key = "return" end
-    self.cond_t = 0
+    -- El cartel de la condición se ve al menos 1,5 s (dura 3,5): antes cualquier tecla lo quitaba.
+    if (self.cond_t or 0) <= 2 then self.cond_t = 0 end
     for _, b in ipairs(self:buttons()) do
         if b.key == key then return b.action() end
     end
@@ -582,11 +587,14 @@ end
 -- horizontal (2 caños); "col" = fila larga (8) en columna junto al borde del cartel, porque en horizontal
 -- no cabe entre el tambor y el pistolero. s = tamaño de píxel de la recámara.
 M.COL_MARGIN = 40 -- ancho que se quita a los textos de debajo cuando hay columna
+M.COL_NUM = 11 -- distancia del número de recámara al borde de la recámara (fuera de la caja de madera)
+M.COL_MARK = 16 -- ancho reservado a la marca "+2" del Armero junto al número
 local function drum_geo(weapon)
     local n = weapon.capacity
     if weapon.layout == "row" then
         if n <= 4 then return { kind = "hrow", n = n, s = S, pitch = 44 } end
-        return { kind = "col", n = n, s = 2, pitch = 24, small = true }
+        -- pitch 22 y arranque más alto: las 8 recámaras acaban antes de la fila de botones (y = 250).
+        return { kind = "col", n = n, s = 2, pitch = 22, small = true }
     end
     if weapon.layout == "gatling" then
         return { kind = "gatling", n = n, s = 2, R = 47, small = true, per = weapon.shots_per_fire, body = 60 }
@@ -606,7 +614,7 @@ local function chamber_center(D, slot, rot, n, geo)
         return cx - n * geo.pitch / 2 + (slot - 0.5) * geo.pitch, cy
     elseif geo.kind == "col" then
         local x = D.x < Canvas.W / 2 and (D.x + 15) or (D.x + 2 * DRUM_HALF - 15)
-        return x, D.y - 16 + (slot - 0.5) * geo.pitch
+        return x, D.y - 26 + (slot - 0.5) * geo.pitch
     elseif geo.kind == "disk" then
         local a = -math.pi / 2 + (slot - rot) * 2 * math.pi / n
         return cx + geo.R * math.cos(a), cy + geo.R * math.sin(a)
@@ -635,7 +643,9 @@ local function col_rect(D, geo)
     local _, y2 = chamber_center(D, geo.n, 0, geo.n, geo)
     local h = TS.chamber * geo.s / 2
     local left, right = x - h - 5, x + h + 7 -- caja de madera con su sombra
-    if D.x < Canvas.W / 2 then right = x + h + 13 else left = x - h - 13 end -- números hacia el centro
+    -- números hacia el centro, con su marca "+2"
+    local num = M.COL_NUM + 5 + M.COL_MARK
+    if D.x < Canvas.W / 2 then right = x + h + num else left = x - h - num end
     local top, bottom = y1 - h - 9, y2 + h + 3 -- de la boca del cañón a la culata
     return { x = left, y = top, w = right - left, h = bottom - top }
 end
@@ -651,9 +661,13 @@ function M.hud(side, weapon)
     local sx, sw = H.x, H.w
     if col then
         if D.x < Canvas.W / 2 then
-            -- Columna a la izquierda (tú): placa y contador arrancan pasado el margen. Los estados no se
-            -- tocan: el HUD del jugador con Carabina queda como estaba (R7.3).
-            rx, rw = rx + M.COL_MARGIN, rw - M.COL_MARGIN
+            -- Columna a la izquierda (tú): placa, contador, escudo y estados arrancan pasada la columna
+            -- (antes los estados la pisaban: "Siguiente disparo +2" encima de las recámaras).
+            local cr = col.x + col.w + M.COL_GAP
+            local shift = math.max(M.COL_MARGIN, cr - rx)
+            rx, rw = rx + shift, rw - shift
+            sw = sx + sw - cr
+            sx = cr
         else
             -- Columna a la derecha (rival): placa y contador y los estados terminan antes de ella.
             rw = col.x - M.COL_GAP - rx
@@ -670,7 +684,7 @@ function M.hud(side, weapon)
         plate = { x = math.floor(rx + (rw - tw) / 2), y = Ls.plate.y, w = tw, h = LINE },
         count = { x = math.floor(rx + (rw - cw) / 2), y = Ls.count.y, w = cw, h = LINE },
         status = { x = sx, y = sy + LINE, w = sw, h = 4 * LINE },
-        shield = { x = H.x, y = sy, w = H.w, h = LINE },
+        shield = { x = sx, y = sy, w = sw, h = LINE },
         rows = { x = Ls.rows.x, y = Ls.rows.y, w = Ls.rows.w, h = 2 * LINE },
     }
 end
@@ -716,13 +730,21 @@ local function draw_head(name, f, H, is_player, a, side, status)
 
     -- Escudo: un icono por punto
     local sy = by + bh + 4
+    local shx = status and status.x or x -- con la Carabina del jugador, pasada su columna
+    local barrel, bx = f.barrel or 0, shx -- Barril de Juana (Spec 016 R7.6): junto al escudo
     if f.shield > 0 then
-        for i = 1, f.shield do sprite("icon_shield", x + (i - 1) * 11, sy + 2) end
+        for i = 1, f.shield do sprite("icon_shield", shx + (i - 1) * 11, sy + 2) end
         color("acero_osc")
-        love.graphics.print("Escudo " .. f.shield, x + f.shield * 11 + 3, sy)
-    else
+        local label = "Escudo " .. f.shield
+        love.graphics.print(label, shx + f.shield * 11 + 3, sy)
+        bx = shx + f.shield * 11 + 3 + F.body:getWidth(label) + 12
+    elseif barrel == 0 then
         color("papel_quemado")
-        love.graphics.print("Sin escudo", x, sy)
+        love.graphics.print("Sin escudo", shx, sy)
+    end
+    if barrel > 0 then
+        color("barril")
+        love.graphics.print("Barril " .. barrel, bx, sy)
     end
 
     -- Estados
@@ -1048,7 +1070,7 @@ local function draw_drum(f, D, rot, seen, marks, show_x2, muzzle, kick, geo, lin
             nx, ny = x, y - h - 10
             ink = Palette.tinta -- sobre el papel, no sobre el acero
         elseif kind == "col" then
-            nx, ny = x + inward * (h + 8), y
+            nx, ny = x + inward * (h + M.COL_NUM), y
             ink = Palette.tinta
         end
         if disc then
@@ -1077,11 +1099,23 @@ local function draw_drum(f, D, rot, seen, marks, show_x2, muzzle, kick, geo, lin
                     elseif kind == "hrow" then
                         nx, ny = x, y - h - 10
                     elseif kind == "col" then
-                        nx, ny = x + inward * (h + 8), y
+                        nx, ny = x + inward * (h + M.COL_NUM), y
                     end
                     -- Marca a la derecha del número
                     local mark_x = nx + number_width(text, 2) / 2 + 2
+                    if kind == "col" and inward < 0 then
+                        -- Columna del rival (a la derecha): la marca va hacia el centro, no encima de la columna.
+                        mark_x = nx - number_width(text, 2) / 2 - 2 - number_width(mark, 2)
+                    end
                     local mark_y = ny - 5
+                    if kind == "drum6" or kind == "disk" or kind == "gatling" then
+                        -- Los números del eje están muy juntos: la marca va en una etiqueta sobre la
+                        -- esquina inferior de la propia recámara (prueba del usuario, 2026-12-21).
+                        local mw = number_width(mark, 2)
+                        mark_x, mark_y = math.floor(x + 2), math.floor(y + 3)
+                        color("papel_claro")
+                        love.graphics.rectangle("fill", mark_x - 1, mark_y - 1, mw + 2, 12)
+                    end
                     number(mark, mark_x, mark_y, 2, Palette.sello)
                 end
             end
@@ -1448,8 +1482,8 @@ function M.panel_texts(view, e)
             -- Un disparo de varias balas (Trilladora): "Ahora" las describe juntas; sin Luego/Después,
             -- que repetirían las mismas recámaras.
             -- Parada la animación, con el daño total (Spec 009 R8).
-            t.now = busy and M.volley_text(e.pvis, per)
-                or Text.volley_desc(Preview.volley(d, "player", per), { target = "rival" })
+            t.now = busy and M.volley_text(e.pvis, per, d.player.upgrades)
+                or Text.volley_desc(Preview.volley(d, "player", per), { target = "rival", upgrades = d.player.upgrades })
             t.now = combo_tags(t.now, e.pvis, per)
         else
             t.now = combo_tags(shot_text(d, "player", e.pvis[1], busy, player), e.pvis, 1)
@@ -1461,8 +1495,8 @@ function M.panel_texts(view, e)
         if e.rvolley then
             -- Varias balas en un disparo: todas en la intención; sin "Después", que repetiría las mismas.
             local rv = e.rvolley
-            t.intent = rv.preview and Text.volley_desc(rv.preview, { target = "player" })
-                or M.volley_text(rv.list, rv.count)
+            t.intent = rv.preview and Text.volley_desc(rv.preview, { target = "player", upgrades = d.rival.upgrades })
+                or M.volley_text(rv.list, rv.count, d.rival.upgrades)
             t.intent = combo_tags(t.intent, e.rvis, rv.count)
         else
             t.intent = combo_tags(shot_text(d, "rival", e.rvis[1], busy,
@@ -1506,13 +1540,8 @@ local function bullet_item(x, y, w, label, v, with_desc, text, upgrades)
     end
     local tx = ix + 12
     text = text or item_text(v, with_desc)
-    -- Mejora del Armero (Spec 015 R13): marca "+2" junto al nombre de la bala.
-    if bullet and upgrades then
-        local mark = Text.upgrade_mark(bullet, upgrades)
-        if mark and not text:find(mark, 1, true) then  -- Solo agregar si no está ya en el texto
-            text = text .. " " .. mark
-        end
-    end
+    -- Mejora del Armero (Spec 015 R13): marca junto al nombre de la bala, no al final (Spec 016 R10).
+    if bullet and upgrades then text = Text.with_upgrade_mark(text, bullet, upgrades) end
     color("tinta")
     local n = wrap(text, tx, y, w - (tx - x))
     return tx + F.body:getWidth(text), n
@@ -1704,8 +1733,8 @@ function M:draw()
     -- Debajo del tambor rival: su intención y la siguiente.
     if #rvis > 0 and not winner then
         local RR = { x = L.rival.rows.x, y = L.rival.rows.y, w = L.rival.rows.w }
-        local _, n = bullet_item(RR.x, RR.y, RR.w, "Intención:", rvis[1], true, texts.intent)
-        if rvis[2] and texts.rival_after then bullet_item(RR.x, RR.y + n * LINE, RR.w, "Después:", rvis[2], false, texts.rival_after) end
+        local _, n = bullet_item(RR.x, RR.y, RR.w, "Intención:", rvis[1], true, texts.intent, d.rival.upgrades)
+        if rvis[2] and texts.rival_after then bullet_item(RR.x, RR.y + n * LINE, RR.w, "Después:", rvis[2], false, texts.rival_after, d.rival.upgrades) end
     end
 
     -- Columna central
@@ -1731,8 +1760,7 @@ function M:draw()
             ty = ty + LINE + wrap(info.condition, C.x, ty + LINE, C.w, "center") * LINE
         end
     end
-    color("tinta_suave")
-    ty = ty + wrap(Text.trait_text(run.character, d.player_weapon) .. ".", C.x, ty, C.w, "center") * LINE
+    local trait = Text.trait_text(run.character, d.player_weapon) .. "."
 
     local headline, sub
     local forced_flag = false
@@ -1741,6 +1769,8 @@ function M:draw()
         local Balance = require("src.data.run")
         if winner == "player" and run.mode == "camino" and run:duel_number() >= Balance.camino.duels then
             sub = "Has completado El Camino."
+        elseif winner == "player" and run.mode == "azar" then
+            sub = Text.azar_win((run.azar_streak or 0) + 1)
         elseif winner == "player" and run.mode ~= "practice" then
             local full = run.opponent and run.opponent.boss and Balance.heal_after_boss_full
             sub = full and "Recuperarás toda la salud para el siguiente duelo."
@@ -1795,14 +1825,44 @@ function M:draw()
         if d:can_reload() then keys[#keys + 1] = "R recarga" end
         sub = (limited and (Text.FIRST_TURN_LOG .. " ") or "") .. table.concat(keys, ", ") .. "."
     end
-    local head_y = math.max(ty + 8, 128)
-    local sub_y
+    -- Con Mediodía no se repite: la columna central ya dice que no se puede girar.
+    -- Con el cartel del suceso tampoco: no cabría.
+    if not busy and not winner and not choosing and not forced_flag and d:can_fire() and not d:can_spin()
+        and d.condition ~= "mediodia" then
+        sub = (sub and (sub .. " ") or "") .. "No quedan giros en este duelo."
+    end
     local forced = forced_flag
+    -- Alto del titular (sello o texto) y de la ayuda, para que nada baje a la fila de botones.
+    local head_font, head_lines, head_h
+    if winner or forced then
+        head_font = fitting(headline, C.w - 12, { "banner", "title", "name" })
+        local _, lines = head_font:getWrap(headline, C.w - 12)
+        head_lines = lines
+        head_h = #lines * head_font:getHeight() + 6 + 4
+    else
+        head_font = fitting(headline, C.w, { "title", "name" })
+        head_h = head_font:getHeight() + 6
+    end
+    local sub_h = 0
+    if sub then
+        local _, sl = F.body:getWrap(sub, C.w)
+        sub_h = #sl * LINE
+    end
+    local bottom = L.button.y - 2
+    -- El rasgo va si cabe; si no, se omite (ya sale en la carga y en la selección).
+    local _, tl = F.body:getWrap(trait, C.w)
+    if ty + #tl * LINE + 8 + head_h + sub_h <= bottom then
+        color("tinta_suave")
+        ty = ty + wrap(trait, C.x, ty, C.w, "center") * LINE
+    end
+    local head_y = math.max(ty + 8, 128)
+    head_y = math.max(ty + 2, math.min(head_y, bottom - sub_h - head_h))
+    local sub_y
     if winner or forced then
         -- Sello de victoria o derrota; si no cabe en una línea, en dos.
-        local font = fitting(headline, C.w - 12, { "banner", "title", "name" })
+        local font = head_font
         love.graphics.setFont(font)
-        local _, lines = font:getWrap(headline, C.w - 12)
+        local lines = head_lines
         local lh = font:getHeight()
         local tw = 0
         for _, l in ipairs(lines) do tw = math.max(tw, font:getWidth(l)) end
@@ -1821,17 +1881,11 @@ function M:draw()
             love.graphics.printf(l, bx, by + 4 + (i - 1) * lh, tw, "center")
         end
     else
-        local font = fitting(headline, C.w, { "title", "name" })
+        local font = head_font
         love.graphics.setFont(font)
         color(headline == "TURNO RIVAL" and "sello" or "tinta")
         love.graphics.printf(headline, C.x, head_y, C.w, "center")
         sub_y = head_y + font:getHeight() + 6
-    end
-    -- Con Mediodía no se repite: la columna central ya dice que no se puede girar.
-    -- Con el cartel del suceso tampoco: no cabría.
-    if not busy and not winner and not choosing and not forced_flag and d:can_fire() and not d:can_spin()
-        and d.condition ~= "mediodia" then
-        sub = (sub and (sub .. " ") or "") .. "No quedan giros en este duelo."
     end
     if sub then
         love.graphics.setFont(F.body)

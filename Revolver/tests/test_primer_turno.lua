@@ -94,7 +94,7 @@ function S.test_la_trilladora_dispara_1_y_se_calienta()
     t.eq(d.player.cylinder.pointer, 2, "el puntero avanza 1")
     t.eq(of_type(ev, "hot", "player"), 1, "el calentón se aplica igual")
     t.eq(d.player.hot, true)
-    t.eq(1000 - d.rival.hp, 4 + (Weapons.gatling.damage_mod or 0), "el daño de una bala")
+    t.eq(1000 - d.rival.hp, 3 + (Weapons.gatling.damage_mod or 0), "el daño de una bala")
 end
 
 function S.test_el_revolver_no_cambia()

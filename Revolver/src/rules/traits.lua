@@ -15,8 +15,10 @@
 --                                    nunca por voluntad. hold (opcional, Spec 015 R5.2, D-169): esa
 --                                    recarga cierra sin girar y sin gastar giros
 --   chain_bonus        { amount }    repetir la bala del disparo anterior suma `amount`
---   cross_rounds       { pairs }     pairs[bala] = { shield = N, damage = N }: tras resolver esa
---                                    bala, escudo para el tirador y daño al rival (si sigue en pie)
+--   cross_rounds       { pairs }     pairs[bala] = { shield = N, barrel = N, damage = N }: tras resolver
+--                                    esa bala, escudo (shield) o Barril (barrel: escudo que no se pierde
+--                                    al empezar el turno y sí al recargar, Spec 016 R7) para el tirador
+--                                    y daño al rival (si sigue en pie)
 --
 -- Los kind conservan los nombres de antes porque son los del evento "trait" (registro, animación,
 -- vista previa y huella).
@@ -68,6 +70,7 @@ local LEGACY = {
         for bullet, p in pairs(base.pairs or {}) do
             pairs_[bullet] = {
                 shield = p.shield and (def.cross_shield or p.shield) or nil,
+                barrel = p.barrel,
                 damage = p.damage and (def.cross_damage or p.damage) or nil,
             }
         end
@@ -193,13 +196,23 @@ function M.cross(events, bullet, shooter, target, slot)
     if p.shield then
         local amount = p.shield
         shooter.shield = shooter.shield + amount
-        events[#events + 1] = { type = "trait", who = side, trait = "cross_rounds", slot = slot, bullet = bullet, amount = amount }
+        events[#events + 1] = { type = "trait", who = side, trait = "cross_rounds", slot = slot, bullet = bullet, amount = amount,
+            kind = "shield" }
         events[#events + 1] = { type = "shield", target = side, amount = amount, source = side, bullet = bullet, cross = true,
             parts = { base = amount, extra = 0 } }
     end
+    if p.barrel then
+        local amount = p.barrel
+        shooter.barrel = (shooter.barrel or 0) + amount
+        events[#events + 1] = { type = "trait", who = side, trait = "cross_rounds", slot = slot, bullet = bullet, amount = amount,
+            kind = "barrel" }
+        events[#events + 1] = { type = "barrel", target = side, amount = amount, total = shooter.barrel, source = side,
+            bullet = bullet, cross = true }
+    end
     if p.damage and target.hp > 0 then
         local amount = p.damage
-        events[#events + 1] = { type = "trait", who = side, trait = "cross_rounds", slot = slot, bullet = bullet, amount = amount }
+        events[#events + 1] = { type = "trait", who = side, trait = "cross_rounds", slot = slot, bullet = bullet, amount = amount,
+            kind = "damage" }
         local ev = Bullets.deal_damage(target, amount)
         ev.parts = { base = amount, rebote = 0, extra = 0 }
         ev.source, ev.bullet, ev.cross = side, bullet, true

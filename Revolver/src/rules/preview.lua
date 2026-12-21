@@ -10,12 +10,12 @@
 --   { lassoed = true, slot }  el tirador está enlazado: el disparo será un clic
 --   { click = true, slot }    recámara vacía o gastada
 --   { bullet, slot, hits = { { raw, absorbed, dodged, parts } }, total, twice, chain, saloon,
---     rebote, plata, dead, shielded, shield, heal, fuse, lasso_resist }
+--     rebote, plata, shots, shielded, shield, heal, fuse, lasso_resist }
 -- lasso_resist = true si la bala lleva Lazo y el blanco está suelto (Respiro, Spec 015 R1.3).
 -- raw = daño bruto del impacto (amount + absorbed + dodged); total = suma de raw. twice = el doble
 -- de El Chico se resuelve dos veces. chain y saloon = lo que suman (nil si no aplican). rebote =
 -- bonus de Rebote gastado. weapon y weapon_name = daño por arma del primer impacto que lo lleva y su
--- nombre (Spec 014 R2.4; nil si el arma no cambia nada). plata y dead = bonus de Plata y recámaras contadas. shielded = Punta hueca
+-- nombre (Spec 014 R2.4; nil si el arma no cambia nada). plata y shots = bonus de Plata y disparos propios contados desde la recarga (Spec 016 R5). shielded = Punta hueca
 -- contra escudo. shield, heal y fuse = suma de los eventos de Fogueo, Whisky y Dinamita (nil si no hay).
 -- Los efectos de inicio de turno (quemaduras, mechas) no entran: es el disparo, no el turno.
 local Duel = require("src.rules.duel")
@@ -53,7 +53,8 @@ local function summarize(events, shooter_side, bullet, slot)
             if p then
                 if p.rebote and p.rebote > 0 then s.rebote = (s.rebote or 0) + p.rebote end
                 if p.weapon and s.weapon == nil then s.weapon, s.weapon_name = p.weapon, p.weapon_name end
-                if p.plata and s.plata == nil then s.plata, s.dead = p.plata, p.dead end
+                if p.upgrade and s.upgrade == nil then s.upgrade = p.upgrade end -- mejora del Armero (Spec 016 R10)
+                if p.plata and p.plata > 0 and s.plata == nil then s.plata, s.shots = p.plata, p.shots end
                 if p.shielded ~= nil and s.shielded == nil then s.shielded = p.shielded end
             end
         elseif ev.type == "lasso_resist" then
@@ -63,10 +64,11 @@ local function summarize(events, shooter_side, bullet, slot)
         elseif ev.type == "trait" and ev.trait == "chain_bonus" then
             s.chain = ev.amount
         elseif ev.type == "trait" and ev.trait == "cross_rounds" then
-            -- { kind = "shield" o "damage", amount }: lo que suma el rasgo de Juana (una vez por resolución)
-            s.cross = { kind = ev.bullet == "plomo" and "shield" or "damage", amount = (s.cross and s.cross.amount or 0) + ev.amount }
+            -- { kind = "shield", "barrel" o "damage", amount }: lo que suma el rasgo de Juana (una vez por resolución)
+            s.cross = { kind = ev.kind, amount = (s.cross and s.cross.amount or 0) + ev.amount }
         elseif ev.type == "shield" or ev.type == "heal" or ev.type == "fuse" then
             s[ev.type] = (s[ev.type] or 0) + ev.amount
+            if ev.type == "shield" and ev.parts and ev.parts.upgrade and s.upgrade == nil then s.upgrade = ev.parts.upgrade end
             -- turnos de la mecha (1 con la Mecha corta, Spec 012 R3.8)
             if ev.type == "fuse" and not ev.capped then s.fuse_turns = ev.turns end
         end
@@ -83,9 +85,8 @@ function M.current(duel, side, slot)
     if shooter.lassoed then return { lassoed = true, slot = slot } end
     local bullet = cyl:live(slot)
     if not bullet then return { click = true, slot = slot } end
-    local dead_slots = cyl:empty_count() + cyl:spent_count()
-    local saloon = shooter.bonus and shooter.bonus.bullet_id == bullet and shooter.bonus.amount or nil
-    local events = Duel.resolve_shot(shooter, target, bullet, slot, dead_slots)
+    local saloon = Duel.saloon_amount(shooter.bonus, bullet, slot)
+    local events = Duel.resolve_shot(shooter, target, bullet, slot)
     local s = summarize(events, shooter.side, bullet, slot)
     s.saloon = saloon
     return s
@@ -125,17 +126,17 @@ end
 
 -- Preview.plan(bullets, opts): modificadores por orden del tambor y nominal de cada recámara, para
 -- la carga y para "Luego"/"Después". No es un pronóstico del duelo: supone una vuelta en orden.
--- bullets: lista de recámaras (id o false). opts = { trait, chain_bonus, bonus = {bullet_id, amount}, upgrades = { bala = suma } (Armero),
+-- bullets: lista de recámaras (id o false). opts = { trait, chain_bonus, bonus = {bullet_id, amount, slot}, upgrades = { bala = suma } (Armero),
 -- spent = { [i] = true }, target_shield } (todo opcional; target_shield 0 por defecto).
 -- Devuelve una lista del tamaño del tambor: false en recámaras vacías o gastadas; en las demás
---   { slot, bullet, rebote_from, rebote, chain, saloon, twice, weapon, dead, gives_to, nominal }
+--   { slot, bullet, rebote_from, rebote, chain, saloon, twice, weapon, gives_to, nominal }
 -- weapon: daño por arma que lleva la bala con opts.weapon (Spec 014 R2.4; nil si no cambia nada).
 -- rebote_from/rebote: recámara del Rebote que le da su bonus y cuánto (nil si no recibe).
 -- gives_to (solo Rebote): receptora de su bonus = primera recámara posterior, dando la vuelta, con
 -- bala viva que gasta el bonus (Bullets.consumes_bonus); puede ser el mismo Rebote.
 -- chain: +N de El Predicador si la recámara anterior tiene viva la misma bala (un clic rompe la
--- cadena). saloon: lo que suma Saloon. twice: recámara 1 de El Chico. dead (solo Plata): vacías y
--- gastadas. nominal: resumen como el de current, con Duel.resolve_shot sobre un tirador hipotético
+-- cadena). saloon: lo que suma Saloon. twice: recámara 1 de El Chico. La Plata del plan cuenta los
+-- disparos de las recámaras anteriores de la vuelta en orden (no se sabe el giro). nominal: resumen como el de current, con Duel.resolve_shot sobre un tirador hipotético
 -- (next_bonus = el Rebote que recibe, last_fired = la bala anterior si es igual) y un blanco con
 -- target_shield y salud de sobra.
 -- opts.cylinder (opcional): tambor de la carga (Cylinder) para que el tirador hipotético vea los
@@ -150,10 +151,9 @@ function M.plan(bullets, opts)
     opts = opts or {}
     local spent = opts.spent or {}
     local n = #bullets
-    local live, dead = {}, 0
+    local live = {}
     for i = 1, n do
         live[i] = bullets[i] and not spent[i] and bullets[i] or nil
-        if not live[i] then dead = dead + 1 end
     end
     local function ahead(i, k) return (i - 1 + k) % n + 1 end
     local w = type(opts.weapon) == "string" and Weapons[opts.weapon] or opts.weapon
@@ -170,6 +170,7 @@ function M.plan(bullets, opts)
             end
         end
     end
+    local shots = 0 -- disparos propios de la vuelta en orden hasta la recámara anterior (Plata, Spec 016 R5)
     for i = 1, n do
         local id = live[i]
         if not id then
@@ -185,19 +186,20 @@ function M.plan(bullets, opts)
                 cylinder = opts.cylinder, weapon_id = opts.weapon,
                 damage_mod = opts.damage_mod or (w and w.damage_mod) or 0,
                 damage_mod_name = opts.damage_mod_name or (w and w.damage_mod_name),
+                shots_since_reload = shots,
             }
             local target = {
                 side = "rival", hp = BIG_HP, max_hp = BIG_HP, shield = opts.target_shield or 0,
                 burn_turns = 0, fuses = {}, next_bonus = 0, dodge = false, lassoed = false,
             }
-            local events = Duel.resolve_shot(shooter, target, id, i, dead)
+            local events = Duel.resolve_shot(shooter, target, id, i)
+            shots = shooter.shots_since_reload
             local s = summarize(events, "player", id, i)
-            s.saloon = opts.bonus and opts.bonus.bullet_id == id and opts.bonus.amount or nil
+            s.saloon = Duel.saloon_amount(opts.bonus, id, i)
             plan[i] = {
                 slot = i, bullet = id,
                 rebote_from = from[i], rebote = from[i] and Effects.find("rebote", "next_bonus").amount or nil,
                 chain = s.chain, saloon = s.saloon, twice = s.twice, weapon = s.weapon,
-                dead = id == "plata" and dead or nil,
                 fuse_turns = s.fuse_turns ~= Effects.find("dinamita", "fuse").turns and s.fuse_turns or nil,
                 nominal = s,
             }

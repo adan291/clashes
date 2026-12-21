@@ -45,10 +45,11 @@ M.TOP = 100                  -- y desde la que un clic cuenta como la fachada
 function M.door_x(i) return M.BUILDINGS[i].cx end
 
 -- Letrero colgado sobre el callejón (R1.3): cada entrada con su tecla directa.
-M.SIGN = { x = 264, y = 26, w = 112, h = 64 }
+M.SIGN = { x = 264, y = 22, w = 112, h = 77 } -- 5 entradas; acaba en y 99, sobre la zona de clic de las fachadas (M.TOP)
 M.MENU = {
     { id = "options", key = "o", label = "[O] Opciones" },
     { id = "looks", key = "a", label = "[A] Aspectos" },
+    { id = "armeria", key = "r", label = "[R] Armería" }, -- Spec 017 R1.2
     { id = "credits", key = "c", label = "[C] Créditos" },
     { id = "quit", key = "s", label = "[S] Salir" },
 }
@@ -73,6 +74,8 @@ function M:open_menu(id)
         Screens.switch(require("src.ui.options_view"), self.seed)
     elseif id == "looks" then
         Screens.switch(require("src.ui.cosmetics_view"), self.seed, Weapons.default, nil, "street")
+    elseif id == "armeria" then
+        Screens.switch(require("src.ui.armeria_view"), self.seed)
     elseif id == "credits" then
         Screens.switch(require("src.ui.credits_view"), self.seed)
     elseif id == "quit" then

@@ -1,6 +1,6 @@
 # Revolver: diseño
 
-Estado: v0.11 (2026-12-19). Describe el juego tal como está en el código tras las Specs 001 a 009 y la Spec 012 (salvo Vistazo, aplazado, y su prueba del usuario). La v0.7 añadió el diseño del online (sección "En línea", Spec 011); la v0.8, el de la Spec 012 (combos y sucesos, D-125 a D-130), ya construido; la v0.9 pone al día los rivales y añade el diseño de la Spec 013 (armas con identidad y combos por arma, D-141 a D-145), que ya está construido (salvo lo que dice su sección); la v0.10 añade el diseño de la Spec 014 (Trilladora de 9, escala ×2, daño por arma, rarezas y efectos en datos, D-156 a D-161), **(no hecho)**; la v0.11 añade lo aprobado de la Spec 015 (Lazo con Respiro, primer turno de un solo disparo, El Tahúr con Corte, La Viuda sin giro, ajustes de pantalla, fondos, evento de mejora y rarezas con suelo en jefes, D-165 a D-172), **(no hecho)**. Lo diseñado y sin construir se marca **(no hecho)**. Todos los números son provisionales y viven en `src/data/`. Las decisiones detalladas están en `DECISIONES.md`; el registro de trabajo, en `BITACORA.md`.
+Estado: v0.13 (2026-12-21; la Spec 016 pasa a construida, D-180 a D-193, `rules_version` 34; sus números finales están en la sección "Spec 016"). Describe el juego tal como está en el código tras las Specs 001 a 009 y la Spec 012 (salvo Vistazo, aplazado, y su prueba del usuario). La v0.7 añadió el diseño del online (sección "En línea", Spec 011); la v0.8, el de la Spec 012 (combos y sucesos, D-125 a D-130), ya construido; la v0.9 pone al día los rivales y añade el diseño de la Spec 013 (armas con identidad y combos por arma, D-141 a D-145), que ya está construido (salvo lo que dice su sección); la v0.10 añade el diseño de la Spec 014 (Trilladora de 9, escala ×2, daño por arma, rarezas y efectos en datos, D-156 a D-161), **(no hecho)**; la v0.11 añade lo aprobado de la Spec 015 (Lazo con Respiro, primer turno de un solo disparo, El Tahúr con Corte, La Viuda sin giro, ajustes de pantalla, fondos, evento de mejora y rarezas con suelo en jefes, D-165 a D-172), **(no hecho)**. Lo diseñado y sin construir se marca **(no hecho)**. Todos los números son provisionales y viven en `src/data/`. Las decisiones detalladas están en `DECISIONES.md`; el registro de trabajo, en `BITACORA.md`.
 
 ## Gancho
 
@@ -27,6 +27,7 @@ Tu revólver es tu mazo. Seis recámaras, seis balas con efectos. Tú eliges qu�
 | Combos, sucesos del duelo, cerrar sin girar, balas de arma y rasgo nuevo de La Viuda | Hecho (Spec `012-combos-y-sucesos`). Vistazo, aplazado hasta la prueba del usuario (D-124) |
 | Trilladora con calentón, combos por arma, Palanca de la Carabina, La Viuda con umbral 0 en armas no circulares y guardado por personaje | En curso (Spec `013-armas-y-combos`, D-141 a D-145): hechos el umbral de La Viuda y las reglas de la Trilladora; falta lo demás |
 | Lazo con Respiro, primer turno de un solo disparo, El Tahúr con Corte y La Viuda sin giro, simulación que termina, apariencia por personaje, HUD del rival con Carabina, piano en el suelo, ajustes de pantalla, fondos de combate, balance de balas, evento de mejora y rarezas con suelo en jefes | **(no hecho)** (Spec `015-pulido-partidas-y-pantalla`, D-165 a D-172; ver "Spec 015") |
+| Plomo a 3, Armero +1, Saloon con una bala, Doble que cuenta 2, Plata por disparo, Cierre a 1 con combos, Barril de Juana, Trilladora con más balas y rebalanceo | Hecho (Spec `016-reglas-y-balance`, D-180 a D-192; ver "Spec 016"; propuestas pendientes en D-193) |
 
 ## Visión a largo plazo
 
@@ -39,9 +40,9 @@ Tu revólver es tu mazo. Seis recámaras, seis balas con efectos. Tú eliges qu�
 
 ## Flujo de pantallas
 
-1. **Calle** (primera pantalla). Izquierda/Derecha o ratón eligen saloon; Intro, Espacio o clic entra. Letrero con [O] Opciones, [A] Aspectos, [C] Créditos y [S] Salir.
+1. **Calle** (primera pantalla). Izquierda/Derecha o ratón eligen saloon; Intro, Espacio o clic entra. Letrero con [O] Opciones, [A] Aspectos, [R] Armería (todas las balas, armas y combos; lo no visto sale tapado, Spec 017), [C] Créditos y [S] Salir.
 2. **El Polvorín:** barra (racha), pizarra (números), tablón (desafío del día), mesa (práctica), pared (trofeos).
-3. **La Horca:** nombre la primera vez; después mesas, muro, ficha y retar.
+3. **La Horca:** nombre la primera vez; después mesas, muro, ficha y retar. Botón "[Z] Al azar   Mejor: N" (Spec 017): sorteo, elección de balas por turnos, carga, duelo y, tras ganar, el sorteo siguiente.
 4. **Selección:** personaje (1 a 4) y arma (Q W E R); [A] aspectos; Retroceso vuelve.
 5. **Carga** -> **duelo** -> si ganas: curación, posible evento, recompensa y vuelta a la carga. Si pierdes: **final**.
 6. **Final:** racha, nueva mejor racha, rival que te ganó, mejor bala, desbloqueos nuevos. "Otra partida" repite el modo.
@@ -73,8 +74,9 @@ La partida no tiene número fijo de duelos. Cada victoria suma 1 a la racha y si
 | `camino` | Barra del Polvorín | La partida normal (D-122): como la racha, pero al ganar el duelo 10 (El Juez, jefe final) termina en victoria ("CAMINO COMPLETADO"). Marcador "Camino N de 10". Cuenta como la racha para mejor racha, números y desbloqueos |
 | `pve` | Ruleta del Polvorín | La racha descrita arriba |
 | `daily` | Tablón del Polvorín | Racha PvE con semilla de la fecha (año*10000+mes*100+día); personaje, arma y condición del duelo 1 salen de esa semilla (el arma puede estar bloqueada: es un reto fijo). Un intento al día: se gasta al cerrar la primera carga, cuando el tambor gira; abandonar antes no lo gasta y, después, el diálogo de Esc avisa de que ya cuenta (D-092). Cuenta para la mejor racha, la pizarra y los desbloqueos |
-| `practice` | Mesa del Polvorín | Un duelo contra el rival que elijas (los 13 de `Rivals.order`, jefes incluidos con su condición), salud sin escalar. No guarda nada: ni números, ni desbloqueos, ni fotos |
-| `pvp` | La Horca | Ver "La Horca". Sin jefes ni eventos, con condiciones y curación; empieza siempre con la cartuchera inicial del personaje |
+| `practice` | Mesa del Polvorín | Un duelo contra el rival que elijas (los 13 de `Rivals.order`, jefes incluidos con su condición), salud sin escalar. No guarda nada salvo lo visto en la Armería (D-197): ni números, ni desbloqueos, ni fotos |
+| `azar` | La Horca, [Z] | Racha al azar contra la máquina (Spec 017, D-200 a D-205): un duelo por sorteo (personajes distintos, la misma arma para los dos, balas que salen por rareza y elección por turnos). Sin jefes, eventos, condiciones, sucesos ni recompensas; cada duelo con la salud entera. Su mejor marca es aparte (`azar.best`) |
+| `pvp` | La Horca | Ver "La Horca". Sin jefes, eventos ni condiciones (D-086: el rival es una foto), con sucesos y curación; empieza siempre con la cartuchera inicial del personaje |
 
 ## Cartuchera y carga
 
@@ -153,6 +155,28 @@ Aprobada el 2026-12-19 (D-165 a D-172), a partir de la prueba de un amigo. Lo qu
 - **Sin cambio de reglas (no hecho):** la simulación del bot termina siempre y es repetible; la apariencia se guarda por personaje y la pantalla de aspectos dice a quién viste; la fila de recámaras y las balas del rival con Carabina no se dibujan sobre su cartuchera; el piano del Polvorín se apoya en el suelo; el duelo tiene fondo dibujado por código (calle, desierto, vía del tren y jefes), sin animación con "Reducir destellos".
 - **Ajustes de pantalla (hecho, Spec 015 tarea 12):** ventana redimensionable y maximizable (el lienzo de 640x360 se escala sin deformar, con bandas negras), pantalla completa sin bordes con F11 y desde Opciones, opción "Píxel exacto" activada por defecto (escala entera), y modo, tamaño, posición y maximizada recordados en el archivo de opciones. El ratón se traduce a coordenadas del lienzo.
 
+### Spec 017: Armería y Horca aleatoria (hechas, `rules_version` 38)
+
+- **Armería (D-196 a D-199, hecha, sin `rules_version`):** botón "[R] Armería" en el letrero de la calle. Tres pestañas que salen de los datos (Balas 15, Armas 4, Combos 6 con la Cuenta larga), rejilla a la izquierda y ficha a la derecha. Solo enseña. Lo no visto sale como "???" con silueta y la pista de cómo se descubre; lo que nombra algo no visto también se tapa.
+- **Qué cuenta como visto:** una bala, si está en tu cartuchera, te la ofrecen o la dispara cualquiera de los dos lados (un clic de hueco o de Lazo no cuenta); un arma, si la lleva cualquiera de los dos lados en un duelo; un combo, si salta en un duelo o lo montas en tu carga; la Cuenta larga, al ver Cierre y Plata. Cuenta en todos los modos, también la práctica. Se guarda al acabar el duelo, al terminar la partida y al abandonar. No va en las fotos ni en el registro.
+- Teclas de la Armería: 1, 2, 3 o Q, E cambian de pestaña; flechas mueven la marca; Retroceso o Esc vuelven a la calle.
+- **Horca aleatoria (D-200 a D-205, hecha, `rules_version` 38):** modo `azar` de `Run`, reglas en `src/rules/draft.lua` y `src/rules/azar.lua`, números en `src/data/azar.lua`. Cada duelo: personajes distintos de los 4 de la selección (el Predicador no sale), arma al azar para los dos (también bloqueada), y salen el doble de balas de las que elige cada lado (revólver 8, Recortada 4, Carabina 10, Trilladora 12; como mucho 2 copias de cada una, por peso de rareza). Cada lado parte de Plomo de base (3, 1, 4 y 4). Elige primero el rival con el bot (`Bot.draft_pick`); el jugador dispara primero. Esc pregunta "¿Abandonar la partida?" y guarda la mejor marca. Cuenta para la Armería, no para la racha PvP, desbloqueos, fotos ni Most Wanted.
+- **Medida del modo al azar (bot en los dos lados, `--sim 2000`):** el jugador gana el 64,5 % en total (objetivo 50-60 %), con la Recortada el 84,5 % y con la Trilladora el 44,1 % (objetivo 45-65 %); revólver y Carabina entran. Se probaron `base_share` 0,6 y 0,7 (BITACORA) sin entrar; queda 0,5 con los números de D-202. Pendiente de decidir (ver ESTADO).
+### Spec 016: reglas y balance (hecho, `rules_version` 34)
+
+Aprobada por el usuario el 2026-12-21 (D-180 a D-188) y construida en las tareas 1 a 9 (D-189 a D-192; propuestas pendientes en D-193). Lo que sigue es lo construido y sustituye lo de arriba. Las tablas de arriba no se han puesto al día con la escala ×2 de la Spec 014 (tarea 6): los números de esta sección son los del código, en `src/data/`. Requisitos y diseño en `.kiro/specs/016-reglas-y-balance/`. Medida final y fuera de rango en `BITACORA.md`.
+
+- **Plomo a 3 (hecho, `rules_version` 28):** 3 de daño (antes 4), para los dos lados; 2 con la Trilladora. Rompe la escala par de D-177; `test_escala.lua` lo lista como excepción.
+- **El Armero +1 (hecho, v28):** Plomo +1 de daño o Fogueo +1 de escudo (antes +2), mismo precio: 1 bala de la cartuchera que se pierde, u 8 de salud máxima para siempre. El texto dice qué se paga.
+- **Saloon con una bala (hecho, v29):** "Pagar 4" da +3 (antes +2) a una sola bala que se elige en la cartuchera. La marca "+3" sale en la cartuchera y en la primera recámara de la carga cerrada con esa bala; dura el duelo, también tras recargar (R3.4; la carga trabaja por tipos y no cambió de formato).
+- **Doble cuenta como dos disparos (hecho, v30, D-183):** cuenta 2 para la Plata. El Rebote y el Saloon van solo al primer impacto; el primer turno y el Lazo la ven como una recámara.
+- **Plata por disparo (hecho, v30, D-184):** 2 de daño, +1 por cada impacto de daño directo desde la última recarga (la Doble cuenta 2), tope +4. Fogueo, Esquiva, Whisky, Dinamita y los clics no cuentan. Sustituye al +2 por hueco.
+- **Cierre a 1 (hecho, v31, D-185):** 1 de daño y su recarga gratis. Combos: **Cuenta larga** (su recarga gratis no reinicia la cuenta de la Plata) y **Traca** (Dinamita justo antes del Cierre: su mecha estalla al recargar; si esa Dinamita tiene Mecha corta, gana la Mecha corta). El bot lo carga el último en armas no circulares.
+- **Juana y el Barril (hecho, v32, D-186):** su Plomo le da Barril +1, un escudo que dura entre turnos, se pierde entero al recargar y no tiene tope. Su Fogueo hace además 1 de daño. Solo el Barril dura; los demás escudos, como antes.
+- **Trilladora con más balas (hecho, v33, D-187 y D-189):** empieza con 8 balas (3 Plomo más, `start_extra`) y su cartuchera llega a 13 (`bandolier_max_mod` 3). Medidas con 7, 8 y 9; ninguna cumple R8.6 (ver `BITACORA.md`).
+- **Rebalanceo (hecho, v34, D-190 a D-192):** salud de El Chico, La Viuda, Juana y El Predicador 36 (El Tahúr se queda en 42); Carabina con `max_hp_mod` -4; tramo 1 y tramo 2 de rivales con 24; El Capitán 44; El Juez 40. Quedan fuera de rango la relación de armas (3,00), el desbloqueo de la Trilladora (6,2 %), el tope PvP de El Predicador con Carabina (14,6 %), La Viuda con Trilladora (81,1 % en el duelo 1) y parte de la curva R5.2. Propuestas en D-193.
+- **Línea "Ahora" (hecho, sin `rules_version`):** cada marca de mejora va junto a su bala ("Plomo (+1) + Fogueo + Plomo (+1)").
+
 ### El arma del rival
 
 Cada lado del duelo tiene arma propia (D-095). Cada rival diseñado lleva el arma de `src/data/rivals.lua` (revólver, salvo La Riflera y La Correcaminos con Carabina y El Molinero con Trilladora; ver "Rivales"), con su tambor fijo; el arma del jugador no recorta ni rellena su carga. Las fotos de La Horca conservan su arma, carga y rasgo de personaje. Las fotos locales antiguas sin versión se descartan al leerlas, porque no pueden representar fielmente su arma y rasgo.
@@ -198,14 +222,14 @@ Por turnos. Empieza el jugador. Spec 015 (D-167, tarea 5): quien empieza el duel
 
 | Bala | Efecto al disparar |
 | --- | --- |
-| Plomo | 2 de daño |
+| Plomo | 2 de daño en esta tabla (3 en el código desde la Spec 016, D-180; 2 con la Trilladora) |
 | Fogueo | 0 de daño. Ganas 3 de escudo |
 | Rebote | 1 de daño. Tu siguiente disparo con daño hace +2 |
 | Doble | Dos impactos de 1 de daño (el escudo se aplica a cada uno) |
 | Fuego | 1 de daño. El rival se quema: 1 de daño al inicio de sus 2 próximos turnos. Una segunda bala de Fuego suma sus 2 turnos a los que quedan, hasta 4 (D-152) |
 | Dinamita | Enciende una mecha: 5 de daño al rival al inicio de tu turno dentro de 2 turnos tuyos. Como mucho 2 mechas tuyas encendidas a la vez: con 2, la siguiente Dinamita no prende (D-100) |
 | Punta hueca | 4 de daño si el rival no tiene escudo, 1 si lo tiene |
-| Plata | 1 de daño +1 por recámara vacía o gastada de tu tambor, sin contar la que dispara (máx. +3, D-030) |
+| Plata | 2 de daño, +1 por cada impacto de daño directo desde tu última recarga (la Doble cuenta 2; no cuentan Fogueo, Esquiva, Whisky, Dinamita ni los clics). Tope +4 (Spec 016, D-184; antes +3 por recámara vacía, D-030) |
 | Esquiva | No dispara. El siguiente daño que recibas en el duelo (disparo, quemadura o mecha) queda anulado; no se acumula (D-048) |
 | Whisky | No dispara. Curas 2, sin pasar del máximo |
 | Lazo | 1 de daño. El siguiente disparo del rival es un clic y su recámara queda gastada. Spec 015 (D-166): si ese lado ya quedó suelto por un Lazo, el siguiente Lazo solo hace su daño (Respiro) |
@@ -262,10 +286,10 @@ Todos empiezan con la misma cartuchera, Plomo x4 y Fogueo, cargada como Plomo, P
 | El Chico | 20 | La recámara 1 dispara dos veces seguidas |
 | El Tahúr | 21 | En cada giro ve dos resultados al azar y elige uno |
 | La Viuda | 19 | Su recarga es obligatoria con 1 bala viva o ninguna y no le cuesta el turno; no puede recargar por voluntad (D-125, D-131) |
-| Juana Desastre | 19 | Su Plomo también le da 1 de escudo y su Fogueo también hace 1 de daño |
+| Juana Desastre | 19 | Su Plomo le da Barril +1 (escudo que dura entre turnos, sin tope, se pierde al recargar) y su Fogueo hace 1 de daño además de su escudo (Spec 016, D-186) |
 | El Predicador (bloqueado) | 19 | Repetir la bala del disparo anterior le suma +1 |
 
-La salud máxima en la partida es la del personaje más el `max_hp_mod` del arma.
+La salud máxima en la partida es la del personaje más el `max_hp_mod` del arma. Spec 016 (D-190), en la escala del código: El Chico, La Viuda, Juana y El Predicador con 36; El Tahúr con 42 (esta tabla tiene la escala anterior).
 
 - **El Chico:** la recámara 1 resuelve dos veces y después queda gastada; si está gastada, un solo clic.
 - **El Tahúr:** al girar ve dos resultados distintos y elige uno, en todos los giros (al empezar, tras recargar y voluntarios). Solo los voluntarios gastan giro (D-011). Spec 015 (D-168): con un arma sin giro (Recortada, Carabina, Trilladora) su rasgo pasa a ser el Corte (ver "Spec 015").
@@ -329,7 +353,7 @@ Desde el duelo 3 (`from_duel`), en duelos sin jefe y sin condición, con probabi
 
 | Suceso | Paga con | Si no |
 | --- | --- | --- |
-| Bandidos en la cresta | 1 Plomo | 2 de salud |
+| Bandidos en la cresta | 1 Plomo | 4 de salud |
 | Estampida | 1 Fogueo | 3 de salud |
 | Fuego en el granero | 1 bala que no sea Plomo | Quemado 2 turnos |
 | Cazarrecompensas | 2 balas cualesquiera | 4 de salud |
@@ -342,7 +366,7 @@ Tras ganar un duelo que no es de jefe, y tras la curación, hay evento antes de 
 | --- | --- |
 | Vendedor ambulante | Ofrece 4 balas. Cambias hasta 2 de tu cartuchera por 2 suyas, o nada |
 | Diligencia | Trae 3 balas. Coges 1, o la asaltas: pierdes 3 de salud (sin bajar de 1) y te quedas las 3 |
-| Saloon | Curas 3, o pagas 2 de salud para que una bala que elijas haga +1 en el duelo siguiente (Esquiva no se puede elegir) |
+| Saloon | Curas 3, o pagas 4 de salud para que una bala que elijas haga +3 en el duelo siguiente (Spec 016, D-182; antes +2 a todas las de su tipo; Esquiva no se puede elegir) |
 | Enterrador | Quitas una bala de tu cartuchera para siempre (también un Plomo), o no. La cartuchera nunca baja de 4 |
 
 - En recompensa y eventos, el número de las balas que ya están en el tambor sale gris y subrayado.
@@ -353,7 +377,7 @@ Tras ganar un duelo: 3 balas distintas al azar del grupo Rebote, Doble, Fuego, D
 
 ## Mejor racha, números y trofeos
 
-- **Guardado** (`best.txt`, versión 3, con `love.filesystem`): mejor racha por personaje, desbloqueos, aspectos equipados, nombre, opciones distintas de su valor por defecto, estadísticas, mejor racha PvP y desafío del día. Lee las versiones 1 y 2 y migra al guardar. Un archivo dañado se ignora sin error. **Versión nueva (no hecho, Spec 013 R6.1):** guarda el último personaje y arma elegidos (la selección abre con ellos; un arma bloqueada vuelve al revólver) y lo equipado por personaje (`equipped.<personaje>.<capa>`); al migrar, lo equipado en común pasa a todos los personajes. El silencio de M y N va aparte, en `prefs.txt` (D-070, D-081). Las fotos, en `photos.txt`.
+- **Guardado** (`best.txt`, versión 5 desde la Spec 017: añade lo visto en la Armería, `seenbullet.<id>=1`, `seenweapon.<id>=1` y `seencombo.<id>=1`, y `azar.best`; las versiones 1 a 4 se leen y migran con todo visto salvo las armas aún bloqueadas, D-199; descripción de la versión 3 que sigue: con `love.filesystem`): mejor racha por personaje, desbloqueos, aspectos equipados, nombre, opciones distintas de su valor por defecto, estadísticas, mejor racha PvP y desafío del día. Lee las versiones 1 y 2 y migra al guardar. Un archivo dañado se ignora sin error. **Versión nueva (no hecho, Spec 013 R6.1):** guarda el último personaje y arma elegidos (la selección abre con ellos; un arma bloqueada vuelve al revólver) y lo equipado por personaje (`equipped.<personaje>.<capa>`); al migrar, lo equipado en común pasa a todos los personajes. El silencio de M y N va aparte, en `prefs.txt` (D-070, D-081). Las fotos, en `photos.txt`.
 - **Piano** (Tus números, partitura): partidas, jefes vencidos, mejor bala (más daño total), rival que más te ha ganado y mejor racha por personaje y arma. Cuentan la racha PvE y el desafío del día (D-084).
 - **Pared de trofeos:** un cartel por jefe ("CAZADO" con veces, o "SE BUSCA" sin vencer) y los aspectos por capa, con lo que piden los que faltan.
 

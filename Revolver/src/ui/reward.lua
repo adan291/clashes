@@ -106,16 +106,20 @@ end
 
 -- Geometría y cálculos sin love.* ------------------------------------------------------------
 
-function M.loop_rect(p)
+-- max: huecos de la cartuchera (10 por defecto). Con más (la Trilladora, Spec 016 R8) los huecos se juntan
+-- para que quepan en la correa.
+function M.loop_rect(p, max)
     local L = M.L.loop
-    return { x = L.x0 + (p - 1) * L.dx, y = L.y, w = L.w, h = L.h }
+    local dx = L.dx
+    if max and max > 10 then dx = math.floor(9 * L.dx / (max - 1)) end
+    return { x = L.x0 + (p - 1) * dx, y = L.y, w = L.w, h = L.h }
 end
 
 -- Posiciones de la cartuchera que ocupan el tambor (bullets = 6 recámaras, false = vacía):
 -- t[posición] = recámara. Cada recámara toma el primer hueco libre con su bala.
 function M.in_drum(list, bullets)
     local t, used = {}, {}
-    for slot = 1, 6 do
+    for slot = 1, #bullets do
         local id = bullets[slot]
         if id then
             for p, b in ipairs(list) do
@@ -162,8 +166,8 @@ function M:targets()
     end
     if self.step == "discard" then
         for p = 1, self.run.bandolier:size() do
-            local r = M.loop_rect(p)
-            list[#list + 1] = { kind = "loop", pos = p, key = tostring(p % 10),
+            local r = M.loop_rect(p, self.run.bandolier.max)
+            list[#list + 1] = { kind = "loop", pos = p, key = p <= 10 and tostring(p % 10) or nil,
                 x = r.x - 2, y = r.y - 4, w = r.w + 4, h = r.h + 20 }
         end
         list[#list + 1] = { kind = "back", key = "backspace", label = "[Retroceso] Volver",
@@ -317,12 +321,12 @@ local function draw_belt(self, F)
     local hover
     if self.step == "discard" and self.mx then
         for p = 1, #list do
-            local r = M.loop_rect(p)
+            local r = M.loop_rect(p, run.bandolier.max)
             if Style.inside({ x = r.x - 2, y = r.y - 4, w = r.w + 4, h = r.h + 20 }, self.mx, self.my) then hover = p end
         end
     end
     for p = 1, run.bandolier.max do
-        local r = M.loop_rect(p)
+        local r = M.loop_rect(p, run.bandolier.max)
         Style.color("madera_osc")
         love.graphics.rectangle("fill", r.x - 1, r.y - 1, r.w + 2, r.h + 2)
         local id = list[p]
@@ -347,7 +351,7 @@ local function draw_belt(self, F)
             end
             love.graphics.setFont(F.body)
             Style.color(self.out == p and "sello" or (in_drum[p] and "papel_quemado" or "tinta"))
-            love.graphics.printf(tostring(p % 10), r.x - 6, B.y + B.h + 2, r.w + 12, "center")
+            love.graphics.printf(p <= 10 and tostring(p % 10) or "", r.x - 6, B.y + B.h + 2, r.w + 12, "center")
             -- M3: además del gris, subrayado (el gris solo casi no se distingue del negro).
             if in_drum[p] then
                 Style.color("tinta_suave")

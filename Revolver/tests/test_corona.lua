@@ -42,7 +42,8 @@ function S.test_con_el_revolver_la_geometria_no_cambia()
     t.eq(DuelView.drum_geo(Weapons.shotgun).kind, "hrow")
     local c = DuelView.drum_geo(Weapons.carbine)
     t.eq(c.kind, "col")
-    t.eq(select(2, DuelView.chamber_center(D, 8, 1, 8, c)), 256)
+    -- 231 (antes 256): la columna se compactó para acabar antes de los botones (2026-12-21).
+    t.eq(select(2, DuelView.chamber_center(D, 8, 1, 8, c)), 231)
 end
 
 function S.test_el_layout_manda_y_no_la_capacidad()

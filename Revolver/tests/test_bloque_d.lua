@@ -36,7 +36,9 @@ end
 
 function S.test_salud_subida_10()
     local base = { chico = 10, tahur = 11, viuda = 9, juana = 9, predicador = 9 }
-    local cut = { viuda = 4 } -- Spec 015 tarea 17 (D-177): La Viuda baja de 38 a 34
+    -- Spec 015 tarea 17 (D-177): La Viuda baja de 38 a 34. Spec 016 R9: El Chico 40 -> 36, La Viuda 34 -> 36,
+    -- Juana y El Predicador 38 -> 36.
+    local cut = { chico = 4, viuda = 2, juana = 2, predicador = 2 }
     for id, hp in pairs(base) do t.eq(Characters[id].hp, (hp + 10) * 2 - (cut[id] or 0), id .. " (D-123; x2, Spec 014)") end
 end
 function S.test_salud_real_con_la_trilladora()

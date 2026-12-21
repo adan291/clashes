@@ -61,16 +61,16 @@ return {
         vendedor = { offer = 4, swaps = 2 },        -- ofrece 4; cambias hasta 2
         -- bot_rob_above / bot_heal_below: umbrales de salud del bot de --sim; se escalan como la salud.
         diligencia = { offer = 3, rob_cost = 6, bot_rob_above = 12 }, -- trae 3; asaltarla cuesta 6 (sin bajar de 1)
-        -- Curar 6, o pagar 4 para que una bala haga +2 el duelo siguiente. no_bonus: balas sin
-        -- número al que sumar (no se pueden elegir).
-        saloon = { heal = 6, cost = 4, bonus = 2, no_bonus = { "esquiva" }, bot_heal_below = 12 },
+        -- Curar 6, o pagar 4 para que una bala (la copia que eliges, una sola recámara) haga +3 el duelo
+        -- siguiente (Spec 016 R3, D-182). no_bonus: balas sin número al que sumar (no se pueden elegir).
+        saloon = { heal = 6, cost = 4, bonus = 3, no_bonus = { "esquiva" }, bot_heal_below = 12 },
         enterrador = { min = 4 },                   -- la cartuchera nunca baja de 4 (D-123)
         -- El Armero (Spec 015 R13, D-171): mejora de tipo hasta el final de la partida. upgrades: bala ->
         -- { effect = "damage" | "shield", amount }; el efecto de esa bala suma amount a su base (no a
         -- combos ni a bonos). Se paga con una bala de la cartuchera (que no baja de min_size, ni una bala
         -- fija de min_fixed) o con max_hp_cost de salud máxima. order: el de la pantalla y el bot.
         armero = {
-            upgrades = { plomo = { effect = "damage", amount = 2 }, fogueo = { effect = "shield", amount = 2 } },
+            upgrades = { plomo = { effect = "damage", amount = 1 }, fogueo = { effect = "shield", amount = 1 } },
             order = { "plomo", "fogueo" },
             max_hp_cost = 8,
             min_size = 4,

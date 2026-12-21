@@ -16,6 +16,10 @@
 --   independent_barrels (false) los caños no siguen el puntero: el jugador puede disparar cualquiera
 --                    que siga cargado, y ambos se resuelven en el orden de carga
 --   max_hp_mod       (0) suma a la salud máxima del jugador en la partida (negativo = menos)
+--   start_extra      ({}) balas (ids) que se suman a la cartuchera inicial y, en las primeras recámaras
+--                    vacías, a la carga inicial (Spec 016 R8.2, D-187)
+--   bandolier_max_mod (0) suma al tope de la cartuchera (Balance.bandolier_max) en la partida; con
+--                    start_extra evita que el Plomo fijo se coma los huecos (como mucho tantos como balas extra)
 --   damage_mod       (0) suma a la base de cada impacto de las balas que hacen daño con este arma,
 --                    para quien la lleve, jugador o rival (Spec 014 R2.3); un impacto nunca baja de 1
 --                    por él. No toca escudo, curación, quemaduras ni mechas
@@ -73,7 +77,7 @@ M.shotgun = {
     con = "Solo 2 balas y 4 de salud menos.",
 }
 
--- Carabina: 8 recámaras en fila que no giran ni vuelven al principio.
+-- Carabina: 8 recámaras en fila que no giran ni vuelven al principio. max_hp_mod -4 (Spec 016 R9): era la más fuerte.
 M.carbine = {
     capacity = 8,
     spin_on_start = false,
@@ -84,13 +88,13 @@ M.carbine = {
     shots_per_fire = 1,
     can_fire_all = false,
     lever = true, -- Spec 013 R4 (D-144): hipótesis que se mide
-    max_hp_mod = 0,
+    max_hp_mod = -4,
     damage_mod = 0,
     layout = "row",
     unlock_streak = 6,
     name = "Carabina",
     pro = "8 recámaras en fila que no giran: tú mandas en el orden.",
-    con = "No vuelve a la primera: al llegar al final hay que recargar.",
+    con = "No vuelve a la primera: al final hay que recargar. 4 de salud menos.",
 }
 
 -- Trilladora (Spec 013 R1, D-142; Spec 014 R1, D-156): 9 recámaras (3 ráfagas), 3 por disparo, recarga de 1 turno,
@@ -110,10 +114,15 @@ M.gatling = {
     max_hp_mod = -6,
     damage_mod = -1,
     damage_mod_name = "punta fina",
+    -- Spec 016 R8 (D-187): empieza con 3 Plomo más (8 balas en 9 recámaras) y cartuchera de 13. Medido en
+    -- la tarea 8 (--sim 300): La Viuda gana el duelo 1 el 76,0 / 73,3 / 52,0 % con 7, 8 y 9 balas, y con el
+    -- bot aleatorio su racha media es 0,65 / 1,12 / 1,38. Con 9 llena las 9 recámaras y pierde turnos.
+    start_extra = { "plomo", "plomo", "plomo" },
+    bandolier_max_mod = 3,
     layout = "gatling",
-    unlock_streak = 10,
+    unlock_streak = 9, -- Spec 016 tarea 13: era 10
     name = "Trilladora",
-    pro = "9 recámaras y cada disparo resuelve 3 balas seguidas.",
+    pro = "9 recámaras, 3 balas por disparo; empieza con 8 balas.",
     con = "Calienta: al turno siguiente esperas o recargas. Punta fina: -1 por impacto. -6 salud.",
 }
 

@@ -21,7 +21,7 @@ local OLD = {
     tahur = { trait = "choose_spin" },
     viuda = { trait = "free_forced_reload", forced_reload_at = 1 },
     predicador = { trait = "chain_bonus", chain_bonus = 2 },
-    juana = { trait = "cross_rounds", cross_shield = 2, cross_damage = 2 },
+    juana = { trait = "cross_rounds", cross_damage = 1 }, -- Spec 016: el Plomo da Barril (del dato), el Fogueo 1 de daño
 }
 
 local function copy(src)

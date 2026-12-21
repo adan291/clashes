@@ -9,31 +9,31 @@ local BulletData = require("src.data.bullets")
 local S = {}
 
 function S.test_canvas_layout_integer_scale_centered()
-    local sc, ox, oy = Canvas.layout(1280, 720)
+    local sc, ox, oy = Canvas.layout(1280, 720, true)
     t.eq(sc, 2); t.eq(ox, 0); t.eq(oy, 0)
-    sc, ox, oy = Canvas.layout(1920, 1080)
+    sc, ox, oy = Canvas.layout(1920, 1080, true)
     t.eq(sc, 3); t.eq(ox, 0); t.eq(oy, 0)
-    sc, ox, oy = Canvas.layout(1366, 768)
+    sc, ox, oy = Canvas.layout(1366, 768, true)
     t.eq(sc, 2); t.eq(ox, 43); t.eq(oy, 24)
-    sc, ox, oy = Canvas.layout(2560, 1080) -- ultrapanorámica: limita la altura
+    sc, ox, oy = Canvas.layout(2560, 1080, true) -- ultrapanorámica: limita la altura
     t.eq(sc, 3); t.eq(ox, 320); t.eq(oy, 0)
-    sc = Canvas.layout(500, 300) -- ventana menor que el lienzo: escala mínima 1
+    sc = Canvas.layout(500, 300, true) -- ventana menor que el lienzo: escala mínima 1
     t.eq(sc, 1)
 end
 
 function S.test_canvas_mouse_to_canvas()
-    local x, y, inside = Canvas.to_canvas(0, 0, 1280, 720)
+    local x, y, inside = Canvas.to_canvas(0, 0, 1280, 720, true)
     t.eq(x, 0); t.eq(y, 0); t.truthy(inside)
-    x, y, inside = Canvas.to_canvas(1279, 719, 1280, 720)
+    x, y, inside = Canvas.to_canvas(1279, 719, 1280, 720, true)
     t.eq(x, 639); t.eq(y, 359); t.truthy(inside)
-    x, y = Canvas.to_canvas(641, 361, 1280, 720)
+    x, y = Canvas.to_canvas(641, 361, 1280, 720, true)
     t.eq(x, 320); t.eq(y, 180)
     -- con bandas: 1366x768 deja 43 px a cada lado y 24 arriba
-    x, y, inside = Canvas.to_canvas(43, 24, 1366, 768)
+    x, y, inside = Canvas.to_canvas(43, 24, 1366, 768, true)
     t.eq(x, 0); t.eq(y, 0); t.truthy(inside)
-    x, y, inside = Canvas.to_canvas(42, 100, 1366, 768)
+    x, y, inside = Canvas.to_canvas(42, 100, 1366, 768, true)
     t.eq(x, -1); t.eq(inside, false)
-    x, y, inside = Canvas.to_canvas(1323, 100, 1366, 768)
+    x, y, inside = Canvas.to_canvas(1323, 100, 1366, 768, true)
     t.eq(x, 640); t.eq(inside, false)
 end
 
@@ -42,10 +42,10 @@ function S.test_canvas_round_trip_property()
     local rng = love.math.newRandomGenerator(7)
     for _ = 1, 500 do
         local w, h = rng:random(640, 3840), rng:random(360, 2160)
-        local sc, ox, oy = Canvas.layout(w, h)
+        local sc, ox, oy = Canvas.layout(w, h, true)
         local cx, cy = rng:random(0, 639), rng:random(0, 359)
         local px, py = ox + cx * sc + rng:random(0, sc - 1), oy + cy * sc + rng:random(0, sc - 1)
-        local rx, ry, inside = Canvas.to_canvas(px, py, w, h)
+        local rx, ry, inside = Canvas.to_canvas(px, py, w, h, true)
         t.eq(rx, cx, "x en " .. w .. "x" .. h); t.eq(ry, cy, "y en " .. w .. "x" .. h); t.truthy(inside)
     end
 end

@@ -119,7 +119,8 @@ function S.test_la_viuda_con_1_bala_en_turno_caliente()
     local v = Characters.viuda
     local d = duel({ "plomo", "plomo", "plomo", "plomo", false, false },
         { trait = v.trait, forced_reload_at = v.forced_reload_at })
-    t.eq(d:forced_reload_threshold(), 1)
+    -- Spec 016 tarea 12: con ráfaga de 3 el umbral es 2 (menos balas vivas que shots_per_fire)
+    t.eq(d:forced_reload_threshold(), 2)
     d:player_fire(); d:rival_turn()
     t.eq(d:player_live_left(), 1)
     t.truthy(d:must_reload(), "recarga obligatoria con 1 bala"); t.truthy(not d:can_wait())

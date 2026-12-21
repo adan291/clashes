@@ -149,7 +149,7 @@ function S.test_v3_ida_y_vuelta()
         p.daily.date = 20261209
         t.eq(Save.save_progress(p), true)
         local text = love.filesystem.read(TMP)
-        t.truthy(text:find("^version=4\n"), text)
+        t.truthy(text:find("^version=5\n"), text)
         t.truthy(text:find("\nname=Billy el Rojo\n", 1, true), "nombre")
         t.truthy(text:find("\nopt.scale=3\n", 1, true) and text:find("\nopt.vsync=0\n", 1, true), "opciones")
         t.eq(text:find("opt.hints", 1, true), nil, "lo que está por defecto no se escribe")
@@ -175,7 +175,7 @@ function S.test_migracion_desde_v2()
         -- el primer guardado (cambiar el nombre) migra a v4 sin perder nada
         t.eq(Save.save_name("Billy"), true)
         local text = love.filesystem.read(TMP)
-        t.truthy(text:find("^version=4\n"), text)
+        t.truthy(text:find("^version=5\n"), text)
         local q = Save.load_progress()
         t.eq(q.best.chico, 7); t.eq(q.best.tahur, 3)
         t.eq(q.unlocked.hat_bombin, true); t.eq(q.equipped.chico.hat, "hat_bombin")
@@ -290,7 +290,7 @@ end
 function S.test_letrero_con_teclas_directas()
     local ids = {}
     for _, m in ipairs(Street.MENU) do ids[m.id] = m.key end
-    t.eq(ids.options, "o"); t.eq(ids.looks, "a"); t.eq(ids.credits, "c"); t.eq(ids.quit, "s")
+    t.eq(ids.options, "o"); t.eq(ids.looks, "a"); t.eq(ids.armeria, "r"); t.eq(ids.credits, "c"); t.eq(ids.quit, "s")
     local expect = { o = OptionsView, a = Cosmetics, c = Credits }
     for key, screen in pairs(expect) do
         local v = setmetatable({}, { __index = Street })
@@ -312,7 +312,7 @@ function S.test_letrero_con_teclas_directas()
     -- con el ratón y nunca mientras camina
     v = setmetatable({}, { __index = Street })
     v:enter(7)
-    local r = Street.menu_rect(3)
+    local r = Street.menu_rect(4)
     local last = capture(function() v:mousepressed((r.x + 2) * 2, (r.y + 2) * 2, 1) end)
     t.truthy(last and last.screen == Credits, "clic en Créditos")
     v:keypressed("return")

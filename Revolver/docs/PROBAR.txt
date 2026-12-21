@@ -4,10 +4,19 @@ REVOLVER - version de prueba
 Gracias por probarlo. Es un juego en desarrollo: puede haber fallos y casi todos los numeros cambiaran.
 
 COMO ABRIRLO
-1. Descomprime la carpeta entera (no lo abras desde dentro del zip).
-2. Doble clic en Revolver.exe.
-3. Windows puede decir "Windows protegio tu PC". Es porque el exe no esta firmado.
-   Pulsa "Mas informacion" y despues "Ejecutar de todas formas".
+Revolver.exe no esta firmado (la firma cuesta dinero). Por eso Windows avisa la primera vez
+y otra vez con cada version nueva: no conoce el archivo. No es un virus.
+1. ANTES de descomprimir: clic derecho en el zip > Propiedades > marca "Desbloquear" (abajo)
+   > Aceptar. Asi Windows no lo trata como descargado de internet y suele no avisar.
+2. Descomprime la carpeta entera (no lo abras desde dentro del zip).
+3. Doble clic en Revolver.exe.
+4. Si sale "Windows protegio tu PC" (SmartScreen): pulsa "Mas informacion" y despues
+   "Ejecutar de todas formas".
+5. Si sale "Control Inteligente de Aplicaciones bloqueo una aplicacion": este aviso no deja
+   abrirlo. La unica forma es desactivarlo en Seguridad de Windows > Control de aplicaciones
+   y navegador > Configuracion del Control inteligente de aplicaciones > Desactivado.
+   Ojo: en algunos Windows 11 no se puede volver a activar sin reinstalar Windows. Decidelo tu;
+   si prefieres no tocarlo, avisanos y buscamos otra forma de que lo pruebes.
 
 QUE ES
 Un roguelike de duelos del Oeste. Tu revolver es tu mazo: metes balas en el tambor, gira como

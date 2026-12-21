@@ -37,6 +37,7 @@ M.BTN_WALL = { x = 170, y = 296, w = 146, h = 22 }
 M.BTN_BOARD = { x = 326, y = 296, w = 146, h = 22, label = "[T] Tabla semanal" }
 M.BTN_BACK = { x = 482, y = 296, w = 144, h = 22, label = "[Ret] Calle" }
 M.BTN_LIVE = { x = 14, y = 320, w = 210, h = 20, label = "[B] Buscar duelo en directo" }
+M.BTN_AZAR = { x = 234, y = 320, w = 200, h = 20 } -- Spec 017 R11.1; su texto sale de Text.azar_button
 M.SEARCH = { x = 120, y = 70, w = 400, h = 190 }
 M.BTN_PHOTO = { x = 140, y = 220, w = 170, h = 24, label = "[F] Retar a una foto" }
 M.BTN_KEEP = { x = 330, y = 220, w = 170, h = 24, label = "[Intro] Seguir esperando" }
@@ -112,6 +113,7 @@ function M:enter(seed, run)
     local p = Save.load_progress()
     self.name = p.name
     self.best = p.pvp_best or 0
+    self.azar_best = p.azar_best or 0
     -- Tu racha de referencia: la de la racha en curso o, sin racha, la mejor racha PvP guardada.
     self.streak = run and run.streak or self.best
     self.all = Photos.list({ sort = "streak" })
@@ -234,6 +236,16 @@ function M:stop_search()
     Sfx.play("ui")
 end
 
+-- Modo Al azar (Spec 017 R11.1): solo desde la sala y sin racha PvP en curso.
+function M:can_azar()
+    return self.view == "sala" and not self.run
+end
+function M:open_azar()
+    if not self:can_azar() then return false end
+    Sfx.play("ui")
+    Screens.switch(require("src.ui.azar_view"), self.seed)
+    return true
+end
 -- Tras la oferta: retar a una foto. Solo ocurre porque el jugador lo pide.
 function M:take_photo()
     local live = self:live()
@@ -309,6 +321,7 @@ function M:keypressed(key)
         return
     end
     if key == "b" then return self:search() end
+    if key == "z" and self:can_azar() then return self:open_azar() end
     if self.view == "ficha" then
         if key == "return" or key == "kpenter" or key == "space" then return self:challenge() end
         if key == "backspace" then return self:close_sheet() end
@@ -363,6 +376,7 @@ function M:pointer_down(x, y)
         return
     end
     if self.view == "sala" and self:can_search() and Style.inside(M.BTN_LIVE, x, y) then return self:search() end
+    if self:can_azar() and Style.inside(M.BTN_AZAR, x, y) then return self:open_azar() end
     if self.view == "ficha" then
         if Style.inside(M.BTN_CHALLENGE, x, y) then return self:challenge() end
         if Style.inside(M.BTN_CLOSE, x, y) or not Style.inside(M.SHEET, x, y) then return self:close_sheet() end
@@ -652,6 +666,10 @@ function M:draw()
     Style.button(back, F.body, Style.inside(M.BTN_BACK, self.mx, self.my))
     if sala and self:can_search() then
         Style.button(M.BTN_LIVE, F.body, Style.inside(M.BTN_LIVE, self.mx, self.my))
+    end
+    if sala and self:can_azar() then
+        Style.button({ x = M.BTN_AZAR.x, y = M.BTN_AZAR.y, w = M.BTN_AZAR.w, h = M.BTN_AZAR.h,
+            label = Text.azar_button(self.azar_best) }, F.body, Style.inside(M.BTN_AZAR, self.mx, self.my))
     end
     love.graphics.setFont(F.body)
     local hint = self.msg

@@ -33,6 +33,11 @@
 --                             recompensa de 4 balas; S la pasa y vuelve a La Horca (solo capturas)
 --   --size WxH                 con --frames, ventana de ese tamaño (capturas a 1280x720, 1920x1080, 1366x768;
 --                             el modo "Píxel exacto" sale de las opciones guardadas; Spec 015 R9.8)
+--   --azar                    abre el sorteo del modo Al azar (solo capturas; Spec 017); --seed fija el sorteo y
+--                             --weapon fuerza el arma; con --keys return,wait,... se llega a la elección
+--   --horca                   abre La Horca por dentro (solo capturas; Spec 017 R11.1)
+--   --armeria                 abre la Armería (solo capturas; Spec 017); con --seen id,id,... marca esas
+--                             entradas como vistas solo en memoria, sin guardar
 --   --savefile F              usa F (carpeta de guardado) para la mejor racha en vez de best.txt
 --                             (capturas sin tocar la marca real)
 --   --server                  servidor de red sin ventana ni audio (Spec 011); lee server.cfg de la
@@ -71,7 +76,15 @@ local function parse(args)
         if a == "--final" then mode.final = true end
         if a == "--pvp" then mode.pvp = true end
         if a == "--savefile" then mode.savefile = args[i + 1] end
+        if a == "--armeria" then mode.armeria = true end
+        if a == "--azar" then mode.azar = true end
+        if a == "--horca" then mode.horca = true end
+        if a == "--seen" then
+            mode.seen = {}
+            for k in (args[i + 1] or ""):gmatch("[^,]+") do mode.seen[#mode.seen + 1] = k end
+        end
         if a == "--upgrade" then mode.upgrade = args[i + 1] end  -- Spec 015 R13: forzar mejora para capturas
+        if a == "--saloon" then mode.saloon = tonumber(args[i + 1]) end -- Spec 016 R3: bonus del Saloon en esa posición de la cartuchera (capturas)
         if a == "--size" then
             local w, h = (args[i + 1] or ""):match("^(%d+)x(%d+)$")
             if w then mode.size = { tonumber(w), tonumber(h) } end
@@ -189,6 +202,8 @@ function love.load(args)
         print(Sim.format_bullets(Sim.run_bullets(mode.sims), mode.sims))
         -- Spec 007 R4.7: racha PvP con el bot contra los pistoleros del pueblo.
         print(Sim.format_pvp(Sim.run_pvp(mode.sims, order)))
+        -- Spec 017 R9.6: modo Al azar con el bot en los dos lados.
+        print(Sim.format_azar(Sim.run_azar(mode.sims)))
         love.event.quit(0)
         return
     end
@@ -269,6 +284,33 @@ function love.load(args)
         if not run then error("no sale el evento " .. tostring(mode.event) .. " en 5000 semillas") end
         print("evento " .. mode.event .. " con la semilla " .. seed)
         Screens.push(require("src.ui.event_view"), run, seed)
+    elseif mode.azar then
+        -- Solo capturas (Spec 017): el sorteo del modo Al azar con --seed; --weapon fuerza el arma del sorteo.
+        if mode.final then
+            -- con --final: el bot juega la racha al azar hasta perder y se abre el final
+            local Azar, Bot = require("src.rules.azar"), require("src.rules.bot")
+            local a = Azar.new(seed, { weapon = mode.weapon })
+            a.best_at_start = 0
+            local run
+            while not a.over do
+                while not a.draft.done do assert(a:pick(Bot.draft_pick(a.draft, "player", a.player, a.weapon))) end
+                run = a:start_duel()
+                Bot.load_and_spin(run)
+                Bot.play_duel(run.duel)
+                run:finish_duel()
+                a:finish(run)
+            end
+            print("racha al azar " .. a.streak .. " con la semilla " .. seed)
+            Screens.push(require("src.ui.final"), run, seed)
+        else
+            Screens.push(require("src.ui.azar_view"), seed, { weapon = mode.weapon })
+        end
+    elseif mode.horca then
+        -- Solo capturas (Spec 017 R11.1): La Horca por dentro, sin pasar por la calle ni pedir el nombre.
+        Screens.push(require("src.ui.horca_view"), seed)
+    elseif mode.armeria then
+        -- Solo capturas: la Armería con lo visto del guardado (--savefile) y las entradas de --seen.
+        Screens.push(require("src.ui.armeria_view"), seed, { seen_ids = mode.seen })
     elseif mode.board then
         -- Solo capturas (Spec 011 R4.4, R4.5): la pantalla de la tabla con datos de ejemplo
         -- (no hay servidor); --board week|day elige la tabla.
@@ -406,6 +448,11 @@ function love.load(args)
             if upgrade_def then
                 run.upgrades[mode.upgrade] = upgrade_def.amount
             end
+        end
+        if mode.saloon and run.bandolier:list()[mode.saloon] then -- solo capturas
+            local Balance = require("src.data.run")
+            run.bandolier:set_mark(mode.saloon)
+            run.bonus_next_duel = { bullet_id = run.bandolier:list()[mode.saloon], amount = Balance.events.saloon.bonus, copy = true }
         end
         Screens.push(require("src.ui.load_view"), run, seed)
     else

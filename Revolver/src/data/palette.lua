@@ -24,6 +24,7 @@ local M = {
     acero = { 0.46, 0.47, 0.50 },
     acero_claro = { 0.72, 0.73, 0.74 },
     acero_osc = { 0.25, 0.25, 0.28 },
+    barril = { 0.55, 0.30, 0.12 }, -- Barril de Juana (Spec 016 R7.6)
     plata = { 0.88, 0.91, 0.98 }, -- acabado plata del arma (aspecto weapon_plata)
     -- marco y nombre de cada rareza de bala (Spec 014 R4.7): una por id de src/data/rarities.lua
     rareza_comun = { 0.42, 0.37, 0.32 },

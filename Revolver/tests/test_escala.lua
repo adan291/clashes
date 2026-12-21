@@ -12,7 +12,17 @@ local S = {}
 
 local SCALE = 2 -- escala aprobada (D-157, Spec 014 R2.1)
 
+-- Spec 016 (D-180, D-182, D-185, D-186): números que rompen a propósito la escala par (Plomo 3, Cierre 1,
+-- Saloon +3, el Barril y el Fogueo de Juana de 1). Se listan por su etiqueta.
+local EXCEPTIONS = {
+    ["bullets.lua, plomo, damage.amount"] = true,
+    ["bullets.lua, cierre, damage.amount"] = true,
+    ["juana, plomo.barrel"] = true,
+    ["juana, fogueo.damage"] = true,
+    ["run.lua, saloon.bonus"] = true,
+}
 local function multiple(n, label)
+    if EXCEPTIONS[label] then return end
     t.truthy(type(n) == "number" and n % SCALE == 0, label .. ": " .. tostring(n) .. " no es múltiplo de " .. SCALE)
 end
 

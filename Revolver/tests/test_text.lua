@@ -168,10 +168,10 @@ function S.test_shot_desc_examples()
         "Plomo: 8 de daño (4 y 4, dos veces)")
     t.eq(Text.shot_desc(shot("rebote", { hit(2), hit(2, { rebote = 4 }) }, { twice = true, slot = 1, rebote = 4 })),
         "Rebote: 8 de daño (2 y 2 +4 Rebote, dos veces); tu siguiente disparo +2")
-    t.eq(Text.shot_desc(shot("plata", { hit(2, { plata = 4, dead = 2 }) }, { plata = 4, dead = 2 })),
-        "Plata: 6 de daño (2 +4 por 2 recámaras vacías o gastadas, tope +6)")
-    t.eq(Text.shot_desc(shot("plata", { hit(2, { plata = 2, dead = 1 }) }, { plata = 2, dead = 1 })),
-        "Plata: 4 de daño (2 +2 por 1 recámara vacía o gastada, tope +6)")
+    t.eq(Text.shot_desc(shot("plata", { hit(2, { plata = 4, shots = 4 }) }, { plata = 4, shots = 4 })),
+        "Plata: 6 de daño (2 +4 por 4 disparos desde la recarga, tope +4)")
+    t.eq(Text.shot_desc(shot("plata", { hit(2, { plata = 1, shots = 1 }) }, { plata = 1, shots = 1 })),
+        "Plata: 3 de daño (2 +1 por 1 disparo desde la recarga, tope +4)")
     local ph = hit(2, { shielded = true })
     ph.absorbed = 2
     t.eq(Text.shot_desc(shot("punta_hueca", { ph }, { shielded = true })),
@@ -203,8 +203,8 @@ function S.test_shot_desc_numbers_come_from_summary()
     local s = shot("plomo", { hit(97, { rebote = 2 }) }, { rebote = 2 })
     s.total = 99
     t.eq(Text.shot_desc(s), "Plomo: 99 de daño (97 +2 Rebote)")
-    local p = shot("plata", { hit(7, { plata = 5, dead = 9 }) }, { plata = 5, dead = 9 })
-    t.eq(Text.shot_desc(p), "Plata: 12 de daño (7 +5 por 9 recámaras vacías o gastadas, tope +6)")
+    local p = shot("plata", { hit(7, { plata = 5, shots = 9 }) }, { plata = 5, shots = 9 })
+    t.eq(Text.shot_desc(p), "Plata: 12 de daño (7 +5 por 9 disparos desde la recarga, tope +4)")
 end
 
 function S.test_shot_desc_both_values()
@@ -223,9 +223,9 @@ local CHICO = { "plomo", "fogueo", "plomo", "rebote", "plomo", "plomo" }
 
 function S.test_plan_desc_chico_load()
     local plan = Preview.plan(CHICO, { trait = "double_first_slot" })
-    t.eq(Text.plan_desc(plan[5], plan), "6 de daño tras el Rebote de la recámara 4 (4 +2)")
+    t.eq(Text.plan_desc(plan[5], plan), "5 de daño tras el Rebote de la recámara 4 (3 +2)")
     t.eq(Text.plan_desc(plan[4], plan), "2 de daño; da +2 a Plomo (recámara 5)")
-    t.eq(Text.plan_desc(plan[1], plan), "8 de daño (4 y 4, dos veces)")
+    t.eq(Text.plan_desc(plan[1], plan), "6 de daño (3 y 3, dos veces)")
     t.eq(Text.plan_desc(plan[3], plan), Text.bullet_desc("plomo"))
     t.eq(Text.plan_desc(plan[2], plan), Text.bullet_desc("fogueo"))
     t.eq(Text.plan_tag(plan[5]), "+2")
@@ -246,14 +246,16 @@ end
 
 function S.test_plan_desc_chain_saloon_plata_punta()
     local chain = Preview.plan({ "plomo", "plomo", false, false, false, false }, { trait = "chain_bonus", chain_bonus = 2 })
-    t.eq(Text.plan_desc(chain[2], chain), "6 de daño (4 +2 cadena)")
+    t.eq(Text.plan_desc(chain[2], chain), "5 de daño (3 +2 cadena)")
     t.eq(Text.plan_tag(chain[2]), "+2")
     local saloon = Preview.plan({ "plomo", "fogueo", false, false, false, false }, { bonus = { bullet_id = "plomo", amount = 2 } })
-    t.eq(Text.plan_desc(saloon[1], saloon), "6 de daño (4 +2 Saloon)")
+    t.eq(Text.plan_desc(saloon[1], saloon), "5 de daño (3 +2 Saloon)")
     t.eq(Text.plan_tag(saloon[1]), "+2")
     local plata = Preview.plan({ "plata", "plomo", false, false, "plomo", "plomo" }, { spent = { [6] = true } })
-    t.eq(Text.plan_desc(plata[1], plata),
-        "8 de daño (2 +6 por 3 recámaras vacías o gastadas, tope +6); sube al gastar balas")
+    t.eq(Text.plan_desc(plata[1], plata), "2 de daño; sube con cada disparo tuyo desde la recarga")
+    local late = Preview.plan({ "plomo", "plomo", "plata", false, false, false })
+    t.eq(Text.plan_desc(late[3], late),
+        "4 de daño (2 +2 por 2 disparos desde la recarga, tope +4); sube con cada disparo tuyo desde la recarga")
     local ph = Preview.plan({ "punta_hueca", "fogueo", "plomo", "plomo", "plomo", "plomo" })
     t.eq(Text.plan_desc(ph[1], ph), Text.bullet_desc("punta_hueca"))
     local ph2 = Preview.plan({ "rebote", "punta_hueca", "fogueo", "plomo", "plomo", "plomo" })
@@ -272,7 +274,7 @@ end
 
 -- Spec 008 R5.5: la Plata dice que cuentan también las gastadas y su tope (números de datos).
 function S.test_texto_de_plata_con_gastadas_y_tope()
-    t.eq(Text.bullet_desc("plata"), "2 de daño +2 por recámara vacía o gastada (máx. +6)")
+    t.eq(Text.bullet_desc("plata"), "2 de daño +1 por disparo desde la recarga (máx. +4)")
 end
 -- El escudo que se pierde al empezar el turno tiene línea en el registro (antes pasaba sin explicar).
 function S.test_escudo_perdido_tiene_linea()
@@ -299,7 +301,8 @@ function S.test_rasgo_segun_arma()
     -- Spec 013 R5: el mismo texto con la Carabina (arma no circular).
     t.eq(Text.trait_text(Characters.viuda, Weapons.carbine), "Recarga gratis sin balas; nunca por voluntad")
     t.eq(Text.trait_text(Characters.viuda, Weapons.shotgun), "Recarga gratis sin balas; nunca por voluntad")
-    t.eq(Text.trait_text(Characters.viuda, Weapons.gatling), Characters.viuda.trait_text)
+    t.eq(Text.trait_text(Characters.viuda, Weapons.gatling), "Recarga gratis con 2 balas o menos; nunca por voluntad",
+        "Spec 016 tarea 12: ráfaga de 3")
 end
 
 -- Spec 012 R1.7: cartel de recarga obligatoria diferenciado según balas que quedan.

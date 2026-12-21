@@ -28,10 +28,12 @@ end
 -- fields: obligatorios; optional: opcionales. Una línea de la guía por efecto (R6.2).
 M.catalog = {
     -- Daño al rival: amount por impacto. hits: impactos (1). no_shield: base si el rival no tiene
-    -- escudo. per_dead y max_bonus: +per_dead por recámara vacía o gastada del tirador, hasta
-    -- max_bonus. volley_hits: impactos en un disparo de 2 o más recámaras. Gasta el bonus de Rebote.
+    -- escudo. per_shot y max_bonus: +per_shot por cada impacto del tirador desde su última recarga
+    -- (shooter.shots_since_reload, Spec 016 R5), hasta max_bonus. Todo efecto damage suma sus impactos
+    -- a ese contador, hagan daño o no. volley_hits: impactos en un disparo de 2 o más recámaras.
+    -- Gasta el bonus de Rebote.
     damage = { moment = "resolve", fields = { "amount" },
-        optional = { "hits", "no_shield", "per_dead", "max_bonus", "volley_hits" } },
+        optional = { "hits", "no_shield", "per_shot", "max_bonus", "volley_hits" } },
     -- Escudo propio: amount.
     shield = { moment = "resolve", fields = { "amount" } },
     -- El siguiente disparo con daño del tirador suma amount.
@@ -49,7 +51,8 @@ M.catalog = {
     -- Si al dispararla no queda bala viva por delante, la siguiente recarga no cuesta el turno.
     -- Mira las balas vivas que le quedan justo tras su recámara (D-162: al terminar la recámara, como
     -- antes de la Spec 014, para no cambiar los eventos).
-    free_reload_if_last = { moment = "after_chamber", fields = {} },
+    -- keep_shots: esa recarga no pone a 0 los disparos de la Plata (Cuenta larga, Spec 016 R6.2).
+    free_reload_if_last = { moment = "after_chamber", fields = {}, optional = { "keep_shots" } },
     -- Si todas las recámaras de su disparo (2 o más) hacen daño, quema turns turnos (renueva).
     burn_if_volley_hits = { moment = "after_shot", fields = { "turns", "amount" } },
     -- Si sale en el disparo que sigue a un giro voluntario del turno, devuelve amount giros.
@@ -82,11 +85,16 @@ function M.deal_damage(target, amount)
         target.dodge = false
         return { type = "damage", target = target.side, amount = 0, absorbed = 0, dodged = amount }
     end
+    -- El escudo normal absorbe antes que el Barril de Juana (Spec 016 R7.4); absorbed es el total y
+    -- barrel_absorbed lo que pagó el Barril.
     local absorbed = math.min(target.shield, amount)
     target.shield = target.shield - absorbed
+    local barrel = math.min(target.barrel or 0, amount - absorbed)
+    if barrel > 0 then target.barrel = target.barrel - barrel end
+    absorbed = absorbed + barrel
     local dealt = amount - absorbed
     target.hp = math.max(0, target.hp - dealt)
-    return { type = "damage", target = target.side, amount = dealt, absorbed = absorbed }
+    return { type = "damage", target = target.side, amount = dealt, absorbed = absorbed, barrel_absorbed = barrel > 0 and barrel or nil }
 end
 
 -- ctx.extra: suma al número de la bala (cadena de El Predicador, D-041; Saloon). Por defecto 0.
@@ -96,9 +104,9 @@ end
 
 local run = {}
 
--- Orden de cálculo: base (con no_shield y per_dead), más Rebote y extra en el primer impacto,
+-- Orden de cálculo: base (con no_shield y per_shot), más Rebote y extra en el primer impacto,
 -- menos escudo, a la salud. parts = { base, rebote, extra } (+ weapon y weapon_name, + shielded,
--- + plata y dead), con base + weapon + rebote + extra (+ plata) = daño bruto. base es el número de
+-- + plata y shots), con base + weapon + rebote + extra (+ plata) = daño bruto. base es el número de
 -- la bala; weapon, lo que le suma el arma del tirador (solo si no es 0).
 function run.damage(e, ctx, events)
     local shooter, target = ctx.shooter, ctx.target
@@ -109,7 +117,7 @@ function run.damage(e, ctx, events)
     end
     local base, shielded = e.amount, nil
     if e.no_shield then
-        shielded = target.shield > 0
+        shielded = target.shield + (target.barrel or 0) > 0 -- el Barril cuenta como escudo (Spec 016 R7.2)
         if not shielded then base = e.no_shield end
     end
     -- Daño por arma (Spec 014 R2.3): shooter.damage_mod va a la base que toque, por impacto y antes
@@ -126,15 +134,10 @@ function run.damage(e, ctx, events)
         base = math.max(1, base + mod)
         if base ~= nominal then weapon = base - nominal end
     end
-    local plata, dead
-    if e.per_dead then
-        dead = ctx.dead_slots
-        if not dead then
-            local cyl = shooter.cylinder
-            dead = cyl:empty_count() + cyl:spent_count()
-        end
-        plata = math.min(e.per_dead * dead, e.max_bonus or math.huge)
-    end
+    -- Disparos del tirador desde su última recarga, antes de los de esta bala (Spec 016 R5.1).
+    local shots = shooter.shots_since_reload or 0
+    local plata
+    if e.per_shot then plata = math.min(e.per_shot * shots, e.max_bonus or math.huge) end
     local rebote, ex = shooter.next_bonus or 0, extra(ctx)
     shooter.next_bonus = 0
     for i = 1, hits do
@@ -144,9 +147,11 @@ function run.damage(e, ctx, events)
         if upgrade ~= 0 then ev.parts.upgrade = upgrade end
         if weapon then ev.parts.weapon, ev.parts.weapon_name = weapon, shooter.damage_mod_name end
         if e.no_shield then ev.parts.shielded = shielded end
-        if plata then ev.parts.plata, ev.parts.dead = plata, dead end
+        if plata then ev.parts.plata, ev.parts.shots = plata, shots end
         events[#events + 1] = ev
     end
+    -- Cada impacto cuenta como un disparo, haga daño o no (escudo, Esquiva); la Doble son 2 (R4.1).
+    shooter.shots_since_reload = shots + hits
 end
 
 function run.shield(e, ctx, events)
@@ -224,9 +229,10 @@ end
 -- ctx de after_chamber = { shooter, bullet, slot, live }: live = balas vivas que le quedan al
 -- tirador por delante tras la recámara (con caños independientes, las cargadas).
 -- No se acumula: con una pendiente, el evento lleva already = true.
-function run.free_reload_if_last(_, ctx, events)
+function run.free_reload_if_last(e, ctx, events)
     if ctx.live ~= 0 then return end
     local shooter = ctx.shooter
+    shooter.free_keeps_shots = (e.keep_shots or 0) > 0 or nil
     events[#events + 1] = { type = "bullet_effect", who = shooter.side, bullet = ctx.bullet, effect = "free_reload",
         slot = ctx.slot, already = shooter.free_reload and true or nil }
     shooter.free_reload = true
@@ -330,7 +336,7 @@ M.combo_catalog = {
 
 -- ctx = { shooter, target, bullet } (+ burn_pending: en la intención, el Fuego vecino dispara antes).
 local ready = {}
-function ready.shield_break(_, ctx) return ctx.target.shield > 0 end
+function ready.shield_break(_, ctx) return ctx.target.shield + (ctx.target.barrel or 0) > 0 end
 function ready.pointer_skip(_, ctx) return not ctx.shooter.barrels end
 function ready.burn_turns(c, ctx)
     local b = ctx.target.burn_turns
@@ -362,8 +368,9 @@ function on_resolve.fuse_turns(c) return c.fuse_turns, nil end
 function on_resolve.on_reload(_, id) return nil, id end
 function on_resolve.shield_break(_, _, ctx, events)
     events[#events + 1] = { type = "shield_break", who = ctx.shooter.side, target = ctx.target.side,
-        amount = ctx.target.shield }
+        amount = ctx.target.shield + (ctx.target.barrel or 0) }
     ctx.target.shield = 0
+    ctx.target.barrel = 0 -- el Nudo pone a 0 los dos (Spec 016 R7.4)
 end
 function on_resolve.burn_turns(c, id, ctx, events)
     local tg = ctx.target

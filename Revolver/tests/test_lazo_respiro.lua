@@ -180,7 +180,7 @@ function S.test_el_bot_valora_el_lazo_por_su_dano_con_el_rival_suelto()
     local d = duel(rep("lazo", 6))
     t.eq(Bot.duel_value(d, "lazo"), Bot.value("lazo"))
     d.rival.lasso_free = true
-    t.eq(Bot.duel_value(d, "lazo"), Bot.value("plomo") * 2 / 4, "solo su daño (2 frente a los 4 del Plomo)")
+    t.eq(Bot.duel_value(d, "lazo"), Bot.value("plomo") * 2 / 3, "solo su daño (2 frente a los 3 del Plomo)")
     t.eq(Bot.duel_value(d, "plomo"), Bot.value("plomo"), "las demás no cambian")
 end
 

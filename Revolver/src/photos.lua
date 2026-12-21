@@ -72,7 +72,7 @@ local function check(p)
 
     local b = p.bandolier
     if type(b) ~= "table" or type(b.bullets) ~= "table" or not is_count(b.max) or b.max < 1
-        or b.max > Balance.bandolier_max or #b.bullets > b.max then
+        or b.max > Balance.bandolier_max + (w.bandolier_max_mod or 0) or #b.bullets > b.max then
         return nil, "cartuchera no válida"
     end
     local left, bullets = {}, {}

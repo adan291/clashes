@@ -20,9 +20,10 @@
 --               { rob = true, discards = { pos, ... } }  pierde rob_cost de salud (sin bajar de 1)
 --               y coge las 3; discards = las que salen, exactamente las que no caben (D-025).
 --   saloon:     { heal = true }  cura heal sin pasar del máximo.
---               { bonus = bullet_id }  paga cost de salud (debe quedar en 1 o más) y esa bala hace
---               +bonus en el duelo siguiente (run.bonus_next_duel; lo aplica Duel.new). La bala
---               debe estar en la cartuchera y no estar en saloon.no_bonus.
+--               { bonus = pos }  paga cost de salud (debe quedar en 1 o más) y la bala de esa posición de
+--               la cartuchera hace +bonus en el duelo siguiente (run.bonus_next_duel; Run:bonus_for lo
+--               pasa a Duel.new con la recámara). Va a una sola recámara: la primera de la carga con ese
+--               tipo de bala (Spec 016 R3.2). La bala no puede estar en saloon.no_bonus.
 --   enterrador: { remove = pos }  quita esa bala para siempre si la cartuchera tiene más de min.
 --   armero:     { upgrade = bala, pay_bullet = pos } o { upgrade = bala, pay_hp = true }  mejora esa bala
 --               (Balance.events.armero.upgrades) hasta el final de la partida y paga una bala de la
@@ -212,14 +213,18 @@ function apply.saloon(run, ev, choice)
         run.hp = math.min(Health.max(run), run.hp + cfg.heal)
         return true
     end
-    local id = choice.bonus
-    if type(id) ~= "string" or run.bandolier:count(id) == 0 then return nil, "bala que no está en la cartuchera" end
+    local pos = choice.bonus
+    if not is_int(pos, 1, run.bandolier:size()) then return nil, "bala que no está en la cartuchera" end
+    local id = run.bandolier:list()[pos]
     for _, no in ipairs(cfg.no_bonus) do
         if id == no then return nil, "esa bala no tiene número al que sumar" end
     end
     if run.hp - cfg.cost < 1 then return nil, "no te queda salud para pagar" end
     run.hp = run.hp - cfg.cost
-    run.bonus_next_duel = { bullet_id = id, amount = cfg.bonus }
+    -- Copia concreta (tarea 11): la marca va en la cartuchera y sigue a esa copia; bonus_next_duel.copy
+    -- avisa de que, si la copia sale de la cartuchera, el bonus se pierde.
+    run.bandolier:set_mark(pos)
+    run.bonus_next_duel = { bullet_id = id, amount = cfg.bonus, copy = true }
     return true
 end
 

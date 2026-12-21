@@ -94,8 +94,9 @@ end
 function S.test_plata_a_la_base_no_al_bonus()
     local d = duel({ "plata" }, weapon(-1))
     local e = Effects.find("plata", "damage")
-    local ev = damage(Duel.resolve_shot(d.player, d.rival, "plata", 1, 2), "rival")
-    local bonus = math.min(e.per_dead * 2, e.max_bonus)
+    d.player.shots_since_reload = 2
+    local ev = damage(Duel.resolve_shot(d.player, d.rival, "plata", 1), "rival")
+    local bonus = math.min(e.per_shot * 2, e.max_bonus)
     t.eq(ev[1].parts.plata, bonus, "el bonus no cambia")
     t.eq(ev[1].amount, math.max(1, e.amount - 1) + bonus)
 end

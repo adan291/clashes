@@ -186,20 +186,24 @@ function S.test_saloon_curar_o_bonus()
 
     local b = at_event("saloon")
     b.hp = 8
-    rejected(b, { bonus = "plata" }, "bala que no tiene")
+    rejected(b, { bonus = b.bandolier:size() + 1 }, "posición fuera de la cartuchera")
+    rejected(b, { bonus = 0 }, "posición 0")
+    rejected(b, { bonus = 1.5 }, "posición con decimales")
+    rejected(b, { bonus = "plomo" }, "un id ya no vale: se elige la posición")
     b.bandolier:add("esquiva")
-    rejected(b, { bonus = "esquiva" }, "Esquiva no tiene número")
-    rejected(b, { bonus = 3 }, "id no válido")
-    t.truthy(b:choose_event({ bonus = "plomo" }))
+    rejected(b, { bonus = b.bandolier:size() }, "Esquiva no tiene número")
+    t.truthy(b:choose_event({ bonus = 2 }))
     t.eq(b.hp, 8 - Cfg.saloon.cost)
     t.eq(b.bonus_next_duel.bullet_id, "plomo")
+    t.eq(b.bandolier.mark, 2, "la marca va a esa copia de la cartuchera")
     t.eq(b.bonus_next_duel.amount, Cfg.saloon.bonus)
+    t.eq(Cfg.saloon.bonus, 3, "Spec 016 R3.1: +3")
 
     local poor = at_event("saloon")
     poor.hp = Cfg.saloon.cost
-    rejected(poor, { bonus = "plomo" }, "el pago dejaría la salud en 0")
+    rejected(poor, { bonus = 1 }, "el pago dejaría la salud en 0")
     poor.hp = Cfg.saloon.cost + 1
-    t.truthy(poor:choose_event({ bonus = "plomo" }), "queda en 1")
+    t.truthy(poor:choose_event({ bonus = 1 }), "queda en 1")
     t.eq(poor.hp, 1)
 end
 
@@ -213,16 +217,133 @@ function S.test_bonus_del_saloon_en_el_duelo_siguiente()
             if e.type == "damage" and e.target == "rival" then return e.amount end
         end
     end
-    t.eq(first_hit(nil), 4)
-    t.eq(first_hit({ bullet_id = "plomo", amount = 2 }), 6, "+2 a la bala elegida")
-    t.eq(first_hit({ bullet_id = "fuego", amount = 2 }), 4, "otra bala no cambia")
+    t.eq(first_hit(nil), 3)
+    t.eq(first_hit({ bullet_id = "plomo", amount = 3 }), 6, "+3 a la bala elegida (sin recámara: todas, datos viejos)")
+    t.eq(first_hit({ bullet_id = "fuego", amount = 3 }), 3, "otra bala no cambia")
 
     local run = at_event("saloon")
-    t.truthy(run:choose_event({ bonus = "plomo" }))
+    t.truthy(run:choose_event({ bonus = 1 }))
     run:skip_reward()
     run:close_and_spin()
     t.eq(run.duel.player.bonus.bullet_id, "plomo", "el duelo recibe el bonus")
+    t.eq(run.duel.player.bonus.slot, 1, "en la primera recámara con Plomo")
     t.eq(run.bonus_next_duel, nil, "se gasta en ese duelo")
+end
+
+-- Spec 016 R3.2: el bonus va a una sola recámara, no a todas las de ese tipo.
+function S.test_el_bonus_del_saloon_solo_va_a_una_recamara()
+    local plomos = { "plomo", "plomo", "plomo", "plomo", "plomo", "plomo" }
+    local rival = { name = "R", hp = 100, bullets = { false, false, false, false, false, false } }
+    for slot = 1, 6 do
+        local hits = {}
+        for k = 1, 6 do
+            local d = Duel.new({ name = "J", hp = 20, bullets = plomos, bonus = { bullet_id = "plomo", amount = 3, slot = slot } }, rival, 1)
+            d.player.cylinder.pointer = k
+            for _, e in ipairs(d:player_fire()) do
+                if e.type == "damage" and e.target == "rival" then hits[k] = e.amount end
+            end
+        end
+        for k = 1, 6 do t.eq(hits[k], k == slot and 6 or 3, "bonus en la " .. slot .. ", dispara la " .. k) end
+    end
+    -- el registro lo dice solo en la recámara con bonus
+    local Text = require("src.ui.text")
+    local function line(k)
+        local d = Duel.new({ name = "J", hp = 20, bullets = plomos, bonus = { bullet_id = "plomo", amount = 3, slot = 2 } }, rival, 1)
+        d.player.cylinder.pointer = k
+        return Text.describe(d:player_fire(), { player = "J", rival = "R" })[1]
+    end
+    t.truthy(line(2):find("(+3 Saloon)", 1, true), line(2))
+    t.eq(line(3):find("Saloon", 1, true), nil, "otra recámara: sin Saloon")
+end
+
+-- La recámara sale de la carga cerrada: la de la copia marcada; sin esa copia en el tambor, ninguna.
+function S.test_el_saloon_sigue_la_bala_elegida_hasta_la_carga()
+    local run = at_event("saloon")
+    t.truthy(run:choose_event({ bonus = 2 })) -- un Plomo
+    run:skip_reward()
+    t.eq(run:bonus_for({ "fogueo", false, "plomo", "plomo", "plomo", "plomo" }, 3).slot, 3)
+    t.eq(run:bonus_for({ false, false, false, "plomo", false, false }, 4).slot, 4)
+    t.eq(run:bonus_for({ "fogueo", false, false, false, false, false }, false).slot, false, "sin esa copia cargada")
+    t.eq(run:bonus_for({ "plomo", "plomo", false, false, false, false }).slot, false, "copia que ya no está: sin bonus")
+    run.load:clear(1); run.load:clear(2); run.load:clear(3); run.load:clear(4); run.load:clear(5); run.load:clear(6)
+    run.load:place(5, "plomo")
+    run:close_and_spin()
+    t.eq(run.duel.player.bonus.slot, 5)
+    t.eq(run.duel.player.bonus.amount, 3)
+    local plain = Run.new("chico", 1)
+    t.eq(plain:bonus_for({ "plomo" }), nil, "sin Saloon no hay bonus")
+end
+
+-- Tarea 11 (R3.2 y R3.4): el +3 sigue a la copia marcada, no a la recámara ni al tipo de bala.
+function S.test_el_saloon_sigue_a_la_copia_marcada()
+    local Loadout = require("src.rules.loadout")
+    local function marked_run()
+        local run = at_event("saloon")
+        local first = run.bandolier:list()
+        local n = 0
+        for _, id in ipairs(first) do if id == "plomo" then n = n + 1 end end
+        t.truthy(n >= 2, "hace falta más de un Plomo")
+        return run
+    end
+    local run = marked_run()
+    local list = run.bandolier:list()
+    local second -- el segundo Plomo de la cartuchera
+    local seen = 0
+    for i, id in ipairs(list) do
+        if id == "plomo" then seen = seen + 1; if seen == 2 then second = i end end
+    end
+    t.truthy(run:choose_event({ bonus = second }))
+    run:skip_reward()
+    t.eq(run.bandolier.mark, second)
+    local lo = run:loadout()
+    for s = 1, 6 do lo:clear(s) end
+    t.truthy(lo:place(2, "plomo"))
+    t.truthy(lo:place(4, "plomo"))
+    t.eq(lo:marked_slot(), 2, "sin elegir, la primera recámara con esa bala")
+    t.truthy(lo:set_marked_slot(4), "el jugador marca la copia de la recámara 4")
+    t.eq(lo:marked_slot(), 4)
+    t.eq(run:bonus_for(lo:bullets(), lo:marked_slot()).slot, 4)
+    t.eq(lo:set_marked_slot(1), false, "una recámara vacía no vale")
+    t.eq(lo:marked_slot(), 4)
+    lo:clear(4)
+    t.eq(lo:marked_slot(), false, "la copia marcada vuelve a la cartuchera")
+    t.truthy(lo:place(4, "plomo"))
+    t.eq(lo:marked_slot(), false, "otra copia en esa recámara no lleva la marca")
+    t.truthy(lo:set_marked_slot(2))
+    run:close_and_spin()
+    t.eq(run.duel.player.bonus.slot, 2, "el duelo lleva el bonus en esa recámara")
+    t.eq(run.actions[#run.actions].mark, 2, "la acción de carga apunta la copia marcada")
+    t.eq(run.bandolier.mark, nil, "la marca se gasta con el duelo")
+    -- la copia marcada fuera del tambor: el bonus no hace nada
+    local out = marked_run()
+    t.truthy(out:choose_event({ bonus = 1 }))
+    out:skip_reward()
+    local lo2 = out:loadout()
+    for s = 1, 6 do lo2:clear(s) end
+    lo2:place(3, "plomo")
+    t.truthy(lo2:set_marked_slot(false))
+    out:close_and_spin()
+    t.eq(out.duel.player.bonus.slot, false)
+end
+
+-- La marca de la cartuchera sigue a su copia al quitar balas y se pierde si esa copia sale.
+function S.test_la_marca_de_la_cartuchera()
+    local B = require("src.rules.bandolier")
+    local b = B.new({ "plomo", "fogueo", "plomo", "fuego" })
+    t.truthy(b:set_mark(3))
+    b:remove(1)
+    t.eq(b.mark, 2, "quitar una anterior la acerca")
+    b:remove(3)
+    t.eq(b.mark, 2, "quitar una posterior no la mueve")
+    local copy = B.from_data(b:to_data())
+    t.eq(copy.mark, 2, "la marca viaja en los datos")
+    t.eq(B.from_data({ bullets = { "plomo" } }).mark, nil, "sin marca (datos viejos)")
+    b:replace(2, "fuego")
+    t.eq(b.mark, nil, "cambiar la copia marcada la pierde")
+    t.truthy(b:set_mark(1))
+    b:remove(1)
+    t.eq(b.mark, nil, "quitar la copia marcada la pierde")
+    t.eq(b:set_mark(9), false, "posición que no existe")
 end
 
 function S.test_enterrador()

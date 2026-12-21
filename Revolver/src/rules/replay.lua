@@ -77,6 +77,8 @@ function apply.load(run, a)
         local id = a.bullets[slot]
         if id then check(lo:place(slot, id), "carga no válida") end
     end
+    -- copia marcada del Saloon (tarea 11); las repeticiones viejas no traen el campo
+    if a.mark ~= nil then check(lo:set_marked_slot(a.mark), "carga no válida") end
     check(run:close_and_spin())
 end
 
@@ -102,6 +104,15 @@ function apply.skip_event(run) run:skip_event() end
 function apply.reward(run, a) run:choose_reward(a.id, a.discard) end
 function apply.skip_reward(run) run:skip_reward() end
 function apply.challenge(run, a) run:challenge(a.photo, a.most_wanted) end
+-- Aplica una acción de la partida (una entrada de run.actions) a `run`; error si no existe o la regla la
+-- rechaza. La racha del modo Al azar la usa para repetir cada duelo (src/rules/azar.lua, Azar.replay); su
+-- acción propia, { t = "pick", index }, es una elección de balas de la racha y no de una partida, y la
+-- aplica Azar.replay.
+function M.apply_action(run, a)
+    local f = type(a) == "table" and type(a.t) == "string" and apply[a.t]
+    if not f then error("acción desconocida", 0) end
+    f(run, a)
+end
 
 -- Resumen que se compara: fase, resultado, racha, salud, estado del generador de la partida y,
 -- con duelo en curso, salud de los dos lados, fase y ganador del duelo.

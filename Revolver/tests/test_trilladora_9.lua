@@ -59,14 +59,17 @@ function S.test_una_rafaga_es_un_turno()
     t.eq(d.player.turns, turns + 1, "turns sube 1 por ráfaga")
     t.eq(d.phase, "player")
 end
--- R1.4 (opción A): con la cartuchera inicial (5 balas en 9 recámaras), ráfaga, turno caliente
+-- R1.4 (opción A): con la cartuchera de antes (5 balas en 9 recámaras), ráfaga, turno caliente
 -- (espera), ráfaga con un clic y recarga obligatoria en el turno caliente, sin espera extra.
 function S.test_secuencia_con_la_cartuchera_inicial()
     local run = Run.new("chico", "gatling", 3)
     local live = 0
     for i = 1, G.capacity do if run.bullets[i] then live = live + 1 end end
-    t.eq(#run.bullets, 9); t.eq(live, 5, "5 balas en 9 recámaras")
-    local d = duel(run.bullets)
+    t.eq(#run.bullets, 9); t.eq(live, 8, "8 balas en 9 recámaras (Spec 016 R8)")
+    -- La secuencia se comprueba con las 5 de antes de start_extra (recámaras 6 a 8 vacías).
+    local five = {}
+    for i = 1, G.capacity do five[i] = i <= 5 and run.bullets[i] or false end
+    local d = duel(five)
     local seq = {}
     -- 1: ráfaga.
     local ev = d:player_fire()

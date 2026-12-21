@@ -17,7 +17,7 @@ M.WEAPON_FIELDS = {
     hold_spin_cost = "number", reload_turns = "number", circular = "boolean", shots_per_fire = "number",
     can_fire_all = "boolean", independent_barrels = "boolean", max_hp_mod = "number", overheat = "boolean",
     max_fuses = "number", lever = "boolean", layout = "string", unlock_streak = "number",
-    damage_mod = "number", damage_mod_name = "string",
+    damage_mod = "number", damage_mod_name = "string", start_extra = "table", bandolier_max_mod = "number",
     name = "string", pro = "string", con = "string",
 }
 M.WEAPON_REQUIRED = { "capacity", "reload_turns", "layout", "name" }
@@ -43,6 +43,7 @@ local function defaults()
         townsfolk = require("src.data.townsfolk"),
         run = require("src.data.run"),
         rarities = require("src.data.rarities"),
+        azar = require("src.data.azar"),
     }
 end
 
@@ -195,12 +196,12 @@ function check_trait(errs, where, trait, data)
                     where, tostring(b))
             end
             local p = trait.pairs[b]
-            if type(p) ~= "table" or not (p.shield or p.damage) then
-                errs[#errs + 1] = string.format("%s: en 'cross_rounds', '%s' necesita 'shield' o 'damage'",
+            if type(p) ~= "table" or not (p.shield or p.barrel or p.damage) then
+                errs[#errs + 1] = string.format("%s: en 'cross_rounds', '%s' necesita 'shield', 'barrel' o 'damage'",
                     where, tostring(b))
             else
                 for _, k in ipairs(sorted_keys(p)) do
-                    if k ~= "shield" and k ~= "damage" then
+                    if k ~= "shield" and k ~= "barrel" and k ~= "damage" then
                         errs[#errs + 1] = string.format("%s: en 'cross_rounds', '%s' no tiene el campo '%s'",
                             where, tostring(b), tostring(k))
                     elseif type(p[k]) ~= "number" then
@@ -266,6 +267,23 @@ local function check_weapons(errs, data)
             end
             if type(w.layout) == "string" and not M.LAYOUTS[w.layout] then
                 errs[#errs + 1] = string.format("%s: 'layout' desconocido '%s'", where, w.layout)
+            end
+            -- Spec 016 R8.2: las balas extra existen y no hay más que huecos extra en la cartuchera.
+            if type(w.start_extra) == "table" then
+                for i, b in ipairs(w.start_extra) do
+                    if type(data.bullets[b]) ~= "table" then
+                        errs[#errs + 1] = string.format("%s: start_extra[%d] nombra la bala '%s', que no existe", where, i, tostring(b))
+                    end
+                end
+                if #w.start_extra > (w.bandolier_max_mod or 0) then
+                    errs[#errs + 1] = where .. ": start_extra tiene más balas que bandolier_max_mod (la cartuchera no cabría)"
+                end
+                if type(w.capacity) == "number" and #w.start_extra > w.capacity then
+                    errs[#errs + 1] = where .. ": start_extra tiene más balas que recámaras"
+                end
+            end
+            if type(w.bandolier_max_mod) == "number" and (w.bandolier_max_mod < 0 or w.bandolier_max_mod % 1 ~= 0) then
+                errs[#errs + 1] = where .. ": 'bandolier_max_mod' tiene que ser un entero de 0 o más"
             end
         end
     end
@@ -425,6 +443,29 @@ local function check_townsfolk(errs, data)
     end
 end
 
+-- Modo Al azar (Spec 017 R8.6): azar.lua.
+local function check_azar(errs, data)
+    local a = data.azar
+    if type(a) ~= "table" then errs[#errs + 1] = "azar.lua: falta la tabla de datos"; return end
+    if type(data.bullets[a.base_bullet]) ~= "table" then
+        errs[#errs + 1] = string.format("azar.lua: base_bullet '%s' no existe en bullets.lua", tostring(a.base_bullet))
+    end
+    if type(a.base_share) ~= "number" or a.base_share <= 0 or a.base_share >= 1 then
+        errs[#errs + 1] = "azar.lua: base_share debe ser un número entre 0 y 1 (sin incluirlos)"
+    end
+    if type(a.reserve) ~= "number" or a.reserve < 0 or a.reserve % 1 ~= 0 then
+        errs[#errs + 1] = "azar.lua: reserve debe ser un entero de 0 o más"
+    end
+    if type(a.max_copies) ~= "number" or a.max_copies < 1 or a.max_copies % 1 ~= 0 then
+        errs[#errs + 1] = "azar.lua: max_copies debe ser un entero de 1 o más"
+    end
+    if a.first_pick ~= "rival" and a.first_pick ~= "player" then
+        errs[#errs + 1] = "azar.lua: first_pick debe ser \"rival\" o \"player\""
+    end
+    if type(a.distinct_characters) ~= "boolean" then
+        errs[#errs + 1] = "azar.lua: distinct_characters debe ser true o false"
+    end
+end
 -- Lista de errores (vacía si todo está bien). data (opcional, para las pruebas): tablas que
 -- sustituyen a las de src/data/ ({ bullets, characters, combos, weapons, rivals, townsfolk, run, rarities });
 -- las que falten se toman de src/data/.
@@ -439,6 +480,7 @@ function M.all(data)
     check_combos(errs, d)
     check_rivals(errs, d)
     check_townsfolk(errs, d)
+    check_azar(errs, d)
     return errs
 end
 

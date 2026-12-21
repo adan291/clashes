@@ -22,8 +22,8 @@
 -- la fase ya es "reward". run.last_event es el último evento salido (no se repite seguido).
 -- El Armero deja run.upgrades (bala -> suma) toda la partida (Duel.new la pasa al combatiente y la foto
 -- la guarda) y, si se paga con salud, run.max_hp_lost (lo resta Health.max).
--- El Saloon deja run.bonus_next_duel = { bullet_id, amount }: entra en el duelo siguiente
--- (Duel.new) y se borra al cerrar su carga.
+-- El Saloon deja run.bonus_next_duel = { bullet_id, amount, copy } y la marca de la copia en
+-- run.bandolier.mark: entra en el duelo siguiente (Duel.new) y se borra al cerrar su carga.
 -- Rival de cada duelo: src/rules/opponents.lua (tramos, jefe cada 5 y salud escalada; R2).
 -- run.opponent = { id, hp, boss, condition } del duelo que se carga o se juega (run.rival_id = su
 -- id); run.next_opponent / run.next_rival_id, el del siguiente mientras dura la recompensa. Tras
@@ -77,15 +77,18 @@ local Health = require("src.rules.health")
 local Daily = require("src.rules.daily")
 local Versions = require("src.data.versions")
 local Incidents = require("src.data.incidents")
+local Armeria = require("src.rules.armeria")
+local BulletData = require("src.data.bullets")
 
 local M = {}
 M.__index = M
 
-local MODES = { pve = true, pvp = true, practice = true, daily = true, camino = true }
+local MODES = { pve = true, pvp = true, practice = true, daily = true, camino = true, azar = true }
 
 -- Registro de acciones (Spec 011 R1.1). run.start = { character, weapon, seed, mode, extra } son los
 -- argumentos de Run.new (copiados) y run.actions la lista de acciones válidas aplicadas, en orden:
---   { t = "load", bullets }               close_and_spin con esa carga
+--   { t = "load", bullets, mark }         close_and_spin con esa carga; mark = recámara de la copia marcada
+--                                         por el Saloon (false = fuera del tambor; sin campo = la primera)
 --   acciones del duelo                    las de src/rules/duel.lua (d.actions es este registro)
 --   { t = "finish" }                      finish_duel
 --   { t = "event", choice } / { t = "skip_event" }
@@ -151,6 +154,8 @@ local function open_event_and_reward(self, count)
     local weights = (self.opponent.boss or self.opponent.most_wanted) and Rarities.boss_weights or nil
     self.reward = Events.draw(count, self.rng, Balance.weapon_pool[self.weapon_id], weights,
         weights and "rara" or nil) -- jefe y Most Wanted: al menos una Rara o mejor (R14, D-172)
+    Armeria.note_bullets(self.seen, self.reward) -- ofrecidas = vistas (Spec 017 R2.2)
+    if self.event then Armeria.note_bullets(self.seen, self.event.offer) end
     self.phase = self.event and "event" or "reward"
 end
 
@@ -170,6 +175,9 @@ end
 --              ofrece Balance.most_wanted_reward_count balas en vez de Balance.reward_count (R4.8).
 --   "daily"    desafío del día (R3.3): racha PvE cuyo duelo 1 trae la condición que sale de la
 --              semilla (Daily.from_seed). Personaje y arma los pasa quien llama (Daily.from_date).
+--   "azar"     un duelo del modo Al azar de La Horca (Spec 017, src/rules/azar.lua): extra = { bandolier, rival =
+--              { name, character, weapon, load }, streak }. Como la práctica (un solo duelo, run.records false), con
+--              la cartuchera de extra.bandolier y el rival armado como una foto. Sin condición, suceso ni recompensa.
 --   "camino"   partida con final (D-122): como "pve", pero al ganar el duelo Balance.camino.duels
 --              (el del jefe final) termina con run.result = "won". Mismo azar que "pve".
 -- run.mode es el modo; run.records es false en la práctica (sin estadísticas ni desbloqueos).
@@ -193,9 +201,33 @@ function M.new(character_id, weapon_id, seed, mode, extra)
     self.weapon_id = weapon_id
     self.weapon = w
     self.hp = Health.max(self) -- salud máxima: la del personaje más el modificador del arma (D-067)
-    self.bandolier = Bandolier.new(c.bandolier)
+    -- Spec 016 R8.2: las balas extra del arma (start_extra) van a la cartuchera y a las primeras recámaras
+    -- vacías de la carga; bandolier_max_mod sube el tope para que no falten huecos.
+    local belt = copy(c.bandolier)
+    for _, id in ipairs(w.start_extra or {}) do belt[#belt + 1] = id end
+    if mode == "azar" then
+        -- Modo Al azar (Spec 017 R6): la cartuchera es la base y las balas elegidas, sin start_extra del arma.
+        local list = extra.bandolier
+        if type(list) ~= "table" or #list == 0 then error("modo azar: falta extra.bandolier", 2) end
+        for _, id in ipairs(list) do
+            if type(id) ~= "string" or not BulletData[id] then error("modo azar: bala desconocida " .. tostring(id), 2) end
+        end
+        belt = copy(list)
+    end
+    self.bandolier = Bandolier.new(belt, Balance.bandolier_max + (w.bandolier_max_mod or 0))
+    -- Lo visto para la Armería (Spec 017 R2): no va en to_data, ni en la foto ni en el registro.
+    self.seen = Armeria.start(Armeria.empty())
+    Armeria.note_bullets(self.seen, self.bandolier:list())
     self.bullets = {}
     for i = 1, self.weapon.capacity do self.bullets[i] = c.bullets[i] or false end
+    for _, id in ipairs(w.start_extra or {}) do
+        for i = 1, self.weapon.capacity do
+            if not self.bullets[i] then self.bullets[i] = id break end
+        end
+    end
+    if mode == "azar" then -- carga propuesta: la cartuchera en orden, en las primeras recámaras
+        for i = 1, self.weapon.capacity do self.bullets[i] = belt[i] or false end
+    end
     self.streak = 0
     self.normal_wins = 0 -- victorias contra rivales que no son jefe (evento seguro, Spec 009 R4.1)
     self.seed = seed -- el desafío del día la usa como clave de la fecha (Spec 007 R3.3)
@@ -211,14 +243,22 @@ function M.new(character_id, weapon_id, seed, mode, extra)
     self.last_condition = nil
     self.condition_state = { gap = 0, seen = {} } -- variedad de condiciones (D-154)
     self.bonus_next_duel = nil
+    self.bandolier:set_mark(nil)
     self.upgrades = {} -- mejoras del Armero (Spec 015 R13): bala -> suma a su daño o escudo, toda la partida
     self.max_hp_lost = 0 -- salud máxima pagada al Armero (Health.max la resta)
     self.mode = mode
-    self.records = mode ~= "practice"
+    self.records = mode ~= "practice" and mode ~= "azar"
+    self.azar_streak = mode == "azar" and (extra.streak or 0) or nil -- racha al azar que se muestra (Spec 017)
     if mode == "practice" then
         local cond = extra.condition
         if cond ~= nil and not Daily.is_condition(cond) then error("condición desconocida: " .. tostring(cond), 2) end
         self.next_opponent = Opponents.fixed(extra.rival, cond)
+        self.next_rival_id = self.next_opponent.id
+    elseif mode == "azar" then
+        -- Modo Al azar (Spec 017 R6): un solo duelo contra el pistolero sorteado, armado como una foto en
+        -- memoria (extra.rival = { name, character, weapon, load }). Sin condición, suceso, evento ni recompensa,
+        -- y sin tirar el generador para decidirlos.
+        self.next_opponent = Opponents.from_photo(extra.rival)
         self.next_rival_id = self.next_opponent.id
     elseif extra.photo ~= nil then
         -- Reto de La Horca (R4.6): el rival del duelo 1 es la foto elegida; sin tiradas del generador.
@@ -252,8 +292,27 @@ end
 -- ¿El duelo que se carga permite suceso? (Spec 012 R2.1): desde el duelo Incidents.from_duel, sin
 -- jefe, sin condición y fuera de práctica. No saca números de run.rng: el sorteo es del duelo.
 function M:incident_allowed()
-    return self.mode ~= "practice" and self:duel_number() >= Incidents.from_duel
+    return self.mode ~= "practice" and self.mode ~= "azar" and self:duel_number() >= Incidents.from_duel
         and not self.opponent.boss and not self.opponent.condition
+end
+
+-- Saloon (Spec 016 R3.2, tarea 11): el bonus va a una sola recámara, la de la copia marcada en la
+-- cartuchera. mark_slot (de Loadout:marked_slot) = esa recámara, false si la copia queda fuera del
+-- tambor; slot = false, y el bonus no hace nada. Sin mark_slot: si el bonus es de una copia
+-- (b.copy) y ya no está, false; si no (datos viejos y pruebas), la primera recámara de `bullets`
+-- con esa bala. nil si no hay bonus.
+function M:bonus_for(bullets, mark_slot)
+    local b = self.bonus_next_duel
+    if not b then return nil end
+    local slot = false
+    if mark_slot ~= nil then
+        slot = mark_slot
+    elseif not b.copy then
+        for i = 1, self.weapon.capacity do
+            if bullets[i] == b.bullet_id then slot = i; break end
+        end
+    end
+    return { pos = self.bandolier.mark, bullet_id = b.bullet_id, amount = b.amount, slot = slot }
 end
 
 -- Cierra la carga y empieza el duelo (Duel.new hace el giro inicial). Devuelve sus eventos.
@@ -264,8 +323,10 @@ function M:close_and_spin()
         return nil, "carga no válida"
     end
     self.bullets = self.load:bullets()
+    local mark_slot = self.load:marked_slot()
     self.load = nil
-    record(self, { t = "load", bullets = copy(self.bullets) })
+    -- mark: recámara de la copia marcada del Saloon (solo con marca; sin el campo, la primera)
+    record(self, { t = "load", bullets = copy(self.bullets), mark = mark_slot })
     local c = self.character
     local def = {
         name = c.name,
@@ -274,15 +335,20 @@ function M:close_and_spin()
         bullets = self.bullets,
         bandolier = self.bandolier:list(),
         trait = c.trait, -- con sus números (src/rules/traits.lua)
-        bonus = self.bonus_next_duel, -- Saloon: { bullet_id, amount } solo en este duelo
+        bonus = self:bonus_for(self.bullets, mark_slot), -- Saloon: { bullet_id, amount, slot } solo en este duelo
         upgrades = copy(self.upgrades), -- Armero: toda la partida
     }
     self.bonus_next_duel = nil
+    self.bandolier:set_mark(nil)
     -- Paso 3 del orden del azar.
     local rival_weapon = Weapons[self.opponent.weapon or Weapons.default]
     local d, events = Duel.new(def, Opponents.definition(self.opponent), self.rng:random(1000000000),
         self.weapon, self.opponent.condition, rival_weapon, self:incident_allowed())
     d.actions = self.actions -- las acciones del duelo van al registro de la partida
+    -- Spec 017 R2.3, R2.4: las armas de los dos lados y los combos de la carga cerrada quedan vistos.
+    Armeria.note_weapon(self.seen, self.weapon_id)
+    Armeria.note_weapon(self.seen, self.opponent.weapon or Weapons.default)
+    Armeria.note_loadout(self.seen, self.bullets, self.weapon)
     self.duel = d
     self.phase = "duel"
     return events
@@ -295,6 +361,7 @@ function M:finish_duel()
         error("el duelo no ha terminado (fase " .. self.phase .. ")", 2)
     end
     record(self, { t = "finish" })
+    Armeria.note_events(self.seen, self.duel.history) -- Spec 017 R2.2: balas y combos de los dos lados
     self.hp = math.max(self.duel.player.hp, 0)
     Stats.add_damage(self.damage_by_bullet, self.duel.history, "player")
     -- La última carga cerrada del duelo (inicial o de recarga) es la propuesta del siguiente (R2.5).
@@ -306,7 +373,7 @@ function M:finish_duel()
         self.result = "lost"
         return
     end
-    if self.mode == "practice" then -- un solo duelo: sin racha, curación, evento ni recompensa
+    if self.mode == "practice" or self.mode == "azar" then -- un solo duelo: sin racha, curación, evento ni recompensa
         self.phase = "over"
         self.result = "won"
         return
@@ -374,6 +441,7 @@ function M:choose_event(choice)
     local ok, why = Events.apply(self, self.event, choice)
     if not ok then return nil, why end
     record(self, logged)
+    Armeria.note_bullets(self.seen, self.bandolier:list()) -- la cartuchera pudo cambiar (Spec 017 R2.2)
     self.event = nil
     self.phase = "reward"
     return true
@@ -413,6 +481,7 @@ function M:choose_reward(bullet_id, discard)
         error("la cartuchera no está llena: no hace falta descartar", 2)
     end
     b:add(bullet_id)
+    Armeria.note_bullets(self.seen, { bullet_id })
     record(self, { t = "reward", id = bullet_id, discard = discard })
     after_reward(self)
 end

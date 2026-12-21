@@ -9,7 +9,7 @@ local M = {}
 M.W, M.H = 640, 360
 
 -- Escala y desplazamiento para centrar el lienzo sin deformarlo (Spec 015 R9.2 y R9.4).
--- pixel (por defecto, la opción "Píxel exacto"): la escala entera más grande que cabe (mínimo 1);
+-- pixel (la opción "Píxel exacto", no por defecto desde la petición del 2K): la escala entera más grande que cabe (mínimo 1);
 -- si no, la escala libre que cabe, con bandas negras donde sobre.
 function M.layout(win_w, win_h, pixel)
     if pixel == nil then pixel = Settings.get("pixel_exact") end

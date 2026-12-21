@@ -135,9 +135,11 @@ local function make_fighter(side, def, weapon)
         dodge = false, -- Esquiva pendiente: anula el siguiente daño (D-048)
         lassoed = false, -- Lazo: su siguiente disparo es clic y gasta la bala (D-048)
         lasso_free = false, -- Respiro (Spec 015 R1.3, D-166): un Lazo le hizo clic; el siguiente no le sujeta
-        bonus = def.bonus, -- Saloon (Spec 004 R4, D-050): { bullet_id, amount } o nil
+        bonus = def.bonus, -- Saloon (Spec 004 R4, D-050): { bullet_id, amount, slot } o nil (slot: una recámara, Spec 016 R3)
         upgrades = def.upgrades, -- Armero (Spec 015 R13): bala -> suma a su daño o escudo, o nil
         free_reload = false, -- Cierre (Spec 012 R5): la siguiente recarga no cuesta el turno
+        barrel = 0, -- Barril de Juana (Spec 016 R7): escudo que dura entre turnos y se pierde al recargar
+        shots_since_reload = 0, -- impactos propios desde la última recarga (Plata, Spec 016 R5); a 0 al cerrar una recarga
         spun = false, -- giró de forma voluntaria en este turno y aún no ha disparado (Trébol)
         hot = false, -- calentón (Spec 013 R1.3): su turno propio siguiente es caliente
         lever_used = false, -- ya usó la palanca en este turno (Spec 013 R4.1)
@@ -419,6 +421,14 @@ local function apply_combo(events, shooter, target, bullet, slot, volley)
     return Effects.run_combo(id, c, ctx, events)
 end
 
+-- Saloon (Spec 016 R3.2): lo que suma el bonus a la bala de esa recámara, o nil. Con slot (una recámara)
+-- solo la suya; sin slot (datos viejos y pruebas), todas las de esa bala.
+function M.saloon_amount(bonus, bullet, slot)
+    if not (bullet and bonus and bonus.bullet_id == bullet) then return nil end
+    if bonus.slot ~= nil and bonus.slot ~= slot then return nil end
+    return bonus.amount
+end
+
 -- volley_of (opcional, 1 por defecto): recámaras del disparo del que forma parte; Postas hace sus 3
 -- impactos con 2 o más, también en cada resolución de El Chico (Spec 012 R5.4).
 -- volley (opcional): { [recámara] = true } de las del disparo en curso si tiene 2 o más (Mecha
@@ -436,7 +446,7 @@ function M.resolve_shot(shooter, target, bullet, slot, dead_slots, volley_of, vo
     shooter.last_fired = bullet
     -- Saloon (D-050): la bala elegida suma bonus.amount a su número en cada resolución, como la
     -- cadena (ctx.extra), también en la segunda de El Chico.
-    local saloon = bullet and shooter.bonus and shooter.bonus.bullet_id == bullet and shooter.bonus.amount or nil
+    local saloon = M.saloon_amount(shooter.bonus, bullet, slot)
     if saloon then extra = (extra or 0) + saloon end
     resolve_bullet(events, bullet, shooter, target, dead_slots, extra, fuse_turns, volley_of, countdown)
     Traits.cross(events, bullet, shooter, target, slot)
@@ -695,7 +705,11 @@ function M:forced_reload_threshold()
     local p = self.player
     if not p.cylinder.circular then return 0 end
     local cap = math.max(p.cylinder:size() - 2, 0)
-    return math.min(Traits.forced_reload_at(p), cap)
+    local at = Traits.forced_reload_at(p)
+    -- Spec 016 tarea 12 (D-193, propuesta 1): con un arma de ráfaga también salta con menos balas
+    -- vivas que las que dispara cada disparo (shots_per_fire - 1 o menos). Con 1 por disparo, igual.
+    if at > 0 then at = math.max(at, (self.player_weapon.shots_per_fire or 1) - 1) end
+    return math.min(at, cap)
 end
 
 -- Balas vivas del jugador que cuentan para la recarga obligatoria (las mismas de must_reload).
@@ -873,10 +887,14 @@ end
 -- free_reload_if_last } (Cierre pendiente) o { turns = N } (turnos propios que pierde: reload_turns del arma, mínimo 1).
 function M:reload_cost()
     local p = self.player
-    if p.hot then return { hot = true } end -- usa el turno caliente y no cuesta el siguiente (R1.3)
-    if Traits.free_forced_reload(p) and self:must_reload() then return { free = "trait" } end
-    if p.free_reload then return { free = Effects.bullet_with("free_reload_if_last") } end
-    return { turns = math.max(self.player_weapon.reload_turns or 1, 1) }
+    local cost
+    if p.hot then cost = { hot = true } -- usa el turno caliente y no cuesta el siguiente (R1.3)
+    elseif Traits.free_forced_reload(p) and self:must_reload() then cost = { free = "trait" }
+    elseif p.free_reload then cost = { free = Effects.bullet_with("free_reload_if_last") }
+    else cost = { turns = math.max(self.player_weapon.reload_turns or 1, 1) } end
+    -- Barril de Juana (Spec 016 R7.6): recargar lo pierde; el botón avisa.
+    if (p.barrel or 0) > 0 then cost.barrel = p.barrel end
+    return cost
 end
 function M:is_reloading()
     return self.phase == "reload"
@@ -995,14 +1013,27 @@ function M:player_reload_close(load, opts)
     -- Cierre (Spec 012 R5): la recarga pendiente se gasta en esta, aunque La Viuda ya no pierda el
     -- turno (entonces no añade nada y el evento no lleva free).
     local free = p.free_reload and not keep and not hot
+    -- Spec 016 R5.4: la recarga pone a 0 los disparos de la Plata, salvo la gratis del Cierre (Cuenta larga, R6.2).
+    local kept_shots
+    if free and p.free_keeps_shots then
+        kept_shots = p.shots_since_reload > 0 and p.shots_since_reload or nil
+    else
+        p.shots_since_reload = 0
+    end
     p.free_reload = false
+    p.free_keeps_shots = nil
     local next_phase = (keep or free) and "player" or "rival"
     -- Recarga de varios turnos (D-067): el rival actúa los siguientes sin que el jugador pueda hacerlo.
     -- La Viuda recargando de forma obligatoria sigue su turno y no pierde ninguno.
     p.reload_wait = (keep or free or hot) and 0 or math.max((self.player_weapon.reload_turns or 1) - 1, 0)
     if keep then p.threshold_reloaded = true end
     push(self, events, { type = "reload", who = "player", bullets = copy, forced = self.reload_forced,
-        live_left = live_left > 0 and live_left or nil, free = free or nil, hot = hot or nil })
+        live_left = live_left > 0 and live_left or nil, free = free or nil, hot = hot or nil, kept_shots = kept_shots })
+    -- Barril de Juana (Spec 016 R7.2): se pierde entero al cerrar cualquier recarga.
+    if p.barrel > 0 then
+        push(self, events, { type = "barrel_lost", target = "player", amount = p.barrel })
+        p.barrel = 0
+    end
     self.reload_forced = nil
     self.phase = next_phase
     if trait_hold then
@@ -1424,12 +1455,23 @@ local function rival_reload(self, events)
     local hot = r.hot
     r.hot = false
     local free = r.free_reload and not hot
+    local kept_shots -- Spec 016 R5.4 y R6.2: como el jugador
+    if free and r.free_keeps_shots then
+        kept_shots = r.shots_since_reload > 0 and r.shots_since_reload or nil
+    else
+        r.shots_since_reload = 0
+    end
     r.free_reload = false
+    r.free_keeps_shots = nil
     r.reload_wait = (free or hot) and 0 or math.max((self.rival_weapon.reload_turns or 1) - 1, 0)
     local ev_bullets = {}
     for i, id in ipairs(copy) do ev_bullets[i] = id end
     push(self, events, { type = "reload", who = "rival", bullets = ev_bullets, forced = true, free = free or nil,
-        hot = hot or nil })
+        hot = hot or nil, kept_shots = kept_shots })
+    if r.barrel > 0 then -- Barril (Spec 016 R7.2)
+        push(self, events, { type = "barrel_lost", target = "rival", amount = r.barrel })
+        r.barrel = 0
+    end
     if self.rival_weapon.spin_on_reload then
         push(self, events, { type = "spin", who = "rival", slot = r.cylinder:spin(self.rng), reload = true })
     end

@@ -475,4 +475,34 @@ function S.test_entrar_dos_veces_con_el_modulo_como_pantalla()
 end
 -- Mecánica con las cargas de antes del bloque D (tests/fixtures.lua, D-123).
 S.FIXTURE = "legacy_characters"
+-- Spec 016 tarea 11: el +3 del Saloon sigue a la copia marcada de la cartuchera al moverla en la carga.
+function S.test_el_saloon_marca_la_copia_en_la_carga()
+    local run = Run.new("chico", 1)
+    local list = run.bandolier:list()
+    local plomos = {}
+    for p, id in ipairs(list) do if id == "plomo" then plomos[#plomos + 1] = p end end
+    assert(#plomos >= 2, "hacen falta dos Plomo")
+    local pos = plomos[2]
+    run.bandolier:set_mark(pos)
+    run.bonus_next_duel = { bullet_id = "plomo", amount = 3, copy = true }
+    local v = setmetatable({}, { __index = LoadView })
+    v:enter(run, 1)
+    t.eq(v:mark_pos(), pos)
+    -- la carga inicial pone la copia marcada en la primera recámara con Plomo
+    local first
+    for s, id in ipairs(v.load:bullets()) do if id == "plomo" then first = s; break end end
+    t.eq(v.from[first], pos, "la copia marcada ocupa esa recámara")
+    t.eq(v:drum_tags()[first], "+3")
+    -- se la saca y entra la otra copia: el +3 desaparece del tambor
+    v:take(first)
+    t.eq(v.load:marked_slot(), false)
+    v:put(first, plomos[1] == pos and plomos[2] or plomos[1])
+    t.truthy(not v:drum_tags()[first], "la otra copia no lleva el +3")
+    -- la copia marcada entra en otra recámara: el +3 va con ella
+    v:take(first)
+    local other = v:first_free()
+    v:put(other, pos)
+    t.eq(v:drum_tags()[other], "+3", "el +3 sigue a la copia")
+    t.eq(v.load:marked_slot(), other)
+end
 return S

@@ -10,7 +10,7 @@ M.TEXT = "¿Abandonar la partida?"
 
 -- Pantalla a la que se vuelve al abandonar, con sus argumentos: devuelve módulo y semilla.
 function M.destination(run, seed)
-    if run and run.mode == "pvp" then return require("src.ui.horca_view"), seed + 1 end
+    if run and (run.mode == "pvp" or run.mode == "azar") then return require("src.ui.horca_view"), seed + 1 end
     return require("src.ui.polvorin_view"), seed + 1
 end
 

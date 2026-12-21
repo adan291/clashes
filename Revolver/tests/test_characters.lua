@@ -47,7 +47,7 @@ end
 
 function S.test_personajes_segun_diseno()
     local chico, tahur = Characters.chico, Characters.tahur
-    t.eq(chico.name, "El Chico"); t.eq(chico.hp, 40); t.eq(chico.trait.kind, "double_first_slot") -- D-123; x2 Spec 014
+    t.eq(chico.name, "El Chico"); t.eq(chico.hp, 36); t.eq(chico.trait.kind, "double_first_slot") -- D-123; x2 Spec 014; Spec 016 R9: 40 -> 36
     t.truthy(same_list(chico.bullets, { "plomo", "plomo", "fogueo", "plomo", "plomo", false }), "tambor del Chico")
     t.truthy(same_list(chico.bandolier, { "plomo", "plomo", "plomo", "plomo", "fogueo" }), "cartuchera del Chico")
     t.eq(tahur.name, "El Tahúr"); t.eq(tahur.hp, 42); t.eq(tahur.trait.kind, "choose_spin") -- D-052, D-123; x2 Spec 014
@@ -122,8 +122,8 @@ function S.test_chico_recamara_1_dispara_dos_veces()
     local ev = d:player_fire()
     t.eq(count(ev, "fire"), 1, "un solo disparo")
     t.eq(count(ev, "trait", { who = "player", trait = "double_first_slot", slot = 1 }), 1)
-    t.eq(count(ev, "damage", { target = "rival", amount = 4, bullet = "plomo" }), 2)
-    t.eq(d.rival.hp, 12)
+    t.eq(count(ev, "damage", { target = "rival", amount = 3, bullet = "plomo" }), 2)
+    t.eq(d.rival.hp, 14)
     t.eq(d.player.cylinder.pointer, 2, "el puntero avanza una sola vez")
     -- El evento del rasgo va entre las dos resoluciones.
     t.eq(ev[2].type, "damage"); t.eq(ev[3].type, "trait"); t.eq(ev[4].type, "damage")
@@ -134,7 +134,7 @@ function S.test_chico_otras_recamaras_disparan_una_vez()
     d.player.cylinder.pointer = 2
     local ev = d:player_fire()
     t.eq(count(ev, "trait"), 0)
-    t.eq(d.rival.hp, 16)
+    t.eq(d.rival.hp, 17)
 end
 
 function S.test_chico_rebote_en_recamara_1_aprovecha_su_propio_bonus()
@@ -185,17 +185,17 @@ function S.test_chico_las_dos_resoluciones_salen_de_una_bala()
     t.truthy(not d.player.cylinder:is_spent(2))
 end
 
-function S.test_chico_plata_en_recamara_1_misma_cuenta_y_tope()
-    -- 1 vacía + 2 gastadas = +6 en las dos resoluciones (la 1 no cuenta: aún no está gastada).
+function S.test_chico_plata_en_recamara_1_la_segunda_resolucion_cuenta_la_primera()
+    -- Spec 016 R5: la primera resolución hace 2 (0 disparos) y cuenta 1; la segunda hace 2 +1.
     local d = chico_duel({ "plata", "plomo", "plomo", "plomo", "plomo" })
-    d.player.cylinder:spend(2); d.player.cylinder:spend(3)
     d:player_fire()
-    t.eq(d.rival.hp, 20 - 8 - 8)
+    t.eq(d.rival.hp, 20 - 2 - 3)
+    t.eq(d.player.shots_since_reload, 2)
     t.truthy(d.player.cylinder:is_spent(1))
 end
 
 function S.test_chico_no_resuelve_la_segunda_si_el_rival_cae()
-    local d = chico_duel({ "plomo" }, EMPTY, 4)
+    local d = chico_duel({ "plomo" }, EMPTY, 3)
     local ev = d:player_fire()
     t.eq(count(ev, "damage"), 1)
     t.eq(count(ev, "trait"), 0)
@@ -209,7 +209,7 @@ function S.test_rasgo_del_chico_es_solo_suyo()
     d.rival.cylinder.pointer = 1
     d:player_fire()
     d:rival_turn()
-    t.eq(d.player.hp, 16, "un rival sin rasgo dispara una vez")
+    t.eq(d.player.hp, 17, "un rival sin rasgo dispara una vez")
 end
 
 -- El Tahúr

@@ -264,7 +264,7 @@ local function has_load(fighter)
 end
 
 local function fighter_state(f)
-    return { hp = f.hp, max_hp = f.max_hp, shield = f.shield, burn = f.burn_turns, fuses = #f.fuses,
+    return { hp = f.hp, max_hp = f.max_hp, shield = f.shield, barrel = f.barrel, burn = f.burn_turns, fuses = #f.fuses,
         dodge = f.dodge, lassoed = f.lassoed, size = f.cylinder:size(), wait = f.reload_wait }
 end
 

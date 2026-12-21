@@ -4,7 +4,13 @@
 -- Fuera de src/rules/ porque usa love.filesystem. Las reglas del duelo no lo conocen.
 --
 -- Formato propio de texto, una clave por línea, sin ejecutar nada del archivo.
--- Versión 4 (la que se escribe, Spec 013 R6.1):
+-- Versión 5 (la que se escribe, Spec 017 R4): como la 4 y además lo visto en la Armería y la mejor racha al azar:
+--   version=5
+--   seenbullet.plata=1      bala vista (también seenweapon.<arma>=1 y seencombo.<combo>=1)
+--   azar.best=3             mejor racha del modo Al azar (solo si es mayor que 0)
+--   Un id con formato válido que ya no existe en los datos se conserva; cualquier otra línea no válida
+--   invalida el archivo entero, como siempre.
+-- Versión 4 (solo se lee y se migra al guardar; la migración de lo visto es Armeria.migrated):
 --   version=4
 --   best.chico=5            mejor racha del personaje
 --   unlocked.hat_bombin=1   aspecto desbloqueado
@@ -27,10 +33,11 @@
 local Settings = require("src.settings")
 local Options = require("src.data.options")
 local Characters = require("src.data.characters")
+local Armeria = require("src.rules.armeria")
 
 local M = {}
 
-M.VERSION = 4
+M.VERSION = 5
 M.DEFAULT_FILE = "best.txt"
 
 local file = M.DEFAULT_FILE
@@ -56,7 +63,7 @@ end
 
 local function empty_progress()
     return { best = {}, unlocked = {}, equipped = {}, last = {}, name = nil, options = Settings.defaults(),
-        stats = {}, pvp_best = 0, daily = {} }
+        stats = {}, pvp_best = 0, daily = {}, seen = Armeria.empty(), azar_best = 0 }
 end
 M.empty_progress = empty_progress
 
@@ -116,7 +123,7 @@ local function parse(text)
                 if not version then
                     if key ~= "version" then return nil end
                     version = tonumber(value)
-                    if version ~= 1 and version ~= 2 and version ~= 3 and version ~= 4 then return nil end
+                    if version ~= 1 and version ~= 2 and version ~= 3 and version ~= 4 and version ~= 5 then return nil end
                 else
                     if key == "version" or seen[key] then return nil end
                     seen[key] = true
@@ -155,6 +162,13 @@ local function parse(text)
                         local n = parse_count(value)
                         if not n then return nil end
                         progress[group][name] = n
+                    elseif (group == "seenbullet" or group == "seenweapon" or group == "seencombo") and version >= 5 then
+                        if value ~= "1" then return nil end
+                        progress.seen[group:sub(5)][name] = true -- bullet, weapon o combo
+                    elseif group == "azar" and name == "best" and version >= 5 then
+                        local n = parse_count(value)
+                        if not n then return nil end
+                        progress.azar_best = n
                     elseif group == "pvp" and name == "best" and version >= 3 then
                         local n = parse_count(value)
                         if not n then return nil end
@@ -167,6 +181,8 @@ local function parse(text)
         end
     end
     if not version then return nil end
+    -- Spec 017 R4.3: quien ya jugó antes de la Armería no la encuentra vacía.
+    if version < 5 then progress.seen = Armeria.migrated(progress) end
     if next(common) then
         for _, id in ipairs(all_characters()) do
             local t = {}
@@ -203,6 +219,10 @@ local function serialize(p)
     for _, id in ipairs(sorted_keys(p.stats)) do add("stats." .. id .. "=" .. string.format("%d", p.stats[id])) end
     if p.pvp_best > 0 then add("pvp.best=" .. string.format("%d", p.pvp_best)) end
     for _, id in ipairs(sorted_keys(p.daily)) do add("daily." .. id .. "=" .. string.format("%d", p.daily[id])) end
+    for _, kind in ipairs(Armeria.KINDS) do
+        for _, id in ipairs(sorted_keys(p.seen[kind])) do add("seen" .. kind .. "." .. id .. "=1") end
+    end
+    if p.azar_best > 0 then add("azar.best=" .. string.format("%d", p.azar_best)) end
     return table.concat(lines, "\n") .. "\n"
 end
 
@@ -224,7 +244,7 @@ local function check_counts(t, what)
     return out
 end
 
--- Escribe el progreso completo en versión 4. Los campos que faltan en `progress` (nil) se toman
+-- Escribe el progreso completo en versión 5. Los campos que faltan en `progress` (nil) se toman
 -- del archivo actual, así que nadie borra sin querer el nombre o las opciones.
 -- true si escribió; en fallo, false y motivo.
 function M.save_progress(progress)
@@ -262,6 +282,14 @@ function M.save_progress(progress)
     p.daily = check_counts(from("daily"), "desafío")
     p.pvp_best = from("pvp_best") or 0
     assert(valid_count(p.pvp_best), "save_progress: racha PvP no válida: " .. tostring(p.pvp_best))
+    for _, kind in ipairs(Armeria.KINDS) do
+        for id, on in pairs((from("seen") or {})[kind] or {}) do
+            assert(valid_id(id), "save_progress: entrada vista no válida: " .. tostring(id))
+            if on then p.seen[kind][id] = true end
+        end
+    end
+    p.azar_best = from("azar_best") or 0
+    assert(valid_count(p.azar_best), "save_progress: racha al azar no válida: " .. tostring(p.azar_best))
     local ok, err = love.filesystem.write(file, serialize(p))
     if not ok then return false, tostring(err) end
     return true

@@ -63,6 +63,9 @@ function M:summary()
     if run.mode == "practice" and run.result == "won" then
         return "HAS GANADO", "Has vencido a " .. rival .. " en la práctica."
     end
+    if run.mode == "azar" then
+        return "HAS PERDIDO", rival .. " te ha ganado. Racha al azar: " .. duels(run.azar_streak or 0) .. "."
+    end
     if run.mode == "camino" then
         local total = require("src.data.run").camino.duels
         if run.result == "won" then
@@ -79,7 +82,10 @@ function M:stats_lines()
     local run = self.run
     local streak = "Racha: " .. duels(run.streak) .. "."
     local best
-    if run.mode == "pvp" then
+    if run.mode == "azar" then
+        streak = "Racha al azar: " .. duels(run.azar_streak or 0) .. "."
+        best = self.new_best and "NUEVA MEJOR RACHA AL AZAR." or ("Mejor racha al azar: " .. duels(self.best) .. ".")
+    elseif run.mode == "pvp" then
         best = self.new_best and "NUEVA MEJOR RACHA PvP." or ("Mejor racha PvP: " .. duels(self.best) .. ".")
     elseif self.new_best then
         best = "NUEVA MEJOR RACHA de " .. run.character.name .. "."
@@ -100,7 +106,7 @@ function M:buttons()
 end
 
 M.AGAIN = { pve = "[Espacio] Otra partida", pvp = "[Espacio] Volver a La Horca",
-    practice = "[Espacio] Otra práctica", daily = "[Espacio] Volver al Polvorín", camino = "[Espacio] Otra partida" }
+    practice = "[Espacio] Otra práctica", azar = "[Espacio] Otra racha al azar", daily = "[Espacio] Volver al Polvorín", camino = "[Espacio] Otra partida" }
 
 -- Otra partida en el mismo modo (Spec 007 R3.1); el desafío del día vuelve al Polvorín.
 function M:again()
@@ -108,6 +114,9 @@ function M:again()
     local mode = self.run.mode or "pve"
     if mode == "daily" then
         return Screens.switch(require("src.ui.polvorin_view"), self.seed + 1)
+    end
+    if mode == "azar" then -- una racha nueva, con otro sorteo
+        return Screens.switch(require("src.ui.azar_view"), self.seed + 1)
     end
     if mode == "pvp" then -- la derrota reinicia la racha PvP: se vuelve a la sala sin partida
         return Screens.switch(require("src.ui.horca_view"), self.seed + 1)

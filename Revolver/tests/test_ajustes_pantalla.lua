@@ -38,11 +38,11 @@ end
 function S.test_la_opcion_decide_la_escala_por_defecto()
     Settings.current = nil
     local sc = Canvas.layout(1366, 768)
-    t.eq(sc, 2, "Píxel exacto por defecto")
-    Settings.current = Settings.normalize({ pixel_exact = false })
+    t.truthy(sc > 2 and sc < 2.2, "libre por defecto: " .. sc)
+    Settings.current = Settings.normalize({ pixel_exact = true })
     sc = Canvas.layout(1366, 768)
     Settings.current = nil
-    t.truthy(sc > 2 and sc < 2.2, "libre: " .. sc)
+    t.eq(sc, 2, "Píxel exacto: escala entera")
 end
 
 -- Ratón -------------------------------------------------------------------------------------------
@@ -99,6 +99,7 @@ function S.test_clic_en_las_bandas_no_llega_a_la_pantalla()
     local screen = { mousepressed = function(_, x, y, b) hits[#hits + 1] = { x, y, b } end }
     Screens.push(screen)
     Canvas.test_window = { w = 1366, h = 768 }
+    Settings.current = Settings.normalize({ pixel_exact = true }) -- con bandas en los cuatro lados
     local ok, err = pcall(function()
         Screens.mousepressed(10, 300, 1)  -- banda izquierda
         Screens.mousepressed(1360, 300, 1) -- banda derecha
@@ -109,6 +110,7 @@ function S.test_clic_en_las_bandas_no_llega_a_la_pantalla()
         t.eq(#hits, 1)
     end)
     Canvas.test_window = nil
+    Settings.current = nil
     Screens.pop()
     if not ok then error(err, 0) end
 end
@@ -299,7 +301,7 @@ end
 
 function S.test_opciones_nuevas_valores_por_defecto()
     local d = Settings.defaults()
-    t.eq(d.pixel_exact, true, "Píxel exacto sí por defecto")
+    t.eq(d.pixel_exact, false, "Píxel exacto no por defecto: el juego llena la pantalla")
     t.eq(d.win_w, 0); t.eq(d.win_h, 0); t.eq(d.win_max, false); t.eq(d.win_display, 1)
     t.eq(Data.by_id.pixel_exact.hidden, nil)
     for _, id in ipairs(Data.window_ids) do t.eq(Data.by_id[id].hidden, true, id) end
@@ -308,18 +310,18 @@ end
 function S.test_opciones_nuevas_se_escriben_y_se_leen()
     with_tmp(nil, function()
         local p = Save.empty_progress()
-        p.options.pixel_exact = false
+        p.options.pixel_exact = true
         p.options.fullscreen = true
         p.options.win_w, p.options.win_h, p.options.win_x, p.options.win_y = 1366, 700, 12, 34
         p.options.win_display, p.options.win_max = 2, true
         t.eq(Save.save_progress(p), true)
         local text = love.filesystem.read(TMP)
-        for _, line in ipairs({ "opt.pixel_exact=0", "opt.fullscreen=1", "opt.win_w=1366", "opt.win_h=700",
+        for _, line in ipairs({ "opt.pixel_exact=1", "opt.fullscreen=1", "opt.win_w=1366", "opt.win_h=700",
             "opt.win_x=12", "opt.win_y=34", "opt.win_display=2", "opt.win_max=1" }) do
             t.truthy(text:find("\n" .. line .. "\n", 1, true), line .. " en " .. text)
         end
         local q = Save.load_options()
-        t.eq(q.pixel_exact, false); t.eq(q.fullscreen, true)
+        t.eq(q.pixel_exact, true); t.eq(q.fullscreen, true)
         t.eq(q.win_w, 1366); t.eq(q.win_h, 700); t.eq(q.win_x, 12); t.eq(q.win_y, 34)
         t.eq(q.win_display, 2); t.eq(q.win_max, true)
         -- lo que está por defecto no se escribe
@@ -333,7 +335,7 @@ end
 function S.test_opciones_de_ventana_no_validas_toman_el_valor_por_defecto()
     with_tmp("version=4\nopt.win_w=99999\nopt.win_display=0\nopt.pixel_exact=2\nopt.win_max=1\n", function()
         local q = Save.load_options()
-        t.eq(q.win_w, 0, "fuera de rango"); t.eq(q.win_display, 1); t.eq(q.pixel_exact, true)
+        t.eq(q.win_w, 0, "fuera de rango"); t.eq(q.win_display, 1); t.eq(q.pixel_exact, false)
         t.eq(q.win_max, true, "lo válido se conserva")
     end)
 end

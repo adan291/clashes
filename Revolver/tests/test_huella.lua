@@ -19,7 +19,7 @@ function M.test_cubre_las_combinaciones()
     local games = G.read()
     local Weapons = require("src.data.weapons")
     local Characters = require("src.data.characters")
-    T.eq(#games, #Weapons.order * #Characters.sim_order * G.SEEDS, "partidas en la huella")
+    T.eq(#games, #Weapons.order * (#Characters.sim_order * G.SEEDS + G.AZAR_SEEDS), "partidas en la huella (con las rachas al azar)")
 end
 -- Cambiar a mano un numero de una bala (en memoria, se restaura) debe hacer fallar la comparacion
 -- y decir la partida, el duelo y el evento.

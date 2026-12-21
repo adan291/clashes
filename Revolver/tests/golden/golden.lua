@@ -93,13 +93,54 @@ function M.play(character_id, weapon_id, seed)
     game.final = string.format("racha=%d resultado=%s salud=%s", run.streak, tostring(run.result), tostring(run.hp))
     return game
 end
--- Todas las partidas, en el orden de Weapons.order y Characters.sim_order.
+-- Racha del modo Al azar (Spec 017, D-205): el bot elige y juega los dos lados con la semilla y el arma
+-- dadas, hasta perder o hasta M.AZAR_CAP victorias. Cada duelo cuenta sus eventos de elección (del rival y
+-- del jugador), de carga y de juego. Id: "azar <arma> <semilla>".
+M.AZAR_SEEDS = 1 -- una racha por arma
+M.AZAR_CAP = 4
+function M.play_azar(weapon_id, seed)
+    local Azar = require("src.rules.azar")
+    local a = Azar.new(seed, { weapon = weapon_id })
+    local game = { id = string.format("azar %s %d", weapon_id, seed), duels = {} }
+    local cur
+    local function open()
+        cur = { sums = {}, dumps = {}, total = 7 }
+        game.duels[#game.duels + 1] = cur
+    end
+    local function eat(list)
+        for _, e in ipairs(list) do
+            local d = M.dump(e)
+            local s = sum(d)
+            cur.sums[#cur.sums + 1] = hex6(s)
+            cur.dumps[#cur.dumps + 1] = d
+            cur.total = (cur.total * 31 + s) % MOD
+        end
+    end
+    while not a.over and a.streak < M.AZAR_CAP do
+        open()
+        eat(a.opening)
+        while not a.draft.done do
+            eat(assert(a:pick(Bot.draft_pick(a.draft, "player", a.player, a.weapon))))
+        end
+        local run = a:start_duel()
+        eat(Bot.load_and_spin(run))
+        eat(Bot.play_duel(run.duel))
+        run:finish_duel()
+        a:finish(run)
+    end
+    game.final = string.format("racha=%d resultado=%s", a.streak, a.over and "lost" or "cap")
+    return game
+end
+-- Todas las partidas, en el orden de Weapons.order y Characters.sim_order, y al final las rachas al azar.
 function M.play_all(k)
     local games = {}
     for _, wid in ipairs(Weapons.order) do
         for _, cid in ipairs(Characters.sim_order) do
             for seed = 1, k or M.SEEDS do games[#games + 1] = M.play(cid, wid, seed) end
         end
+    end
+    for _, wid in ipairs(Weapons.order) do
+        for seed = 1, M.AZAR_SEEDS do games[#games + 1] = M.play_azar(wid, seed) end
     end
     return games
 end

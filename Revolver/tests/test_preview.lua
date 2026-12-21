@@ -178,9 +178,9 @@ function S.test_el_chico_con_rival_a_1_resuelve_una_vez()
     local s = Preview.current(d, "player")
     t.eq(s.twice, nil, "sin segunda resolución")
     t.eq(#s.hits, 1)
-    t.eq(s.total, 4)
+    t.eq(s.total, 3)
     local d2 = chico_slot1(bullets, 1)
-    t.eq(raw_damage(d2:player_fire(), "player"), 4, "disparo real")
+    t.eq(raw_damage(d2:player_fire(), "player"), 3, "disparo real")
     -- Rebote en la 1 con el rival a 1: un solo impacto de 2.
     local s2 = Preview.current(chico_slot1(CHICO_REBOTE_1, 1), "player")
     t.eq(#s2.hits, 1)
@@ -261,7 +261,7 @@ function S.test_plan_carga_inicial_de_el_chico()
     t.eq(p[5].rebote_from, 4, "la 5 recibe de la 4")
     t.eq(p[5].rebote, REB)
     t.eq(p[5].nominal.total, BD.plomo.damage + REB, "nominal de la 5")
-    t.eq(p[5].nominal.total, 6, "ejemplo del diseño (x2, Spec 014; Rebote +2 desde D-177)")
+    t.eq(p[5].nominal.total, 5, "ejemplo del diseño (Plomo 3 + Rebote 2, Spec 016)")
     t.eq(p[1].twice, true, "x2 en la 1")
     t.eq(p[1].nominal.total, 2 * BD.plomo.damage)
     t.eq(p[1].rebote_from, nil)
@@ -370,11 +370,13 @@ function S.test_plan_sin_receptora()
     end
     t.eq(p[2].nominal.heal, BD.whisky.heal)
     t.eq(p[5].nominal.fuse, BD.dinamita.fuse_damage)
-    -- Plata cuenta vacías y gastadas.
-    p = Preview.plan({ "plata", false, "plomo", "plomo", false, "plomo" }, { spent = { [3] = true } })
-    t.eq(p[1].dead, 3)
-    t.eq(p[1].nominal.total, BD.plata.damage + math.min(3 * BD.plata.per_empty, BD.plata.max_bonus))
-    t.eq(p[4].dead, nil)
+    -- Plata cuenta los disparos de las recámaras anteriores de la vuelta (Spec 016 R5).
+    p = Preview.plan({ "plomo", "doble", "plata", false, "plomo", "plomo" })
+    t.eq(p[3].nominal.total, BD.plata.damage + 3)
+    t.eq(p[3].nominal.plata, 3); t.eq(p[3].nominal.shots, 3)
+    t.eq(p[5].nominal.plata, nil)
+    p = Preview.plan({ "plata", false, "plomo", "plomo", false, "plomo" })
+    t.eq(p[1].nominal.total, BD.plata.damage, "la primera, sin disparos previos")
 end
 
 -- Propiedad: para cargas al azar, disparar dos vueltas en orden con Duel.resolve_shot (tirador que
@@ -398,20 +400,19 @@ function S.test_plan_igual_a_disparar_la_vuelta_en_orden()
         opts.target_shield = rng:random(3) - 1
         opts.spent = spent
         local p = Preview.plan(bullets, opts)
-        local dead = 0
-        for i = 1, 6 do if not bullets[i] or spent[i] then dead = dead + 1 end end
         local shooter = { side = "player", hp = 1, max_hp = 1000, shield = 0, burn_turns = 0, fuses = {},
             next_bonus = 0, trait = opts.trait, chain_bonus = opts.chain_bonus, bonus = opts.bonus,
             dodge = false, lassoed = false }
         local from
         for lap = 1, 2 do
+            if lap == 2 then shooter.shots_since_reload = 0 end -- el plan cuenta una sola vuelta (Plata)
             for i = 1, 6 do
                 local id = (bullets[i] and not spent[i]) and bullets[i] or nil
                 local had = shooter.next_bonus > 0
                 shooter.hp = 1
                 local target = { side = "rival", hp = 1000, max_hp = 1000, shield = opts.target_shield,
                     burn_turns = 0, fuses = {}, next_bonus = 0, dodge = false, lassoed = false }
-                local ev = Duel.resolve_shot(shooter, target, id, i, dead)
+                local ev = Duel.resolve_shot(shooter, target, id, i)
                 if lap == 2 then
                     local label = "caso " .. case .. " recámara " .. i
                     if not id then

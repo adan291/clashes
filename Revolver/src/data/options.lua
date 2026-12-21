@@ -17,7 +17,7 @@ M.list = {
     { id = "vsync", group = "video", label = "Sincronía vertical", kind = "bool", default = true },
     -- Spec 015 R9.4: "Sí" amplía el lienzo al mayor entero que cabe en la ventana (bandas negras donde
     -- sobre); "No", a la escala libre que cabe, con filtro nearest.
-    { id = "pixel_exact", group = "video", label = "Píxel exacto", kind = "bool", default = true },
+    { id = "pixel_exact", group = "video", label = "Píxel exacto", kind = "bool", default = false },
     -- Spec 015 R9.5: estado de la ventana que se recuerda. No salen en Opciones; los pone
     -- src/ui/screen.lua. win_w = 0 significa "sin tamaño guardado": se usa la escala por defecto.
     { id = "win_w", group = "video", hidden = true, kind = "int", min = 0, max = 16384, step = 1, default = 0 },

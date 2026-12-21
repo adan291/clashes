@@ -81,7 +81,7 @@ function M:enter(seed, weapon, mode, opts)
     -- existe o está bloqueada vuelve a la de por defecto (el revólver).
     weapon = weapon or progress.last.weapon
     self.weapon = Weapons.default
-    if weapon and Weapons[weapon] and M.is_unlocked(weapon, self.best) then self.weapon = weapon end
+    if weapon and Weapons[weapon] and self:weapon_open(weapon) then self.weapon = weapon end
     self.character = nil
     for _, id in ipairs(Characters.order) do
         if id == progress.last.character then self.character = id end
@@ -226,6 +226,11 @@ function M.is_unlocked(weapon_id, best)
     return (Weapons[weapon_id].unlock_streak or 0) <= M.top_streak(best)
 end
 
+-- En la Mesa de práctica todas las armas están abiertas: es para probar (D-179).
+function M:weapon_open(weapon_id)
+    return self.mode == "practice" or M.is_unlocked(weapon_id, self.best)
+end
+
 -- Aviso de un arma bloqueada: qué hay que hacer y cuánto llevas.
 function M.lock_text(weapon_id, best)
     local w = Weapons[weapon_id]
@@ -238,14 +243,14 @@ function M:tiles()
     local T, list = M.TILE, {}
     for i, id in ipairs(Weapons.order) do
         list[i] = { id = id, key = M.WEAPON_KEYS[i], x = T.x0 + (i - 1) * (T.w + T.gap), y = T.y, w = T.w, h = T.h,
-            locked = not M.is_unlocked(id, self.best) }
+            locked = not self:weapon_open(id) }
     end
     return list
 end
 
 -- Elige arma; una bloqueada no se elige y avisa. true si queda elegida.
 function M:set_weapon(id)
-    if not M.is_unlocked(id, self.best) then
+    if not self:weapon_open(id) then
         self.msg = M.lock_text(id, self.best)
         return false
     end
@@ -575,7 +580,7 @@ function M:draw()
     if self.msg and not hover_w then
         Style.color("sello")
         love.graphics.printf(self.msg, 16, y + 6, Canvas.W - 32, "center")
-    elseif hover_w and not M.is_unlocked(hover_w, self.best) then
+    elseif hover_w and not self:weapon_open(hover_w) then
         Style.color("sello")
         love.graphics.printf(M.lock_text(hover_w, self.best), 16, y + 6, Canvas.W - 32, "center")
     else

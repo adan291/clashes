@@ -128,12 +128,11 @@ local function direct_damage(duel, bullet, side)
     if bullet == "plomo" then return with_mod(d.amount, mod) + bonus end
     if bullet == "doble" then return with_mod(d.amount, mod) * d.hits + bonus end
     if bullet == "punta_hueca" then
-        return with_mod(foe.shield > 0 and d.amount or d.no_shield, mod) + bonus
+        return with_mod(foe.shield + (foe.barrel or 0) > 0 and d.amount or d.no_shield, mod) + bonus
     end
     if bullet == "plata" then
-        local cyl = p.cylinder
-        local dead = cyl:empty_count() + cyl:spent_count()
-        return with_mod(d.amount, mod) + math.min(d.per_dead * dead, d.max_bonus) + bonus
+        local shots = p.shots_since_reload or 0 -- Spec 016 R5
+        return with_mod(d.amount, mod) + math.min(d.per_shot * shots, d.max_bonus) + bonus
     end
     return nil
 end
@@ -151,7 +150,7 @@ function M.want_reload(duel)
     local bullet = duel.player.cylinder:peek(0)
     if not bullet then return false end
     local dmg = direct_damage(duel, bullet)
-    if not dmg or dmg > duel.rival.shield then return false end
+    if not dmg or dmg > duel.rival.shield + (duel.rival.barrel or 0) then return false end
     local useful = 0
     for _, id in ipairs(duel.player.bandolier:list()) do
         if id ~= "fogueo" then useful = useful + 1 end
@@ -207,7 +206,7 @@ local function value_now(duel, bullet, side)
     if not bullet then return 0 end
     local foe = (side or "player") == "player" and duel.rival or duel.player
     local dmg = direct_damage(duel, bullet, side)
-    if dmg and dmg <= foe.shield then return 0 end
+    if dmg and dmg <= foe.shield + (foe.barrel or 0) then return 0 end
     return duel_value(duel, bullet, side)
 end
 
@@ -227,7 +226,7 @@ end
 -- Devuelve dir (1 o -1) o nil. No toca el duelo.
 local function barrels_score(duel, order)
     local s, t = Preview.deep_copy(duel.player), Preview.deep_copy(duel.rival)
-    local hp, shield = t.hp, s.shield
+    local hp, shield = t.hp, s.shield + (s.barrel or 0)
     local together = {}
     for _, slot in ipairs(order) do together[slot] = true end
     for k, slot in ipairs(order) do
@@ -236,7 +235,7 @@ local function barrels_score(duel, order)
     end
     local fuses = 0
     for _, f in ipairs(s.fuses) do fuses = fuses + f.damage / math.max(f.turns, 1) end
-    return (hp - t.hp) + (s.shield - shield) + fuses + (s.next_bonus or 0)
+    return (hp - t.hp) + (s.shield + (s.barrel or 0) - shield) + fuses + (s.next_bonus or 0)
 end
 
 -- Corte que mueve el puntero de `side`, con la lógica de la Palanca. targets[dir]: recámara a la
@@ -406,6 +405,21 @@ function M.pick_reward(options, bandolier)
     return nil
 end
 
+-- Elección del modo Al azar (Spec 017 R9.3): índice de la bala libre de `draft` que más vale con los
+-- valores de la recompensa (M.value con el arma); en empate, el menor índice. character_id no cambia
+-- la regla hoy (como en M.load). Devuelve nil si no queda ninguna.
+function M.draft_pick(draft, side, character_id, weapon_id)
+    local _ = side, character_id
+    local best, best_value
+    for i = 1, #draft.pool do
+        if not draft.taken[i] then
+            local v = M.value(draft.pool[i], weapon_id)
+            if not best or v > best_value then best, best_value = i, v end
+        end
+    end
+    return best
+end
+
 -- Pasa el evento sin elegir (lo usan las pruebas que no miran eventos). Sin evento no hace nada.
 function M.pass_event(run)
     if run.phase == "event" then run:skip_event() end
@@ -499,11 +513,11 @@ function decide.saloon(run, ev, cfg)
     local banned = {}
     for _, id in ipairs(cfg.no_bonus) do banned[id] = true end
     local best, bv = nil, -1
-    for _, id in ipairs(run.bandolier:list()) do
-        if not banned[id] and M.value(id) > bv then best, bv = id, M.value(id) end
+    for pos, id in ipairs(run.bandolier:list()) do
+        if not banned[id] and M.value(id) > bv then best, bv = pos, M.value(id) end
     end
     if not best then return nil end
-    return { bonus = best }
+    return { bonus = best } -- posición de la cartuchera (Spec 016 R3.2)
 end
 
 -- Enterrador: con más de BURY_ABOVE balas quita la peor.
@@ -663,7 +677,7 @@ function R.choose_event(run, rng)
         end
     elseif ev.id == "saloon" then
         local list = b:list()
-        choice = rng:random(2) == 1 and { heal = true } or { bonus = list[rng:random(#list)] }
+        choice = rng:random(2) == 1 and { heal = true } or { bonus = rng:random(#list) }
     elseif ev.id == "armero" then
         local order = EventData.armero.order
         choice = { upgrade = order[rng:random(#order)] }
@@ -768,6 +782,41 @@ local function last_loaded_up(seq, weapon)
     end
 end
 
+-- Spec 016 R6.3: con un arma no circular la bala de la recarga gratis (el Cierre) va en la última
+-- recámara cargada, para que su recarga salga; si hay una Dinamita en la carga y un combo que la
+-- hace estallar al recargar con esa bala justo detrás (Traca), la Dinamita va justo antes. Una
+-- Dinamita con su pareja delante (Mecha corta) no se separa de ella.
+local function free_reload_last(seq, weapon)
+    local closer = Effects.bullet_with("free_reload_if_last")
+    if not closer then return end
+    local k
+    for i = 1, #seq do if seq[i] == closer then k = i break end end
+    if not k then return end
+    table.remove(seq, k)
+    local pre
+    for _, id in ipairs(Combos.list(weapon)) do
+        local c = Combos.spec(id, weapon)
+        if c.effect == "on_reload" and c.neighbor == closer and c.side == "after" then pre = c.bullet break end
+    end
+    if pre then
+        for i = #seq, 1, -1 do
+            if seq[i] == pre then
+                local paired = false
+                for _, id in ipairs(Combos.list(weapon)) do
+                    local c = Combos.spec(id, weapon)
+                    if c.bullet == pre and c.neighbor and c.side == "before" and seq[i - 1] == c.neighbor then paired = true end
+                end
+                if not paired then
+                    local moved = table.remove(seq, i)
+                    seq[#seq + 1] = moved
+                end
+                break
+            end
+        end
+    end
+    seq[#seq + 1] = closer
+end
+
 -- Daño que hace la bala id por su cuenta (damage por impactos, mecha, quemadura); 0 si no hace.
 local function harm(id)
     local d, f, b = Effects.find(id, "damage"), Effects.find(id, "fuse"), Effects.find(id, "burn")
@@ -825,7 +874,7 @@ function M.load(bandolier, character, capacity, per, start, circular, weapon)
         local seq = {}
         for slot = 1, capacity do if out[slot] then seq[#seq + 1] = out[slot] end end
         pair_up(seq, capacity, weapon)
-        if circular == false then last_loaded_up(seq, weapon) end
+        if circular == false then last_loaded_up(seq, weapon); free_reload_last(seq, weapon) end
         for slot = 1, capacity do out[slot] = seq[slot] or false end
         if circular ~= false then wrap_pair(out, weapon) end
         return out
@@ -1057,7 +1106,7 @@ function M.play_run(character_id, seed, random, weapon_id, photos, max_streak)
                         end
                     end
                     local combo = (not e.cause and shot and shot_combo) or false
-                    if e.cause == "fuse" and e.combo == "cuenta_atras" then
+                    if e.cause == "fuse" and e.combo and ComboData[e.combo] and ComboData[e.combo].effect == "on_reload" then
                         -- Cuenta atrás (Spec 013 R3.5): estalla al recargar, fuera de su cuenta.
                         local f
                         for k, x in ipairs(fuses) do

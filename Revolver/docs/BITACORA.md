@@ -5597,3 +5597,212 @@ Commit propuesto (sin ejecutar): `build: Spec 015 tarea 19, zip de prueba Revolv
 - Qué: los retratos de La Horca (carteles de la fachada en la calle, muro, mesas y ficha) son fotos y ya no se animan; se dibujan siempre con t = 0 (`STILL`). El jugador de la calle sigue animado.
 - Archivo: `src/ui/horca_view.lua`. Sin reglas ni rules_version.
 - Comprobación: `check.ps1` TODO CORRECTO (avisos de balance ya conocidos). Capturas de la calle en los fotogramas 60 y 97: 0 píxeles distintos en la zona de carteles.
+
+## Arreglo: el juego llena la pantalla 2K maximizado (2026-12-21, D-178)
+- Qué: "Píxel exacto" pasa a No por defecto. Con la ventana maximizada en 2560x1440 el área útil es unos 2560x1370 (barra de título y de tareas); la escala entera bajaba de 3,8 a 3 y dejaba un lienzo de 1920x1080 con bandas anchas. Con escala libre llena la altura. Quien lo quiera, lo vuelve a poner en Opciones; un guardado con la opción en Sí la conserva.
+- Archivos: src/data/options.lua (default), src/ui/canvas.lua (comentario), 	ests/test_style.lua y 	ests/test_ajustes_pantalla.lua (las pruebas de escala entera pasan la opción explícita; la del valor por defecto espera escala libre).
+- Comprobación: --test 1269 correctas, 0 fallidas; check.ps1 sin FALLOS (avisos de balance ya conocidos, sin cambio).
+- Sin probar: en el monitor 2K real del usuario.
+
+## Arreglo: Mesa de práctica sin armas bloqueadas (2026-12-21, D-179)
+- Qué: en la selección del modo práctica todas las armas se pueden elegir, sin pedir racha. La racha, La Horca y el desafío del día siguen igual; un arma elegida en la práctica no se abre en la racha al volver (vuelve el revólver).
+- Archivos: src/ui/select.lua (M:weapon_open), 	ests/test_practica_sin_bloqueos.lua (3 casos).
+- Comprobación: --test 1272 correctas, 0 fallidas; check.ps1 sin FALLOS. Captura de la selección de práctica (--keys return,wait,5,wait) leída: Revólver, Recortada, Carabina y Trilladora sin "BLOQUEADA".
+
+## Arreglo: textos que se solapaban (2026-12-21)
+- Qué, según las capturas del usuario:
+  - Duelo con Carabina (tuya o del rival): la columna de 8 recámaras se compacta (paso 22, arranca 10 px más arriba) y acaba antes de la fila de botones; números de recámara separados de la caja; escudo y estados del jugador ("Siguiente disparo +2") arrancan pasada la columna; la marca "+2" del rival va hacia el centro.
+  - Columna central del duelo: titular y ayuda nunca bajan a los botones; si no cabe, se omite la frase del rasgo (sale en la carga y la selección).
+  - Revólver, disco y Trilladora: la marca "+2" del Armero va en una etiqueta sobre la recámara, no junto a los números del eje (se pisaban).
+  - Carga: la marca "+2" de la cartuchera va junto al número ("1+2"), no debajo pisando "Fuera del tambor".
+  - El Armero: "Siguiente rival" alineado a la derecha (se cortaba "El Capitán del Riel") y regla reescrita: "Pagas con 1 bala, que pierdes, o con 8 de salud máxima".
+- Archivos: src/ui/duel_view.lua, src/ui/load_view.lua, src/ui/event_view.lua; pruebas 	ests/test_hud_carabina_rival.lua (la del jugador pasa a "no pisa su HUD" y nueva "acaba antes de los botones") y 	ests/test_corona.lua (y de la recámara 8: 256 -> 231). Sin reglas ni rules_version.
+- Comprobación: check.ps1 sin FALLOS, 1273 pruebas. Capturas leídas: duelo El Tahúr / Carabina contra El Capitán del Riel con Mediodía, El Chico / revólver contra La Riflera, La Viuda / Trilladora caliente, carga con mejora y El Armero.
+- Queda: en "Ahora" de la Trilladora la marca sale al final de la frase ("+6 de escudo +2"), poco clara; El Predicador sigue fuera de la selección (decisión del usuario).
+
+## Spec 016: reglas y balance (2026-12-21, D-180 a D-193)
+- Qué: Spec 016 construida. Tareas 1 a 7 (reglas, datos, textos y pantalla) en `rules_version` 28 a 33; tareas 8 y 9 (balance) en `rules_version` 34; tarea 10 (documentación) en esta entrada. Sin commit: los cambios de la Spec quedan sin confirmar.
+- Tareas:
+  - 1. Plomo a 3 y Armero +1 (v28): Plomo 4 a 3 (2 con la Trilladora); Armero +1 al Plomo o al Fogueo. El precio dice "entregas 1 bala de tu cartuchera (la pierdes) o bajas 8 tu salud máxima (para siempre)".
+  - 2. Saloon con una bala (v29): "Pagar 4" da +3 a la bala elegida. La carga trabaja por tipos de bala (`Loadout` lleva recuentos por id), así que R3.4 no pidió cambiar formato ni parar. El bonus va a la primera recámara de la carga cerrada con esa bala y dura el duelo, también tras recargar.
+  - 3. Contador de disparos, Doble y Plata (v30): `shots_since_reload` en el combatiente; Plata por opción B (D-184): base 2, +1 por impacto desde la última recarga, tope +4; la Doble cuenta 2. `parts.shots` sustituye a `parts.dead`.
+  - 4. Cierre a 1 (v31): Cuenta larga (campo `keep_shots = 1` de `free_reload_if_last`) y Traca (solo datos en `combos.lua`, después de la Mecha corta). El bot carga el Cierre el último en armas no circulares.
+  - 5. Juana y el Barril (v32): `barrel` en el combatiente; eventos `barrel` y `barrel_lost`; el evento `damage` lleva `barrel_absorbed`; el evento `trait` lleva `kind`. El Nudo y la Punta hueca lo ven como escudo.
+  - 6. Trilladora con más balas (v33): campos `start_extra` y `bandolier_max_mod` en `weapons.lua`; `loop_rect(p, max)` junta los huecos con más de 10; las posiciones 11 a 13 se eligen solo con ratón.
+  - 7. Línea "Ahora" (sin `rules_version`): la marca de mejora va tras el nombre de su bala, también en la intención del rival.
+  - 8. Balas de la Trilladora: 8 al empezar (D-189). Se midieron 7, 8 y 9.
+  - 9. Rebalanceo de personajes, armas y rivales (`rules_version` 34, D-190 a D-192).
+  - 10. Documentación: esta entrada, D-189 a D-193, `DISENO.md` (Spec 016 hecha), `ESTADO.md` y marcas de `tasks.md`.
+- Archivos (tareas 1 a 9): `src/data/` (`bullets.lua`, `run.lua`, `weapons.lua`, `combos.lua`, `characters.lua`, `rivals.lua`, `versions.lua`); `src/rules/` (`events.lua`, `effects.lua`, `duel.lua`, `combos.lua`, `bot.lua`, `validate.lua`, `preview.lua`, `photos.lua`, `traits.lua`, `live.lua`); `src/ui/` (`event_view.lua`, `load_view.lua`, `text.lua`, `duel_view.lua`, `anim.lua`, `palette.lua`, `reward.lua` y los tres `loop_rect` de pantalla); `main.lua` (flag `--saloon N` para capturas). Pruebas nuevas: `test_plomo_3.lua`, `test_disparos_plata.lua`, `test_cierre.lua`, `test_trilladora_balas.lua`, `test_ahora_marcas.lua`; reescritas o puestas al día: `test_events.lua`, `test_juana.lua`, `test_trilladora_9.lua`, `test_armero.lua`, `test_characters.lua`, `test_bloque_d.lua`, `test_escala.lua` (excepciones a la escala par: Plomo 3, Cierre 1, Saloon +3 y las cifras 1 de Juana), entre otras. Huella `tests/golden/huella.txt` regenerada con `--golden write` en cada tarea que cambia reglas y en la tarea 9.
+- Comprobación de tareas 1 a 7: `check.ps1` exit 0, "TODO CORRECTO", 1333 pruebas correctas y 0 fallidas. Prueba inestable: `test_photos.lua` falló una vez tras un `--test` a medias, por estado compartido; al repetir la ejecución pasó. No investigada.
+- Capturas leídas (`.agents/tasks/spec-016/`):
+  - task-1: `armero.png`, el precio cabe entero en las dos tarjetas y en la línea de la regla.
+  - task-2: `saloon_eligiendo.png` (bala 3 con "+3" sobre la cartuchera) y `carga_con_marca.png` (la marca "x2 +3" sale solo en la recámara 1).
+  - task-3: `duelo_plata.png` ("Ahora: Plata: 6 de daño (2 +4 por 5 disparos desde la recarga, tope +4)").
+  - task-4: `carga_traca.png` (cordón entre Dinamita y Cierre y "Traca: estalla al recargar.").
+  - task-5: `duelo_barril_hud_y_boton.png` ("Barril 1" en el HUD, botón "Recargar (pierdes el turno y el Barril)", registro "ganas Barril +1 (1) (Desastre)").
+  - task-6: `seleccion_trilladora.png` ("empieza con 8 balas") y `primera_carga_trilladora.png` (8 de 13 en la cartuchera, recámara 9 vacía).
+  - task-7: `ahora_trilladora_plomo_mejorado.png` ("Un disparo de 3: Plomo (+1) + Fogueo + Plomo (+1); 6 de daño en total; +6 de escudo").
+- Balance, Trilladora con `--sim 300` (`rules_version` 33, sin otros cambios):
+
+| Balas al empezar | La Viuda gana el duelo 1 | Gana el duelo 2 | Racha media, bot / azar | Mediana, bot / azar | El Chico / El Tahúr duelo 1 | Daño por turno frente al revólver |
+| --- | --- | --- | --- | --- | --- | --- |
+| 7 (2 extra) | 76,0 % | 60,0 % | 2,51 / 0,65 | 2,0 / 0,0 | 100 / 100 % | 1,05 |
+| **8 (3 extra), elegida** | 73,3 % | 43,0 % | 1,93 / 1,12 | 1,0 / 1,0 | 100 / 100 % | 1,05 |
+| 9 (4 extra) | 52,0 % | 28,3 % | 1,36 / 1,38 | 1,0 / 1,0 | 98,7 / 98,0 % | 1,08 |
+
+  Ninguna medida cumple las dos condiciones de R8.6 (La Viuda gana el duelo 1 el 85 % o más con el bot, y su racha media con el bot aleatorio es 1,0 o más). Se elige 8: con 7, el bot gana solo 2,7 puntos más que con 8, dentro del ruido de 300 partidas, y el bot aleatorio baja a 0,65; con 9, el tambor va lleno y La Viuda pierde turnos recargando.
+
+- Rondas de rebalanceo con `--sim 300` (una palanca por ronda):
+
+| Ronda | Cambios | Resultado |
+| --- | --- | --- |
+| A | Chico 36, Tahúr 46, Viuda 38, Predicador 36 | Viuda con Trilladora gana el duelo 1 el 86 %; Viuda con revólver el 92 %; El Chico gana el duelo 2 el 70 % |
+| B | Chico 38, Tahúr 44, Viuda 36, Predicador 38 | Viuda con Trilladora 79 %; Tahúr y Viuda ganan el duelo 2 el 68 y el 74 % |
+| C | Tramo 1 a 24, El Juez 34, Chico y Predicador 36, Carabina -2 | Duelos 1 a 3 dentro; jefe 1 entre el 63 y el 76 %; desbloqueo 12,3 % |
+| D | El Capitán 48, Tahúr 42, Juana 36, Carabina -4 | Jefe 1 entre el 44 y el 58 %; desbloqueo 8,6 % |
+| E | Chico 34, El Juez 30 | El Chico gana el duelo 2 el 74 % |
+| F | Chico 36 | Desbloqueo 11,2 % y casi toda la curva dentro, pero rompe la prueba del jefe final (30 + 10 < 48 + 4) |
+| **G (elegida)** | El Capitán 44, El Juez 40, tramo 2 a 24 | Jefe 1 entre el 53 y el 63 %; desbloqueo 5,7 % |
+| H | El Capitán 46, El Juez 42, tramo 2 a 22 | Jefe 1 entre el 50 y el 63 %; desbloqueo 4,6 % |
+
+  Las salidas de cada ronda están en `.agents/tasks/spec-016/balance/`. Medida final en `check.txt`.
+
+- Medida final, `--sim 2000` dentro de `check.ps1` (`rules_version` 34, sin ajustes posteriores; salida literal):
+
+```
+  mejor: La Viuda con Recortada (9.0)   peor: La Viuda con Trilladora (3.0)   relación: 3.00 (máx. 2) FUERA DE RANGO
+  El Chico / Revólver        gana duelo 1 89.2%; gana duelo 2 82.2%; gana duelo 3 81.2%; pasa el jefe 1 62.2%; llega al duelo 10 38.8%; pasa a El Juez 10.3%  FUERA DE RANGO: pasa el jefe 1 (objetivo 40-60%), llega al duelo 10 (objetivo 15-30%)
+  El Tahúr / Revólver       gana duelo 1 89.5%; gana duelo 2 80.5%; gana duelo 3 79.1%; pasa el jefe 1 62.1%; llega al duelo 10 32.6%; pasa a El Juez 7.0%  FUERA DE RANGO: pasa el jefe 1 (objetivo 40-60%), llega al duelo 10 (objetivo 15-30%)
+  La Viuda / Revólver        gana duelo 1 94.6%; gana duelo 2 88.4%; gana duelo 3 87.5%; pasa el jefe 1 62.5%; llega al duelo 10 32.3%; pasa a El Juez 7.6%  FUERA DE RANGO: gana duelo 1 (objetivo 75-90%), pasa el jefe 1 (objetivo 40-60%), llega al duelo 10 (objetivo 15-30%)
+  Juana Desastre / Revólver  gana duelo 1 87.9%; gana duelo 2 82.8%; gana duelo 3 81.9%; pasa el jefe 1 55.3%; llega al duelo 10 22.4%; pasa a El Juez 2.8%  FUERA DE RANGO: pasa a El Juez (objetivo 5-15%)
+  El Predicador / Revólver   gana duelo 1 89.0%; gana duelo 2 82.7%; gana duelo 3 81.7%; pasa el jefe 1 55.5%; llega al duelo 10 25.6%; pasa a El Juez 3.4%  FUERA DE RANGO: pasa a El Juez (objetivo 5-15%)
+  Trilladora  racha 10:   6.2% (objetivo 10-25% FUERA DE RANGO)  El Chico 10.3%; El Tahúr 7.0%; La Viuda 7.6%; Juana Desastre 2.8%; El Predicador 3.4%
+  El Predicador / Carabina        2000       15.88       7.0        50      22612 de 23561          14.6%  FUERA DE RANGO (máx. 10%)
+TODO CORRECTO
+```
+```
+Racha mediana por personaje y arma:
+  Personaje        Revólver   Recortada    Carabina  Trilladora
+  El Chico               7.0         8.0         7.0         4.0
+  El Tahúr              7.0         7.0         7.0         8.0
+  La Viuda               7.0         9.0         4.0         3.0
+  Juana Desastre         7.0         4.0         6.0         8.0
+  El Predicador          7.0         7.0         7.0         4.0
+La Viuda / Trilladora          2000        2.90          10         39.7           2.73         87.1
+  gana duelo 1: 81.1%   gana duelo 2: 63.0%
+  La Viuda / Trilladora                 2.90           2.02              3.0              2.0
+  Trilladora  daño/turno 3.63 (x 1.03 del Revólver)   turnos/duelo 8.5
+  Carabina    Cierres con recarga gratis 0.01
+  Revólver   Dinamita         46940       8.40     2.66     17076       5.99     1.90
+  Recortada   Dinamita         38057       7.04     2.55    133009       5.79     2.10
+  Trilladora  Dinamita         19142       4.76     2.23     49819       6.21     2.91
+  Trilladora  Punta hueca          0       0.00        -     18528       4.69     2.20
+  Trilladora  Plata              628       4.43     2.08     26375       2.89     1.36
+```
+- Respecto al punto de partida (`rules_version` 27): relación de armas de 9,00 a 3,00; curva R5.2, antes fuera para todos, ahora dentro salvo el duelo 1 de La Viuda, y el jefe 1 entre el 55 y el 62,5 %; desbloqueo de la Trilladora de 8,1 % a 6,2 %; PvP con tres combinaciones fuera del tope de 10 %, ahora una; R7.1 cumple (1,03 veces el revólver); cada personaje sigue con su mejor arma y no es la misma para todos (R9.4).
+- Fuera de rango, y por qué no se forzó:
+  - Relación de armas, 3,00 (máx. 2). Depende de dos extremos de La Viuda: con Trilladora su mediana es 3, con Recortada es 9 (recarga gratis al vaciar los 2 caños). Subirle la salud rompe su curva con revólver, y la salud de la Trilladora afecta a todos.
+  - La Viuda con Trilladora gana el duelo 1 el 81,1 % (objetivo 85 %). Es su rasgo con armas de ráfaga, no un número: propuesta 1.
+  - Jefe 1 entre el 55 y el 62,5 % para El Chico, El Tahúr y La Viuda, y duelo 10 entre el 32 y el 39 %. Subir más a El Capitán obliga a subir a El Juez, y eso hunde el desbloqueo.
+  - El Juez (2,8 a 3,4 % para Juana y El Predicador) y desbloqueo de la Trilladora (6,2 %). Con El Juez a 30 el desbloqueo llega al 11,2 %, pero rompe la prueba de que el jefe final tiene más salud que el primero. Esa prueba es regla de diseño y no se tocó: propuesta 2.
+  - La Viuda con revólver gana el duelo 1 el 94,6 %. Con 34 de salud su Trilladora baja a cerca del 75 %; se prefirió que el duelo 1 sea fácil a que la Trilladora no pase el duelo 1.
+  - El Predicador con Carabina, tope PvP 14,6 % (máx. 10 %). Está bloqueado y hoy no se puede elegir. Su +2 por repetir bala pesa más con el Plomo a 3: propuesta 3.
+  - R3.9 (ninguna bala más de 2 veces el Plomo por aparición): Dinamita 2,91, Punta hueca con Trilladora 2,20 y Plata con Salto de plata en la Trilladora 2,08. Se pasa porque el Plomo bajó a 3 y los números de las balas no son palancas de R9.2: propuesta 4.
+  - Cierre: 0,01 recargas gratis por duelo con la Carabina, frente al objetivo de R4.10 (más de 0,2).
+- Propuestas para el usuario (no se implementaron; ver D-193):
+  1. Rasgo de La Viuda con armas de ráfaga: que la recarga obligatoria salte con menos balas vivas que `shots_per_fire`, o que pueda recargar en el turno caliente.
+  2. El Juez y el desbloqueo: medir el peligro de un jefe con algo más que la salud (cambia la prueba del jefe final) y El Juez entre 30 y 34; o suavizar su carga; o `unlock_streak` de la Trilladora a 9.
+  3. El Predicador: `chain_bonus` a +1 (otra excepción a la escala par), o revisarlo al desbloquearse.
+  4. R3.9: ajustar la mecha de la Dinamita en una tarea de balas.
+- Qué falta:
+  - Revisión única de las tareas 1 a 7 con `revolver-reviewer`: los informes no dicen que se haya hecho. Pendiente de confirmar.
+  - Jugar un par de minutos (cambia lo visible): Plomo y Armero, Saloon, Plata, Cierre con sus combos, Barril de Juana, Trilladora y Carabina, y las líneas "Ahora". Antes hay que rehacer `build\Revolver-windows.zip` con `tools\build.ps1`, porque el zip actual es de antes de la Spec 016.
+  - Captura del texto de la Carabina en la selección (la prueba de texto pasa; no se miró la imagen).
+  - Decidir las propuestas 1 a 4 (D-193).
+  - Nota de la revisión única (aceptada con reservas): solo se corrigió el comentario de `versions.lua` (El Capitán 44 y El Juez 40). Quedan para decisión del usuario: el Saloon no sigue una copia concreta de la bala (R3.4, hace falta cambiar la carga), el Cierre casi no se usa con el bot (0,01) y el balance fuera de rango (D-193). Menores anotados sin tocar: Cuenta larga con recarga gratis de La Viuda, ficha de personaje con Trilladora, cartuchera de 13 solo con ratón, bonus del Saloon atado a la recámara, solape en `saloon_eligiendo.png`, `dead_slots` sin uso y `test_photos.lua` inestable tras un `--test` interrumpido.
+  - Commit propuesto de la Spec 016, sin ejecutar: `feat: Spec 016 reglas y balance (rules_version 34)`. Cuerpo: `check.ps1` en verde, 1333 pruebas, en la tarea 1 a 7 y en el balance; `--sim 2000` con relación de armas 3,00 y desbloqueo 6,2 %, fuera de rango y documentado.
+
+## Spec 016, cierre: tareas 11 a 13 (Saloon con copia concreta, La Viuda con ráfaga, Trilladora 9)
+- Hecho: tareas 11, 12 y 13 de `tasks.md` (la 14, Dinamita, queda escrita y sin hacer). `rules_version` 36 (35 la tarea 11; 36 las tareas 12 y 13). Huella regenerada con `--golden write`.
+- Tarea 11. La cartuchera guarda `mark` (posición de la copia marcada): se mantiene al quitar balas, se pierde si se quita o cambia esa copia, y viaja en `to_data`/`from_data` (campo opcional). La carga guarda `mark_slot`: `Loadout:marked_slot()` (recámara, `false` fuera del tambor, `nil` sin marca) y `set_marked_slot`; sin elegir, la copia marcada va a la primera recámara con esa bala (igual que antes). `Run:bonus_for(bullets, mark_slot)`. El Saloon deja `run.bonus_next_duel = { bullet_id, amount, copy = true }` y la marca en la cartuchera; ambas se gastan al cerrar la carga. La acción de carga se registra como `{ t = "load", bullets, mark }`: `mark` solo aparece con marca. Compatibilidad: fotos y repeticiones viejas no traen `mark` y se repiten igual (la primera recámara); el campo nuevo lo aplica `Replay` y `Photos.check` no cambia; por la regla de versiones, las de la 34 se rechazan igual que ya pasaba con cualquier subida. En la pantalla de carga, `load_view` sincroniza con `from` (la copia concreta de la cartuchera): el "+3" va junto al número de la recámara donde esté esa copia y, bajo la cartuchera, junto a su hueco ("2+3"). Texto del Saloon: "solo en esta copia, esté donde esté en el tambor". No cubierto: en la recarga dentro del duelo el bonus sigue atado a su recámara (como antes).
+- Tarea 12. `Duel:must_reload`: si quedan menos balas vivas que `shots_per_fire`, el umbral de La Viuda no obliga (con 0 sigue obligatoria). Con `shots_per_fire` 1 es idéntico a antes.
+- Tarea 13. `unlock_streak` de la Trilladora 9 (`src/data/weapons.lua`).
+- Pruebas añadidas: `test_events` (copia marcada con dos Plomo, carga y duelo; marca de la cartuchera), `test_load_view` (el +3 sigue a la copia), `test_viuda_umbral` (umbral con ráfaga, revólver y Chico sin cambio). Ajustadas: `test_trilladora` (La Viuda con 1 bala), `test_unlocks` (9), `test_combos_pantalla` (stub de carga).
+- Comandos: `lovec Revolver --test` 1337 correctas, 0 fallidas, 106 archivos; `powershell -File Revolver\tools\check.ps1` TODO CORRECTO (exit 0).
+- Capturas (leídas): `.agents\tasks\spec-016\task-11\t11_saloon_marca.png` (Saloon con la copia 2 marcada, "+3" sobre ella) y `t11_carga_marca.png` (carga: "2+3" en la cartuchera y "x2 +3" en la recámara 1 del tambor).
+- Aviso para el paso siguiente: el `--sim 2000` de check.ps1 tras la tarea 12 da La Viuda con Trilladora racha media 2,0 (relación de armas 4,50, antes 3,00) y 0,15 en el sim aleatorio; sin medir aún el duelo 1 ni si la causa es la tarea 12 o el bot (que quizá no dispara las últimas balas). Trilladora racha 9: 30,3 % (fuera de rango, objetivo 10-25 %). Tareas 12 y 13 por medir.
+- Falta: medir tareas 12 y 13, hacer la 14, documentar. Quedó un directorio vacío `Revolver\shots_tmp` creado por error (no se borra sin autorización).
+
+## Spec 016, tarea 14 (Dinamita) y medida de las tareas 12 y 13
+- Hecho: tarea 14 (mecha de la Dinamita de 8 a 6, D-194) y corrección de la tarea 12 (D-195). `rules_version` 37; huella regenerada con `--golden write` (710 líneas). Tarea 14 marcada en `tasks.md`.
+- Tarea 12 corregida. El paso anterior la implementó al revés: con menos balas vivas que `shots_per_fire` el umbral de La Viuda dejaba de obligar, y la tarea (y la propuesta 1 de D-193) dicen que la recarga gratis salta, es decir, que obliga. Con la Trilladora ella no puede recargar por voluntad ni disparar en el turno caliente, así que con 1 o 2 balas esperaba, disparaba una ráfaga corta y recargaba después. Ahora `Duel:forced_reload_threshold` devuelve `max(at, shots_per_fire - 1)` con el tope capacidad - 2 (Trilladora: 2; armas de un disparo: igual que antes) y `must_reload` vuelve a lo de antes. `Text.trait_text` con la Trilladora: "Recarga gratis con 2 balas o menos; nunca por voluntad".
+- Tarea 14. Probadas la mecha 6 y la 5 con `--sim 300`. Con 5, la Dinamita queda en 1,77 veces el Plomo como mucho, pero con el revólver llegan al duelo 10 entre el 11,7 y el 21,3 % y pasan a El Juez entre el 0,3 y el 3,3 %. Se elige 6.
+- Medidas (antes, después):
+  - Tarea 12, La Viuda con Trilladora gana el duelo 1: 81,1 % (`--sim 2000` de la Spec 016 con `rules_version` 34) y 69,3 % con la tarea 12 al revés (`--sim 300`); con la corrección, 85,7 % (`--sim 300`) y 88,3 % (`--sim 2000`). Objetivo 85 %: cumple.
+  - Tarea 12, relación de armas: 3,00 (34), 4,50 (`--sim 2000` del paso anterior) y 8,00 (`--sim 300` al revés); ahora 2,00 en `--sim 300` y en `--sim 2000`. Máximo 2: cumple.
+  - Tarea 13, desbloqueo de la Trilladora con racha 9: 30,3 % (`--sim 2000` del paso anterior) y 27,0 % (`--sim 300`, con la tarea 12 corregida y la mecha 8); con la mecha 6, 18,9 % (`--sim 300`) y 21,6 % (`--sim 2000`). Objetivo 10-25 %: cumple sin tocar más números.
+  - Tarea 14, Dinamita por aparición (veces el Plomo, el peor caso de cada arma): revólver 2,65, Recortada 2,57, Carabina 1,95 y Trilladora 2,86 (`--sim 300` con la mecha 8); con la mecha 6, 1,97, 1,86, 1,42 y 2,14 (`--sim 2000`). FUERA DE RANGO: Trilladora 2,14 (máximo 2), porque su punta fina resta 1 al Plomo y no a la mecha.
+- Otras medidas del `--sim 2000` final: Punta hueca con Trilladora 2,19 y Plata con Salto de plata en la Trilladora 2,07, las dos fuera de R3.9 y sin tocar. El tope PvP de El Predicador con Carabina vuelve a rango. Curva R5.2 con revólver: el duelo 1 de La Viuda está al 94,6 % y El Chico llega al duelo 10 el 31,7 %. Pasan a El Juez el 1,5-4,0 %, salvo El Chico con el 6,6 %. El Cierre sigue casi sin uso.
+- Archivos: `src/rules/duel.lua`, `src/ui/text.lua`, `src/data/bullets.lua`, `src/data/versions.lua`, `tests/test_viuda_umbral.lua`, `tests/test_trilladora.lua`, `tests/test_text.lua`, `tests/test_duel.lua`, `tests/test_bullets.lua`, `tests/test_viuda_predicador.lua`, `tests/golden/huella.txt`, `docs/DECISIONES.md`, `.kiro/specs/016-reglas-y-balance/tasks.md`.
+- Comandos: cuatro `lovec Revolver --sim 300`, todos con exit 0 (salidas en `.agents\tasks\spec-016\sim300_*.txt`); `--golden write` HUELLA ESCRITA; `powershell -File Revolver\tools\check.ps1` TODO CORRECTO, exit 0, 1337 pruebas correctas y 0 fallidas (salida en `.agents\tasks\spec-016\check_t14.txt`).
+- Captura leída: `.agents\tasks\spec-016\task-14\t12_viuda_trilladora_carga.png` (carga de La Viuda con Trilladora: "Recarga gratis con 2 balas o menos; nunca por voluntad.").
+- Falta: decidir si se acepta la Dinamita a 2,14 con la Trilladora. Jugar La Viuda con Trilladora en la prueba final.
+
+## 2026-12-21 - Spec 017: diseño (Armería y Horca aleatoria)
+- Qué se hizo: solo documentos. Spec nueva en `.kiro/specs/017-armeria-y-horca-aleatoria/` (`requirements.md`, `design.md`, `tasks.md`), con la forma de la 016. El usuario aprobó las dos funciones y delegó los detalles; las decisiones del diseñador están en D-196 a D-205, como "Aprobada por delegación del usuario".
+- Tareas: bloque Armería, A1 (lo visto y el guardado versión 5) y A2 (pantalla y entrada en la calle); bloque Horca aleatoria, B1 (sorteo y elección por turnos), B2 (racha al azar, modo `"azar"`, simulación y medida) y B3 (pantallas y documentación). El bloque Horca aleatoria necesita A1 hecha.
+- Comprobado al diseñar: nada contradice `DISENO.md` ni pide dependencias, assets o licencias nuevos. Se leyeron `src/save.lua` (versión 4 y su patrón de claves), `src/rules/run.lua` (modos y orden del azar), `src/data/weapons.lua`, `rarities.lua`, `combos.lua`, `street_view.lua` y `horca_view.lua`.
+- Sin código, sin `rules_version` y sin `--sim` (el balance del modo al azar se mide en B2).
+- Qué falta: implementar A1 a B3; la prueba del usuario jugando va al final de todo.
+## 2026-12-21 - Spec 017: bloque Armería (A1 y A2)
+- Qué se hizo: lo visto en reglas puras (`src/rules/armeria.lua`, datos en `src/data/armeria.lua`), apuntado en `Run` (`run.seen`: cartuchera, ofertas, eventos del duelo de los dos lados, armas de los dos lados y combos de la carga cerrada con `Combos.links`, que ya vivía en reglas) y unido al guardado desde `src/session.lua` (fin de duelo, fin de partida, abandono, salir de La Horca, también en la práctica). Guardado versión 5. Pantalla `src/ui/armeria_view.lua` y entrada "[R] Armería" en el letrero (R estaba libre; el letrero crece una fila y sube a y 22 para no pisar la zona de clic de las fachadas). Flags `--armeria` y `--seen id,id,...` en `main.lua`. Sin `rules_version` ni cambios de huella.
+- Formato del guardado: `version=5`, más `seenbullet.<id>=1`, `seenweapon.<id>=1`, `seencombo.<id>=1` y `azar.best=N` (solo si es mayor que 0). Versiones 1 a 4: se leen igual y migran (`Armeria.migrated`): con partidas, todo visto salvo armas aún bloqueadas, sus balas y combos propios; sin partidas, solo Plomo, Fogueo y revólver. Ids con formato válido que no existen se conservan. Una práctica sin novedades no escribe.
+- Archivos: `src/data/armeria.lua`, `src/rules/armeria.lua`, `src/rules/run.lua`, `src/save.lua`, `src/session.lua`, `src/ui/armeria_view.lua`, `src/ui/street_view.lua`, `src/ui/text.lua`, `main.lua`, `docs/DISENO.md`, `tests/test_armeria_visto.lua` (nuevo, 24), `tests/test_armeria_pantalla.lua` (nuevo, 17), `tests/test_save.lua`, `test_guardar_por_personaje.lua`, `test_options.lua`, `test_unlocks.lua` (versión 4 a 5 y letrero con 5 entradas), `.kiro/specs/017-.../tasks.md` (A1 y A2 marcadas).
+- Nota: `src/rules/armeria.lua` no usa `Unlocks` (test_unlocks prohíbe que las reglas lo mencionen); calcula las armas bloqueadas con `unlock_streak`.
+- Comandos: `lovec Revolver --test` 1378 correctas, 0 fallidas; `powershell -File Revolver\tools\check.ps1` TODO CORRECTO (los FUERA DE RANGO de la simulación son los de antes, sin relación).
+- Capturas leídas (`.agents\tasks\spec-017\A2\`, con `--savefile armeria_captura.txt` inexistente): `armeria_tapada.png`, `armeria_balas_mezcla.png` (Plata: "Salto de plata; 1 combo sin descubrir"), `armeria_armas.png`, `armeria_combos.png` (Mecha corta con dos líneas "Con un arma que no has visto"), `armeria_combo_salto.png`, `calle_letrero.png`. Se corrigió un solape del título del combo con sus balas tras la primera captura.
+- Falta: bloque Horca aleatoria (B1 a B3); prueba del usuario jugando al final.
+## Spec 017, tareas B1 a B3: Horca aleatoria
+
+- Qué se hizo: modo "Al azar" de La Horca. Sorteo (personajes distintos, arma común, balas por rareza), elección por turnos con el rival al bot, racha al azar de un duelo por sorteo, mejor marca propia, repetición, simulación y pantallas.
+- Archivos nuevos: src/data/azar.lua, src/rules/draft.lua, src/rules/azar.lua, src/ui/azar_view.lua, 	ests/test_azar_draft.lua, 	ests/test_azar_run.lua, 	ests/test_azar_pantalla.lua.
+- Archivos tocados: src/rules/run.lua (modo zar: cartuchera de extra.bandolier, rival como foto en memoria, sin incidentes, un duelo, un.azar_streak), src/rules/bot.lua (Bot.draft_pick), src/rules/validate.lua (check_azar), src/rules/replay.lua (Replay.apply_action), src/rules/sim.lua (un_azar, ormat_azar), src/data/versions.lua (ules 37 a 38), src/session.lua (zar_best, leave_azar, abandono y fin del modo), src/ui/horca_view.lua (botón y tecla Z), src/ui/duel_view.lua, src/ui/final.lua, src/ui/abandon.lua, src/ui/text.lua, main.lua (--azar, --horca, --azar --final), 	ests/golden/golden.lua y 	ests/test_huella.lua, docs/DISENO.md.
+- Cambio respecto al diseño: la acción pick no va en eplay.lua (no es una acción de Run). Vive en el registro de Azar ({ t = "pick", index } y { t = "duel", actions }) y Azar.replay la repite; eplay.lua solo expone pply_action.
+- ules_version 37 a 38. Huella regenerada a propósito con --golden write: las partidas de los modos de hoy no cambian (la prueba pasaba antes de regenerar) y se añaden 4 rachas al azar (una por arma, semilla 1, tope de 4 victorias).
+- Medida, --sim 300 (1200 duelos), jugador gana: ronda 0 (ase_share 0,5): total 60,7 %, Revólver 55,0, Recortada 85,7, Carabina 60,7, Trilladora 41,3. Ronda 1 (0,6): total 61,3, Trilladora 44,0, el resto igual. Ronda 2 (0,7): total 59,7, Revólver 55,7, Carabina 57,7, Trilladora 39,7. Dos rondas sin meter la Recortada ni la Trilladora; se deja 0,5 para no cambiar la tabla de D-202. Con --sim 2000 (en check.ps1): total 64,5 %, Recortada 84,5 %, Trilladora 44,1 %. Salida de Sim.format_azar con 2000: la de arriba; por rareza el rival se lleva casi todas las Legendarias (130 frente a 814), porque elige primero y coge la Dinamita.
+- Causa probable: con la Recortada el que dispara primero (el jugador) gana casi siempre, por mucho que el rival elija primero; con la Trilladora el rival gana el 56 %. No son palancas de R9.6. Propuesta para decidir: dejar que el rival dispare primero con la Recortada, o irst_pick por arma. No se ha tocado.
+- Pruebas añadidas: 	est_azar_draft.lua (12), 	est_azar_run.lua (14), 	est_azar_pantalla.lua (8). lovec Revolver --test: 1415 correctas, 0 fallidas, 111 archivos.
+- powershell -File Revolver\tools\check.ps1: TODO CORRECTO, sin FALLOS. Los FUERA DE RANGO de siempre, más los del modo al azar (Recortada, Trilladora y total).
+- Capturas leídas (.agents\tasks\spec-017\B3\, --savefile azar_captura.txt): horca_boton.png (--horca), zar_sorteo.png (--azar --seed 3), zar_pick_medias.png (--keys return,wait,right,return,wait), zar_trilladora.png (--weapon gatling --keys return,wait), zar_carga.png, zar_final.png (--azar --final). Corregido tras leerlas: titular que no cabía, nombres en dos líneas que salían de la tarjeta, rasgo que se cortaba en los lados y el icono del arma descentrado.
+- Falta: decidir lo de la Recortada y la Trilladora; revisión con evolver-reviewer; prueba del usuario jugando.
+
+## Spec 016/017: correcciones de la revisión única (D-206, D-207)
+- Hecho: solo documentación, sin cambio de reglas ni de `rules_version` (38). Hallazgo 1 (tarea 14): la marca de `tasks.md` dice ahora "cumplida salvo la Trilladora" y D-206 acepta la Dinamita a 2,14 veces el Plomo con la Trilladora. Hallazgo 3: `ESTADO.md` recoge el cierre de las Specs 016 y 017 y la prueba final del usuario con el exe rehecho por `tools\build.ps1`.
+- No corregido: hallazgo 2 (Al azar con Recortada 84,5 %, total 64,5 %, Trilladora 44,1 %). La palanca `first_pick` ya está en "rival"; arreglarlo exige que el rival dispare primero con la Recortada, un cambio de regla que el jugador notaría, y queda propuesto en D-207 sin ejecutar. Menores sin tocar: texto del Saloon tapado (`event_view.lua:667`), ficha de la Mecha corta con dos líneas iguales, rótulo de la Metralla y `Revolver\shots_tmp` (sin autorización para borrar).
+- Archivos: `docs/DECISIONES.md`, `docs/ESTADO.md`, `docs/BITACORA.md`, `.kiro/specs/016-reglas-y-balance/tasks.md`.
+- Comandos: `powershell -File Revolver\tools\check.ps1`, TODO CORRECTO, exit 0. Sin capturas nuevas: no se tocó ninguna pantalla.
+
+## Cierre Specs 016/017: medida final (--sim 2000)
+- Hecho: solo medida, sin cambio de reglas ni de números. check.ps1: TODO CORRECTO, exit 0, sin FALLOS. Zip rehecho con 	ools\build.ps1 (35,7 MB).
+- Dentro de rango: Trilladora desbloqueo con racha 9 en 21,6 % (10-25 %); relación de armas 2,00 (máx. 2); Viuda con Trilladora gana el duelo 1 en 88,3 % (mín. 85 %, bot no fiable con Trilladora).
+- FUERA DE RANGO:
+  - Mecha/Dinamita: 2,14 veces el Plomo sin combo con Trilladora (máx. 2). Con combo 1,53. Aceptado en D-206.
+  - Al azar (Spec 017 R9.6): Recortada 84,5 % (45-65 %), Trilladora 44,1 % (45-65 %), total 64,5 % (50-60 %). Revólver 64,8 %, Carabina 64,6 %. Sin ajustar: exige que el rival dispare primero con la Recortada (D-207).
+  - Curva (Spec 009 R5.2) con Revólver: pasa a El Juez 4,0 % Tahúr, 3,5 % Viuda, 1,5 % Juana, 2,1 % Predicador (5-15 %); El Chico llega al duelo 10 en 31,7 % (15-30 %); La Viuda gana el duelo 1 con Revólver en 94,6 % (75-90 %).
+- Arranque del zip: copia en carpeta nueva de %TEMP%, descomprimida, Revolver.exe --frames 5, exit 0.
+- Archivos: docs/BITACORA.md.
+## 2026-12-21 - Guía de prueba PRUEBA-016-017 y estado
+- Qué se hizo: `docs/PRUEBA-016-017.md`, guía única para jugar lo pendiente de las Specs 016 y 017 y de los arreglos de la sesión (Píxel exacto, Mesa de práctica, solapes del duelo con Carabina, marcas "+2", carga y El Armero), con la forma de `PRUEBA-015.md`, cómo arrancar el zip y 22 preguntas concretas. `ESTADO.md`: cambiadas solo las frases que dejaban de ser ciertas (fase, pendiente del usuario, zip "de antes de la Spec 016"). Sin código, sin `rules_version` y sin cambio de números.
+- Archivos: `docs/PRUEBA-016-017.md` (nuevo), `docs/ESTADO.md`, `docs/BITACORA.md`.
+- Comandos y resultados:
+  - `lovec.exe Revolver --char chico --weapon carbine`, `--char tahur --weapon carbine`, `--char viuda --weapon gatling`, `--char juana`, `--char chico --event armero` y `--char chico`, cada una con `--frames 5`: RUN OK, exit 0 en las seis.
+  - `check.ps1`: no se volvió a ejecutar. No hay cambio de código desde el cierre de las Specs 016/017, que lo ejecutó con TODO CORRECTO, exit 0.
+  - Zip: `build\Revolver-windows.zip`, 37 415 418 bytes, 21/12/2026 14:39:46, rehecho en el cierre con `tools\build.ps1`.
+- Qué no se comprobó: la guía no se ha jugado. Los números de la guía salen de D-180 a D-207 y de las entradas de esta sesión.
+- Qué falta: que el usuario juegue `PRUEBA-016-017.md` con el zip. `PRUEBA-015.md` no está en la guía: si el usuario no la ha jugado, va aparte.
+
+## Arreglo: sucesos y condiciones que "no salían" (2026-12-21)
+- Investigación (.agents/tasks/investigar-sucesos/informe.md): no es un fallo. No salen en el duelo 1 (condiciones desde el 2, sucesos desde el 3); en La Horca no hay condiciones (D-086); "Indios" es la Emboscada (D-033) y "Gatling" no existe como suceso (id de la Trilladora). Con las otras partidas, salen en el 60-98 %.
+- Cambios sin reglas: el cartel de la condición se ve al menos 1,5 s (src/ui/duel_view.lua, antes cualquier tecla lo quitaba); DISENO.md: Bandidos 4 de salud y La Horca sin condiciones (D-086).
+- Sin cambiar: tiradas, ules_version ni huella. Propuesta pendiente: sucesos desde el duelo 2, bala Ráfaga y más condiciones (propuesta 004), para una Spec 018.

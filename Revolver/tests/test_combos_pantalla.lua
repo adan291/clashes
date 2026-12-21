@@ -29,9 +29,9 @@ local function has(lines, text)
     return false
 end
 
-function S.test_los_textos_de_los_3_combos_salen_de_text_y_caben_en_una_linea_del_panel()
+function S.test_los_textos_de_los_4_combos_salen_de_text_y_caben_en_una_linea_del_panel()
     local width = LoadView.L.info.w - 16 -- ancho de texto del panel de la bala (draw_info)
-    t.eq(#ComboData.order, 3)
+    t.eq(#ComboData.order, 4)
     for _, id in ipairs(ComboData.order) do
         local name, tag, line = Text.combo_name(id), Text.combo_tag(id), Text.combo_line(id)
         t.truthy(name and tag and line, id .. ": nombre, etiqueta y línea")
@@ -42,6 +42,8 @@ function S.test_los_textos_de_los_3_combos_salen_de_text_y_caben_en_una_linea_de
     t.eq(Text.combo_tag("mecha_corta"), "(Mecha corta)")
     t.eq(Text.combo_tag("salto_plata"), "(Salto)")
     t.eq(Text.combo_line("mecha_corta"), "Mecha corta: la Dinamita estalla en 1 turno.")
+    t.eq(Text.combo_tag("traca"), "(Traca)")
+    t.eq(Text.combo_line("traca"), "Traca: estalla al recargar.")
 end
 
 function S.test_parejas_para_el_cordon()
@@ -71,7 +73,7 @@ local function load_view(bullets, sel)
     local run = Run.new("chico", 1)
     local v = setmetatable({}, { __index = LoadView })
     v:enter(run, 1)
-    v.load = { bullets = function() return bullets end }
+    v.load = { bullets = function() return bullets end, marked_slot = function() return nil end }
     v.kb, v.sel = true, sel
     return v
 end

@@ -32,20 +32,21 @@ function S.test_columna_del_rival_no_pisa_su_hud_con_la_riflera_y_la_correcamino
     end
 end
 
-function S.test_columna_del_jugador_no_cambia()
+-- Prueba del usuario (2026-12-21): "Siguiente disparo +2" y las marcas "+2" pisaban la columna del
+-- jugador. Ahora su HUD (también estados y escudo) arranca pasada la columna, como el del rival.
+function S.test_columna_del_jugador_no_pisa_su_hud()
+    assert_clear("player", Weapons.carbine, "jugador", DuelView.COL_GAP)
     local h = DuelView.hud("player", Weapons.carbine)
-    t.truthy(h.col, "jugador: la Carabina dibuja columna")
-    -- Placa, contador, escudo y filas de balas no se cruzan con la columna, como antes de la tarea 10.
-    for _, name in ipairs({ "plate", "count", "shield", "rows" }) do
-        t.truthy(not overlap(h.col, h[name]), "jugador: la columna " .. box(h.col) .. " pisa " .. name .. " " .. box(h[name]))
+    t.truthy(h.status.x + h.status.w <= 16 + 300, "los estados no pasan del borde de la cabecera")
+end
+
+-- Las 8 recámaras de la columna acaban antes de la fila de botones, en los dos lados.
+function S.test_columna_acaba_antes_de_los_botones()
+    for _, side in ipairs({ "player", "rival" }) do
+        local col = DuelView.hud(side, Weapons.carbine).col
+        t.truthy(col.y + col.h <= DuelView.L.button.y, side .. ": columna " .. box(col) .. " baja a los botones")
+        t.truthy(col.y >= DuelView.L[side].head.y + 38, side .. ": columna sube a la barra de salud")
     end
-    t.truthy(h.col.x >= 8 and h.col.x + h.col.w <= 628, "jugador: columna dentro del cartel " .. box(h.col))
-    -- Como antes de la tarea 10: franja de 126 px que arranca 40 px a la derecha de x = 18 - 20.
-    t.eq(h.region.x, 18 - 20 + DuelView.COL_MARGIN)
-    t.eq(h.region.w, 126)
-    -- R7.3: los estados del jugador (Quemado, Dinamita...) siguen donde estaban, con todo el ancho de la cabecera.
-    t.eq(h.status.x, 16)
-    t.eq(h.status.w, 300)
 end
 
 function S.test_sin_columna_el_hud_no_cambia()

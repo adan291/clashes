@@ -307,13 +307,13 @@ function S.test_bot_saloon_cura_con_poca_salud_y_si_no_bonus()
     Bot.choose_event(run)
     t.eq(run.hp, Bot.HEAL_BELOW - 1 + 6, "cura 6")
     local run2 = event_run("saloon", nil, list, Bot.HEAL_BELOW)
-    t.eq(Bot.event_choice(run2).bonus, "dinamita", "+2 a su mejor bala")
+    t.eq(Bot.event_choice(run2).bonus, 3, "+3 a su mejor bala (posición de la Dinamita)")
     Bot.choose_event(run2)
     t.eq(run2.hp, Bot.HEAL_BELOW - 4, "paga 4")
     t.eq(run2.bonus_next_duel.bullet_id, "dinamita")
     -- Esquiva no admite +2: con solo Esquiva y Plomo elige Plomo.
     local run3 = event_run("saloon", nil, { "esquiva", "plomo", "plomo", "plomo", "plomo", "plomo" }, 16)
-    t.eq(Bot.event_choice(run3).bonus, "plomo")
+    t.eq(Bot.event_choice(run3).bonus, 2, "el primer Plomo")
 end
 
 -- Spec 012, trabajo B: los umbrales de salud del bot en los eventos caben en la salud máxima con
@@ -342,7 +342,7 @@ function S.test_bot_umbrales_de_eventos_con_cualquier_salud_maxima()
     run.phase, run.event = "event", { id = "diligencia", offer = { "fuego", "plata", "rebote" } }
     t.eq(Bot.event_choice(run).rob, true, "asalta con la salud llena")
     run.event = { id = "saloon" }
-    t.eq(Bot.event_choice(run).bonus, "dinamita", "+1 con la salud llena")
+    t.eq(Bot.event_choice(run).bonus, 6, "+3 con la salud llena (posición de la Dinamita)")
 end
 
 function S.test_bot_enterrador_quita_la_peor_con_mas_de_7()

@@ -68,7 +68,7 @@ local function fire_until(d, slot, before)
 end
 
 function S.test_datos_de_los_combos()
-    t.eq(serial(ComboData.order), "{1=mecha_corta,2=nudo,3=salto_plata}")
+    t.eq(serial(ComboData.order), "{1=mecha_corta,2=nudo,3=salto_plata,4=traca}")
     t.eq(ComboData.mecha_corta.bullet, "dinamita")
     t.eq(ComboData.mecha_corta.neighbor, "fuego")
     t.eq(ComboData.mecha_corta.side, "before")
@@ -79,6 +79,10 @@ function S.test_datos_de_los_combos()
     t.eq(ComboData.salto_plata.bullet, "plata")
     t.eq(ComboData.salto_plata.hollow, true)
     t.eq(ComboData.salto_plata.side, "after")
+    t.eq(ComboData.traca.bullet, "dinamita") -- Spec 016 R6.2 (D-185)
+    t.eq(ComboData.traca.neighbor, "cierre")
+    t.eq(ComboData.traca.side, "after")
+    t.eq(ComboData.traca.effect, "on_reload")
 end
 
 function S.test_vecindad_circular_fila_y_dos_canos()

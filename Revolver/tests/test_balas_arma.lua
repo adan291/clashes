@@ -51,7 +51,7 @@ end
 
 function S.test_datos()
     t.eq(BulletData.postas.damage, 2); t.eq(BulletData.postas.hits_double, 2)
-    t.eq(BulletData.cierre.damage, 2)
+    t.eq(BulletData.cierre.damage, 1) -- Spec 016 R6.1
     t.eq(BulletData.metralla.damage, 2); t.eq(BulletData.metralla.burn_turns, 2); t.eq(BulletData.metralla.burn_damage, 2)
     t.eq(BulletData.trebol.damage, 4); t.eq(BulletData.trebol.refund_spins, 1)
 end
@@ -76,7 +76,7 @@ function S.test_postas_en_descarga_doble_dos_impactos_con_escudo_por_impacto()
     t.eq(#hits, 2)
     t.eq(hits[1].absorbed, 2); t.eq(hits[1].amount, 0)
     t.eq(hits[2].absorbed, 2); t.eq(hits[2].amount, 0)
-    t.eq(d.rival.hp, 60 - 4, "las Postas, en el escudo; 4 del Plomo")
+    t.eq(d.rival.hp, 60 - 3, "las Postas, en el escudo; 3 del Plomo")
 end
 
 function S.test_postas_con_el_chico_cada_resolucion_mira_la_descarga()

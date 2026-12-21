@@ -150,9 +150,12 @@ function M.chamber_center(i, geo)
     return c[1], c[2]
 end
 -- Rectángulo del hueco p de la cartuchera.
-function M.loop_rect(p)
+-- max: huecos de la cartuchera (10 por defecto); con más se juntan (Spec 016 R8).
+function M.loop_rect(p, max)
     local L = M.L.loop
-    return { x = L.x0 + (p - 1) * L.dx, y = L.y, w = L.w, h = L.h }
+    local dx = L.dx
+    if max and max > 10 then dx = math.floor(9 * L.dx / (max - 1)) end
+    return { x = L.x0 + (p - 1) * dx, y = L.y, w = L.w, h = L.h }
 end
 
 local function inside(r, x, y)
@@ -171,7 +174,7 @@ end
 
 function M:bullet_at(x, y)
     for p = 1, self.run.bandolier:size() do
-        local r = M.loop_rect(p)
+        local r = M.loop_rect(p, self.run.bandolier.max)
         -- un poco de margen arriba y abajo (número incluido)
         if inside({ x = r.x - 2, y = r.y - 4, w = r.w + 4, h = r.h + 20 }, x, y) then return p end
     end
@@ -219,9 +222,16 @@ function M:enter(run, seed, opts)
     self.from = {}
     local used = {}
     local bullets = self.load:bullets()
+    -- Saloon (tarea 11): la copia marcada ocupa la primera recámara con su bala, como Loadout:marked_slot.
+    local mark = self:mark_pos()
+    local mark_done = false
     for i = 1, self.slots do
         local id = bullets[i]
-        if id then
+        if id and mark and not mark_done and id == self.list[mark] then
+            mark_done = true
+            used[mark] = true
+            self.from[i] = mark
+        elseif id then
             for p, b in ipairs(self.list) do
                 if b == id and not used[p] then
                     used[p] = true
@@ -231,6 +241,24 @@ function M:enter(run, seed, opts)
             end
         end
     end
+end
+
+-- Saloon (Spec 016 R3.2, tarea 11): hueco de la cartuchera con la copia marcada (+3 en el duelo
+-- siguiente), o nil. No en la recarga: ahí el bonus ya está fijado en el duelo.
+function M:mark_pos()
+    if self.reload or not self.run.bonus_next_duel then return nil end
+    local m = self.run.bandolier.mark
+    return m and self.list[m] == self.run.bonus_next_duel.bullet_id and m or nil
+end
+-- Dice a la carga dónde está la copia marcada (recámara o fuera del tambor).
+function M:sync_mark()
+    local m = self:mark_pos()
+    if not m then return end
+    local at = false
+    for slot, p in pairs(self.from) do
+        if p == m then at = slot end
+    end
+    self.load:set_marked_slot(at)
 end
 
 -- Huecos de la cartuchera que están en el tambor: in_drum[p] = recámara.
@@ -267,6 +295,7 @@ function M:put(slot, p)
         return false
     end
     self.from[slot] = p
+    self:sync_mark()
     self.fx[slot] = 0
     self.sel = slot
     self.msg = nil
@@ -279,6 +308,7 @@ function M:take(slot)
     if not self.load:bullets()[slot] then return false end
     self.load:clear(slot)
     self.from[slot] = nil
+    self:sync_mark()
     self.fx[slot] = nil
     self.sel = slot
     return true
@@ -543,7 +573,7 @@ function M:plan()
         opts = { trait = f.trait_def, chain_bonus = f.chain_bonus, bonus = f.bonus, spent = {} }
     else
         local ch = self.run.character
-        opts = { trait = ch.trait, chain_bonus = ch.chain_bonus, bonus = self.run.bonus_next_duel, upgrades = self.run.upgrades }
+        opts = { trait = ch.trait, chain_bonus = ch.chain_bonus, bonus = self.run:bonus_for(self.load:bullets(), self.load:marked_slot()), upgrades = self.run.upgrades }
     end
     -- con el tambor, la mecha de la descripción sale ya con la Mecha corta (Spec 012 R3.8)
     opts.cylinder = Cylinder.new(self.load:bullets(), self.slots, self.weapon.circular)
@@ -852,7 +882,7 @@ local function draw_belt(self, F)
     -- Mejoras del Armero (Spec 015 R13): desde la partida o desde el duelo (recarga).
     local upgrades = self.run.upgrades or (self.run.duel and self.run.duel.player.upgrades)
     for p = 1, max do
-        local r = M.loop_rect(p)
+        local r = M.loop_rect(p, max)
         color("madera_osc")
         love.graphics.rectangle("fill", r.x - 1, r.y - 1, r.w + 2, r.h + 2)
         local id = self.list[p]
@@ -872,13 +902,21 @@ local function draw_belt(self, F)
             end
             love.graphics.setFont(F.body)
             color(self.pick == p and "sello" or (in_drum[p] and "papel_quemado" or "tinta"))
-            love.graphics.printf(tostring(p % 10), r.x - 6, B.y + B.h + 2, r.w + 12, "center")
-            -- Mejora del Armero (Spec 015 R13): marca de mejora debajo del número
+            -- Mejora del Armero (Spec 015 R13): marca junto al número, en la misma línea (debajo
+            -- pisaba "Fuera del tambor", prueba del usuario 2026-12-21).
+            local num = p <= 10 and tostring(p % 10) or ""
             local mark = Text.upgrade_mark(id, upgrades)
+            if p == self:mark_pos() then -- Saloon: la copia marcada lleva el bonus
+                mark = (mark or "") .. "+" .. Balance.events.saloon.bonus
+            end
             if mark then
-                love.graphics.setFont(F.body)
+                local nw, mw = F.body:getWidth(num), F.body:getWidth(mark)
+                local nx = math.floor(r.x + r.w / 2 - (nw + mw) / 2)
+                love.graphics.print(num, nx, B.y + B.h + 2)
                 color("sello")
-                love.graphics.printf(mark, r.x - 6, B.y + B.h + 14, r.w + 12, "center")
+                love.graphics.print(mark, nx + nw, B.y + B.h + 2)
+            else
+                love.graphics.printf(num, r.x - 6, B.y + B.h + 2, r.w + 12, "center")
             end
         end
     end

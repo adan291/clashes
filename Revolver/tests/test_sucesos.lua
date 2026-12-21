@@ -320,7 +320,7 @@ function S.test_bandidos_con_castigo_pierde_4_de_salud()
     local ev = to_due(d)
     local rp = pay_of(ev, "rival")
     t.eq(rp.method, "penalty", "el rival sin Plomo paga castigo")
-    t.eq(d.rival.hp, 50 - 8 - 4, "dos Plomos y el castigo")
+    t.eq(d.rival.hp, 50 - 6 - 4, "dos Plomos y el castigo")
     local hp = d.player.hp
     local pay = d:player_pay_incident("penalty")
     local p = pay_of(pay, "player")
@@ -351,7 +351,7 @@ function S.test_estampida_con_bala_y_con_castigo()
     local p = pay_of(ev2, "player")
     t.eq(p.method, "penalty")
     t.eq(p.amount, 6)
-    t.eq(e.player.hp, 50 - 8 - 6, "dos Plomos del rival y el castigo")
+    t.eq(e.player.hp, 50 - 6 - 6, "dos Plomos del rival y el castigo")
 end
 
 function S.test_granero_con_bala_y_con_quemadura()

@@ -111,24 +111,24 @@ function S.test_rival_tambien_gasta()
     t.eq(d:visible("rival")[1].bullet, nil, "intención: la gastada es clic")
 end
 
-function S.test_plata_cuenta_vacias_y_gastadas_sin_la_que_dispara()
-    -- plomo, plomo, plata, plomo, plomo, vacía. Se gastan la 1 y la 2: 1 vacía + 2 gastadas = +6.
+function S.test_plata_suma_un_punto_por_disparo_previo_y_tiene_tope()
+    -- plomo, plomo, plata: dos disparos antes = +2 (los huecos y las gastadas ya no suman).
     local d = duel({ "plomo", "plomo", "plata", "plomo", "plomo" }, EMPTY, 20, 60)
     d:player_fire(); d:rival_turn()
     d:player_fire(); d:rival_turn()
     local hp = d.rival.hp
     d:player_fire()
-    t.eq(hp - d.rival.hp, 2 + 6)
-    -- Con 4 gastadas y 1 vacía la bonificación sigue en el tope.
+    t.eq(hp - d.rival.hp, 2 + 2)
+    -- Con 4 disparos antes la bonificación está en el tope.
     local d2 = duel({ "plomo", "plomo", "plomo", "plomo", "plata" }, EMPTY, 20, 60)
     for _ = 1, 4 do d2:player_fire(); d2:rival_turn() end
     hp = d2.rival.hp
     d2:player_fire()
-    t.eq(hp - d2.rival.hp, 2 + 6, "tope +6")
+    t.eq(hp - d2.rival.hp, 2 + 4, "tope +4")
 end
 
 function S.test_gana_tras_gastar_evento_spent_antes_de_win()
-    local d = duel({ "plomo" }, EMPTY, 20, 4)
+    local d = duel({ "plomo" }, EMPTY, 20, 3)
     local ev = d:player_fire()
     t.eq(ev[#ev - 1].type, "spent"); t.eq(ev[#ev].type, "win")
 end
@@ -157,7 +157,7 @@ function S.test_turnos_alternos()
     t.truthy(find(ev, "fire", { who = "rival" }))
     t.eq(ev[#ev].type, "turn"); t.eq(ev[#ev].who, "player")
     t.eq(d.phase, "player")
-    t.eq(d.player.hp, 16); t.eq(d.rival.hp, 16)
+    t.eq(d.player.hp, 17); t.eq(d.rival.hp, 17)
     t.truthy(raises(function() d:rival_turn() end), "rival no actúa en turno del jugador")
 end
 
@@ -199,10 +199,10 @@ function S.test_escudo_se_pierde_al_empezar_el_turno_del_que_lo_tiene()
     local ev = d:rival_turn()
     -- El escudo del jugador absorbe el Plomo del rival y lo que queda se pierde al empezar su turno.
     local dmg = find(ev, "damage", { target = "player" })
-    t.eq(dmg.absorbed, 4); t.eq(dmg.amount, 0)
+    t.eq(dmg.absorbed, 3); t.eq(dmg.amount, 0)
     t.eq(d.player.hp, 20)
     local lost = find(ev, "shield_lost", { target = "player" })
-    t.eq(lost.amount, 2)
+    t.eq(lost.amount, 3)
     t.eq(d.player.shield, 0)
 end
 
@@ -210,10 +210,10 @@ function S.test_escudo_del_rival_dura_hasta_su_turno()
     local d = duel({ "plomo", "plomo" }, { "fogueo" })
     d:player_fire(); d:rival_turn()
     t.eq(d.rival.shield, 6)
-    d:player_fire() -- 4 absorbidos
-    t.eq(d.rival.hp, 16); t.eq(d.rival.shield, 2)
+    d:player_fire() -- 3 absorbidos
+    t.eq(d.rival.hp, 17); t.eq(d.rival.shield, 3)
     local ev = d:rival_turn()
-    t.eq(find(ev, "shield_lost", { target = "rival" }).amount, 2)
+    t.eq(find(ev, "shield_lost", { target = "rival" }).amount, 3)
     t.eq(d.rival.shield, 0)
 end
 
@@ -249,8 +249,8 @@ function S.test_mecha_estalla_al_inicio_del_segundo_turno_del_tirador()
     d:player_fire()
     ev = d:rival_turn() -- inicio del turno 2 del jugador: estalla
     local boom = find(ev, "damage", { cause = "fuse" })
-    t.eq(boom.target, "rival"); t.eq(boom.source, "player"); t.eq(boom.amount, 8)
-    t.eq(d.rival.hp, 12)
+    t.eq(boom.target, "rival"); t.eq(boom.source, "player"); t.eq(boom.amount, 6)
+    t.eq(d.rival.hp, 14)
     t.eq(#d.player.fuses, 0)
 end
 
@@ -262,7 +262,7 @@ function S.test_mecha_del_rival_dana_al_jugador()
     t.eq(d.player.hp, 20)
     local ev = d:rival_turn() -- segundo turno del rival: estalla antes de que dispare
     local boom = find(ev, "damage", { cause = "fuse" })
-    t.eq(boom.target, "player"); t.eq(d.player.hp, 12)
+    t.eq(boom.target, "player"); t.eq(d.player.hp, 14)
     t.truthy(find(ev, "fire", { who = "rival" }))
 end
 
@@ -289,7 +289,7 @@ function S.test_orden_inicio_de_turno_quemadura_mecha_escudo()
 end
 
 function S.test_fin_cuando_el_rival_llega_a_0()
-    local d = duel({ "plomo" }, EMPTY, 20, 4)
+    local d = duel({ "plomo" }, EMPTY, 20, 3)
     local ev = d:player_fire()
     t.eq(ev[#ev].type, "win"); t.eq(ev[#ev].who, "player")
     t.truthy(d:is_over()); t.eq(d.winner, "player")
@@ -298,7 +298,7 @@ function S.test_fin_cuando_el_rival_llega_a_0()
 end
 
 function S.test_fin_cuando_el_jugador_llega_a_0()
-    local d = duel(EMPTY, { "plomo" }, 4, 20)
+    local d = duel(EMPTY, { "plomo" }, 3, 20)
     d:player_fire()
     local ev = d:rival_turn()
     t.eq(ev[#ev].type, "win"); t.eq(ev[#ev].who, "rival")

@@ -92,6 +92,7 @@ local function snapshot(f)
         hp = f.hp,
         max_hp = f.max_hp,
         shield = f.shield,
+        barrel = f.barrel or 0, -- Barril de Juana (Spec 016 R7)
         burn_turns = f.burn_turns,
         fuses = copy_fuses(f.fuses),
         next_bonus = f.next_bonus,
@@ -344,19 +345,24 @@ function M:apply(ev)
         elseif ev.trait == "free_forced_reload" then
             label = "Sigue tu turno"
         elseif ev.trait == "cross_rounds" then
-            label = ev.bullet == "plomo" and ("Desastre: +" .. tostring(ev.amount) .. " escudo")
-                or ("Desastre: +" .. tostring(ev.amount) .. " daño")
+            if ev.kind == "barrel" then label = "Barril +" .. tostring(ev.amount)
+            elseif ev.kind == "shield" then label = "Desastre: +" .. tostring(ev.amount) .. " escudo"
+            else label = "Desastre: +" .. tostring(ev.amount) .. " daño" end
         end
         self:float(ev.who, "trait", label)
     elseif t == "damage" then
         local f = sh[ev.target]
-        f.shield = math.max(0, f.shield - ev.absorbed)
+        local barrel = ev.barrel_absorbed or 0
+        f.shield = math.max(0, f.shield - (ev.absorbed - barrel))
+        f.barrel = math.max(0, (f.barrel or 0) - barrel)
         f.hp = math.max(0, f.hp - ev.amount)
         if ev.dodged then
             f.dodge = false
             self:float(ev.target, "status", "esquiva")
         end
-        if ev.absorbed > 0 then self:float(ev.target, "absorbed", "-" .. ev.absorbed .. " escudo") end
+        if ev.absorbed > 0 then
+            self:float(ev.target, "absorbed", "-" .. ev.absorbed .. (barrel > 0 and (ev.absorbed == barrel and " Barril" or " escudo y Barril") or " escudo"))
+        end
         if not ev.dodged and (ev.amount > 0 or ev.absorbed == 0) then
             self:float(ev.target, "damage", "-" .. ev.amount)
         end
@@ -380,6 +386,12 @@ function M:apply(ev)
     elseif t == "shield" then
         sh[ev.target].shield = sh[ev.target].shield + ev.amount
         self:float(ev.target, "shield", "+" .. ev.amount .. " escudo")
+    elseif t == "barrel" then
+        -- Barril de Juana (Spec 016 R7): sube con su Plomo.
+        sh[ev.target].barrel = (sh[ev.target].barrel or 0) + ev.amount
+    elseif t == "barrel_lost" then
+        sh[ev.target].barrel = 0
+        self:float(ev.target, "status", "pierde el Barril")
     elseif t == "dodge" then
         sh[ev.target].dodge = true
         self:float(ev.target, "status", ev.already and "ya esquiva" or "esquiva lista")
@@ -404,6 +416,7 @@ function M:apply(ev)
         self:float(ev.who, "trait", Text.combo_name(ev.combo))
     elseif t == "shield_break" then
         sh[ev.target].shield = 0
+        sh[ev.target].barrel = 0 -- el Nudo quita también el Barril (Spec 016 R7.4)
         self:float(ev.target, "absorbed", "-" .. ev.amount .. " escudo")
     elseif t == "pointer_skip" then
         -- Salto de plata: el tambor avanza hasta la recámara a la que salta el puntero.

@@ -12,7 +12,7 @@ return {
     chico = {
         id = "chico",
         name = "El Chico",
-        hp = 40,
+        hp = 36, -- Spec 016 R9: 40 -> 36 (con 40 pasaba el jefe 1 el 77 %; con 34 el duelo 2 baja al 74 %)
         bandolier = { "plomo", "plomo", "plomo", "plomo", "fogueo" },
         bullets = { "plomo", "plomo", "fogueo", "plomo", "plomo", false },
         trait = { kind = "double_first_slot", slot = 1 }, -- recámara que dispara dos veces
@@ -34,7 +34,7 @@ return {
     viuda = {
         id = "viuda",
         name = "La Viuda",
-        hp = 34, -- Spec 015 tarea 17 (D-177): 38 -> 34; con 32 el duelo 1 baja a 84,9 % pero el jefe 1 a 35,6 %
+        hp = 36, -- Spec 015 tarea 17 (D-177): 38 -> 34. Spec 016 R9: 34 -> 36, por el duelo 2 con el Plomo a 3 y la Trilladora
         bandolier = { "plomo", "plomo", "plomo", "plomo", "fogueo" },
         bullets = { "plomo", "plomo", "fogueo", "plomo", "plomo", false },
         -- at (Spec 012 R1): recarga obligatoria con esta cantidad de balas vivas o menos (tope
@@ -48,7 +48,7 @@ return {
     predicador = {
         id = "predicador",
         name = "El Predicador",
-        hp = 38,
+        hp = 36, -- Spec 016 R9: 38 -> 36 (jefe 1 al 66 % con 38)
         bandolier = { "plomo", "plomo", "plomo", "plomo", "fogueo" },
         bullets = { "plomo", "plomo", "fogueo", "plomo", "plomo", false },
         trait = { kind = "chain_bonus", amount = 2 }, -- +N al repetir la bala del disparo anterior (provisional)
@@ -58,11 +58,12 @@ return {
     juana = {
         id = "juana",
         name = "Juana Desastre",
-        hp = 38,
+        hp = 36, -- Spec 016 R9: 38 -> 36, con el Barril (jefe 1 al 72 % con 38)
         bandolier = { "plomo", "plomo", "plomo", "plomo", "fogueo" },
         bullets = { "plomo", "plomo", "fogueo", "plomo", "plomo", false },
-        -- Su Plomo también le da este escudo y su Fogueo también hace este daño al rival.
-        trait = { kind = "cross_rounds", pairs = { plomo = { shield = 2 }, fogueo = { damage = 2 } } },
-        trait_text = "Su Plomo también da 2 de escudo y su Fogueo también hace 2 de daño",
+        -- Su Plomo también le da este Barril (escudo que dura entre turnos y se pierde al recargar; Spec 016
+        -- R7, D-186) y su Fogueo también hace este daño al rival.
+        trait = { kind = "cross_rounds", pairs = { plomo = { barrel = 1 }, fogueo = { damage = 1 } } },
+        trait_text = "Su Plomo da Barril +1 (escudo hasta recargar); su Fogueo hace 1 de daño más",
     },
 }

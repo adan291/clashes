@@ -18,7 +18,11 @@ local desc = {
     plomo = function(e) return e("damage").amount .. " de daño" end,
     fogueo = function(e) return e("shield").amount .. " de escudo" end,
     rebote = function(e) return e("damage").amount .. " de daño; tu siguiente disparo +" .. e("next_bonus").amount end,
-    doble = function(e) return e("damage").hits .. " impactos de " .. e("damage").amount end,
+    -- R4.5: la Doble cuenta tantos disparos como impactos.
+    doble = function(e)
+        local d = e("damage")
+        return d.hits .. " impactos de " .. d.amount .. "; cuenta como " .. (d.hits == 2 and "dos" or d.hits) .. " disparos"
+    end,
     fuego = function(e)
         local b = e("burn")
         return e("damage").amount .. " de daño y quema " .. b.turns .. " turnos (se suman, hasta " .. (b.max or b.turns) .. ")"
@@ -27,7 +31,7 @@ local desc = {
     punta_hueca = function(e) return e("damage").no_shield .. " de daño, " .. e("damage").amount .. " si hay escudo" end,
     plata = function(e)
         local d = e("damage")
-        return d.amount .. " de daño +" .. d.per_dead .. " por recámara vacía o gastada (máx. +" .. d.max_bonus .. ")"
+        return d.amount .. " de daño +" .. d.per_shot .. " por disparo desde la recarga (máx. +" .. d.max_bonus .. ")"
     end,
     esquiva = function() return "anula el siguiente daño que recibas" end,
     whisky = function(e) return "cura " .. e("heal").amount .. " de salud" end,
@@ -77,6 +81,26 @@ function M.bullet_name_upgraded(id, upgrades)
     return mark and (name .. " " .. mark) or name
 end
 
+-- Spec 016 R10: la marca de mejora va junto a su bala, "Plomo (+1)", nunca al final de la frase.
+function M.bullet_name_marked(id, upgrades)
+    local name = M.bullet_name(id)
+    local mark = M.upgrade_mark(id, upgrades)
+    return mark and (name .. " (" .. mark .. ")") or name
+end
+
+-- Pone la marca de mejora de la bala `id` justo detrás de su nombre en `text`: si ya está ("Plomo (+1)")
+-- lo deja igual; si el texto empieza por el nombre la inserta ahí; si no, la añade al final. Sin mejora,
+-- el texto tal cual.
+function M.with_upgrade_mark(text, id, upgrades)
+    local mark = M.upgrade_mark(id, upgrades)
+    if not mark or not text then return text end
+    local name = M.bullet_name(id)
+    local tag = " (" .. mark .. ")"
+    if text:find(name .. tag, 1, true) then return text end
+    if text:sub(1, #name) == name then return name .. tag .. text:sub(#name + 1) end
+    return text .. tag
+end
+
 -- Textos de la previsión (Spec 005, D-056). Los números salen del resumen de src/rules/preview.lua
 -- (Preview.current o el nominal de Preview.plan); aquí no se recalcula ninguna regla. De src/data/
 -- solo se leen textos fijos de la bala (tope de Plata, turnos, +N de Rebote).
@@ -94,8 +118,9 @@ function M.weapon_mod(n, name)
     return s
 end
 
-local function dead_text(n)
-    return n .. (n == 1 and " recámara vacía o gastada" or " recámaras vacías o gastadas")
+-- Spec 016 R5.5: "3 disparos desde la recarga".
+local function shots_text(n)
+    return n .. (n == 1 and " disparo" or " disparos") .. " desde la recarga"
 end
 
 -- Texto de un impacto: base y lo que se le suma, con su origen.
@@ -121,7 +146,7 @@ local function hit_text(h, i, s, o)
     end
     if p.plata then
         str = str .. " +" .. p.plata
-        if i == 1 then str = str .. " por " .. dead_text(p.dead or 0) end
+        if i == 1 then str = str .. " por " .. shots_text(p.shots or 0) end
     end
     return str
 end
@@ -198,15 +223,16 @@ end
 local function shot_desc_base(s, opts)
     if not s or s.click or s.lassoed or not s.bullet then return nil end
     local id = s.bullet
+    local name = s.upgrade and (M.bullet_name(id) .. " (+" .. s.upgrade .. ")") or M.bullet_name(id) -- Spec 016 R10
     if not has_mods(s) or (id == "esquiva") then
-        return M.bullet_name(id) .. ": " .. M.bullet_desc(id) .. M.cross_note(s)
+        return name .. ": " .. M.bullet_desc(id) .. M.cross_note(s)
     end
     opts = opts or {}
     local text = body(s, { target = opts.target, rebote_word = true, both_values = opts.both_values })
     if id == "rebote" then
         text = text .. "; " .. (opts.target == "player" and "su" or "tu") .. " siguiente disparo +" .. Effects.find("rebote", "next_bonus").amount
     end
-    return M.bullet_name(id) .. ": " .. text .. M.cross_note(s)
+    return name .. ": " .. text .. M.cross_note(s)
 end
 -- Respiro del Lazo (Spec 015 R1.3, D-166): si el blanco está suelto (s.lasso_resist de Preview), la
 -- previsión lo dice: el Lazo hace su daño y no sujeta. opts.target: a quién va ("rival" o "player").
@@ -240,20 +266,20 @@ end
 
 -- Nombre corto de una recámara dentro de un disparo de varias: bala, "gastada", "vacía" o "clic (lazo)".
 -- v: { bullet, spent, lassoed } (entrada de Preview.volley o de la lista visible).
-function M.volley_name(v)
+function M.volley_name(v, upgrades)
     if v.lassoed then return "clic (lazo)" end
     if v.spent then return "gastada" end
-    if v.bullet then return M.bullet_name(v.bullet) end
+    if v.bullet then return M.bullet_name_marked(v.bullet, upgrades) end
     return "vacía"
 end
 
 -- "Un disparo de N: A + B + C; D de daño en total" (Spec 009 R8) a partir de Preview.volley.
 -- opts.target: a quién va ("rival" desde el jugador, "player" desde el rival), para la nota del
--- escudo y la Esquiva. Sin daño: "; sin daño". Fogueo y Whisky del disparo se suman al final.
+-- escudo y la Esquiva. opts.upgrades: mejoras del Armero del tirador, con la marca junto a cada bala. Sin daño: "; sin daño". Fogueo y Whisky del disparo se suman al final.
 function M.volley_desc(vol, opts)
     opts = opts or {}
     local names = {}
-    for i, v in ipairs(vol.shots) do names[i] = M.volley_name(v) end
+    for i, v in ipairs(vol.shots) do names[i] = M.volley_name(v, opts.upgrades) end
     local text = "Un disparo de " .. vol.count .. ": " .. table.concat(names, " + ")
     if vol.total > 0 then
         text = text .. "; " .. vol.total .. " de daño en total"
@@ -274,7 +300,15 @@ end
 function M.cross_note(s)
     local c = s and s.cross
     if not c then return "" end
+    if c.kind == "barrel" then return "; Desastre: Barril +" .. c.amount end
     return "; Desastre: +" .. c.amount .. (c.kind == "shield" and " de escudo" or " de daño")
+end
+
+-- "(tu escudo para 2 y tu Barril para 1)": lo que pararon el escudo y el Barril (Spec 016 R7.6).
+local function absorb_text(whose, total, barrel)
+    if not barrel or barrel <= 0 then return "(" .. whose .. " escudo para " .. total .. ")" end
+    if total - barrel <= 0 then return "(" .. whose .. " Barril para " .. barrel .. ")" end
+    return "(" .. whose .. " escudo para " .. (total - barrel) .. " y " .. whose .. " Barril para " .. barrel .. ")"
 end
 
 -- Texto del panel de la carga para una entrada de Preview.plan (sin el nombre, como bullet_desc).
@@ -305,7 +339,7 @@ function M.plan_desc(entry, plan)
             .. " en vez de " .. Effects.find("punta_hueca", "damage").no_shield
     else
         text = body(s, { rebote_word = not entry.rebote_from, rebote_from = entry.rebote_from })
-        if id == "plata" then text = text .. "; sube al gastar balas" end
+        if id == "plata" then text = text .. "; sube con cada disparo tuyo desde la recarga" end
     end
     if id == "rebote" then
         local bonus = Effects.find("rebote", "next_bonus").amount
@@ -370,10 +404,12 @@ M.FREE_RELOAD_LOG = "Recargas el tambor sin perder el turno (Cierre)." -- reload
 -- disparo largos de la Recortada solo cabe "[R] Recargar" (R2.3).
 function M.reload_button(cost, short)
     if short then return "[R] Recargar" end
-    if cost.hot then return "[R] Recargar (usa este turno)" end
-    if cost.free then return "[R] Recargar (sigue tu turno)" end
+    local lose = cost.barrel and cost.barrel > 0 -- Spec 016 R7.6: recargar pierde el Barril de Juana
+    if cost.hot then return "[R] Recargar (usa este turno" .. (lose and "; pierdes el Barril)" or ")") end
+    if cost.free then return "[R] Recargar (sigue tu turno" .. (lose and "; pierdes el Barril)" or ")") end
     local n = cost.turns or 1
-    return n > 1 and ("[R] Recargar (pierdes " .. n .. " turnos)") or "[R] Recargar (pierdes el turno)"
+    return (n > 1 and ("[R] Recargar (pierdes " .. n .. " turnos") or "[R] Recargar (pierdes el turno")
+        .. (lose and " y el Barril)" or ")")
 end
 -- Calentón (Spec 013 R1.11): marca junto al tambor, botón de esperar, intención del rival en su
 -- turno caliente y líneas de registro de los eventos hot, wait y reload con hot.
@@ -552,6 +588,7 @@ local COMBO_TEXT = {
     nudo = { name = "Nudo", tag = "Nudo" },
     salto_plata = { name = "Salto de plata", tag = "Salto" },
     cuenta_atras = { name = "Cuenta atrás", tag = "Cuenta atrás" }, -- Spec 013 R3.5
+    traca = { name = "Traca", tag = "Traca" }, -- Spec 016 R6.2
 }
 
 local function combo_data(id)
@@ -599,6 +636,11 @@ function M.trait_text(character, weapon)
             or math.min(Traits.forced_reload_at(character), math.max(weapon.capacity - 2, 0)) < 1) then
         return "Recarga gratis sin balas; nunca por voluntad"
     end
+    -- Con un arma de ráfaga (Spec 016 tarea 12): también con menos balas vivas que las del disparo.
+    if Traits.free_forced_reload(character) and weapon.capacity and (weapon.shots_per_fire or 1) - 1 > Traits.forced_reload_at(character) then
+        local n = math.min(weapon.shots_per_fire - 1, math.max(weapon.capacity - 2, 0))
+        return "Recarga gratis con " .. n .. " balas o menos; nunca por voluntad"
+    end
     if Traits.has(character, "double_first_slot") and weapon.independent_barrels then
         return "El caño izquierdo dispara dos veces seguidas"
     end
@@ -645,6 +687,7 @@ function M.progress(run)
     if run.mode == "camino" then
         return "Camino " .. run.streak .. " de " .. require("src.data.run").camino.duels
     end
+    if run.mode == "azar" then return M.azar_streak(run.azar_streak or 0) end
     return M.streak(run.streak)
 end
 
@@ -672,8 +715,11 @@ local function fire_line(g, names)
     local shield, burn, fuse, target, twice, chain = 0, nil, nil, nil, false, nil
     local dodged, dodged_target, dodge, healed, lasso = 0, nil, nil, nil, nil
     local cross = false
+    local barrel_gain, barrel_stopped = nil, 0 -- Barril de Juana: lo que gana con la bala y lo que para
     local resist = false -- Respiro (Spec 015 R1.3): el blanco estaba suelto
     local wmod = nil -- parts del primer impacto con daño por arma (Spec 014 R2.4)
+    local extra = 0 -- parts.extra del primer impacto: cadena + Saloon (Spec 016 R3.2)
+    local plata = nil -- parts del primer impacto con bonus de Plata (Spec 016 R5.5)
     if g.lassoed then
         if not g.bullet then return subject .. ": clic, recámara vacía; el lazo se suelta." end
         return subject .. " " .. M.bullet_name(g.bullet) .. ": el lazo " .. (mine and "te" or "se")
@@ -695,8 +741,13 @@ local function fire_line(g, names)
             dealt = dealt + ev.amount
             absorbed = absorbed + ev.absorbed
             hits = hits + 1
+            barrel_stopped = barrel_stopped + (ev.barrel_absorbed or 0)
             target = ev.target
             if not wmod and ev.parts and ev.parts.weapon then wmod = ev.parts end
+            if extra == 0 and ev.parts and (ev.parts.extra or 0) > 0 then extra = ev.parts.extra end
+            if not plata and ev.parts and (ev.parts.plata or 0) > 0 then plata = ev.parts end
+        elseif ev.type == "barrel" then
+            barrel_gain = ev
         elseif ev.type == "shield" then
             shield = shield + ev.amount
         elseif ev.type == "burn" and not ev.combo then
@@ -729,7 +780,7 @@ local function fire_line(g, names)
                 .. (hits > 1 and " por impacto" or "") .. ")"
         end
         if absorbed > 0 then
-            p = p .. " (" .. (target == "player" and "tu" or "su") .. " escudo para " .. absorbed .. ")"
+            p = p .. " " .. absorb_text(target == "player" and "tu" or "su", absorbed, barrel_stopped)
         end
         parts[#parts + 1] = p
     end
@@ -767,12 +818,17 @@ local function fire_line(g, names)
         parts[#parts + 1] = "enciende una mecha (" .. fuse.amount .. " de daño " .. to_whom(fuse.target, names)
             .. " en " .. plural(fuse.turns, "turno", "turnos") .. ")"
     end
+    if barrel_gain then
+        parts[#parts + 1] = (mine and "ganas " or "gana ") .. "Barril +" .. barrel_gain.amount .. " (" .. barrel_gain.total .. ")"
+    end
     if g.bullet == "rebote" then
         parts[#parts + 1] = (mine and "tu" or "su") .. " siguiente disparo +" .. Effects.find("rebote", "next_bonus").amount
     end
     local line = subject .. " " .. M.bullet_name(g.bullet) .. ": " .. table.concat(parts, ", ")
     if twice then line = line .. " (recámara " .. g.slot .. ", dos veces)" end
+    if plata then line = line .. " (" .. plata.base .. " +" .. plata.plata .. " por " .. shots_text(plata.shots or 0) .. ")" end
     if chain then line = line .. " (cadena: +" .. chain .. ")" end
+    if extra - (chain or 0) > 0 then line = line .. " (+" .. (extra - (chain or 0)) .. " Saloon)" end
     if cross then line = line .. " (Desastre)" end
     return line .. "."
 end
@@ -782,7 +838,7 @@ local function absorbed_note(ev)
         return " (" .. (ev.target == "player" and "lo esquivas" or "lo esquiva") .. ")"
     end
     if ev.absorbed > 0 then
-        return " (" .. (ev.target == "player" and "tu" or "su") .. " escudo para " .. ev.absorbed .. ")"
+        return " " .. absorb_text(ev.target == "player" and "tu" or "su", ev.absorbed, ev.barrel_absorbed)
     end
     return ""
 end
@@ -871,7 +927,7 @@ local function combo_line_log(events, i, names)
         end
         return head .. (mine and "el Lazo le quita el escudo" or "su Lazo te quita el escudo")
             .. (amount and (" (" .. amount .. ")") or "") .. " antes del impacto."
-    elseif ev.combo == "cuenta_atras" then
+    elseif combo_data(ev.combo) and combo_data(ev.combo).effect == "on_reload" then
         return head .. "estalla al recargar."
     end
     local skip
@@ -929,7 +985,7 @@ M.FIRST_TURN_SHOT_BUTTON = "[Espacio] Disparar uno (primer turno)" -- armas que 
 -- Cierre de la recarga gratis de La Viuda (Spec 015 R5.2, D-169): no gira, el puntero queda en la 1.
 M.CLOSE_HOLD_BUTTON = "[Espacio] Cerrar (sin girar)"
 
-local BULLET_EFFECTS = { damage = true, shield = true, burn = true, fuse = true, click = true, trait = true,
+local BULLET_EFFECTS = { damage = true, shield = true, barrel = true, burn = true, fuse = true, click = true, trait = true,
     dodge = true, heal = true, lasso = true, lasso_resist = true, combo = true, shield_break = true }
 
 -- Convierte una lista de eventos en líneas de registro en lenguaje claro, en orden.
@@ -976,7 +1032,7 @@ function M.describe(events, names)
                 end
             elseif ev.type == "damage" and ev.cause == "burn" then
                 add("Quemadura: " .. ev.amount .. " de daño " .. to_whom(ev.target, names) .. absorbed_note(ev) .. ".", i)
-            elseif ev.type == "damage" and ev.cause == "fuse" and ev.combo == "cuenta_atras" then
+            elseif ev.type == "damage" and ev.cause == "fuse" and ev.combo and combo_data(ev.combo) and combo_data(ev.combo).effect == "on_reload" then
                 -- Cuenta atrás (Spec 013 R3.5): la mecha estalla al recargar su tirador.
                 add(M.combo_name(ev.combo) .. ": " .. (ev.source == "player" and "tu" or "su")
                     .. " Dinamita estalla al recargar, " .. ev.amount .. " de daño " .. to_whom(ev.target, names)
@@ -1010,6 +1066,12 @@ function M.describe(events, names)
                 else
                     add(names.rival .. " pierde su escudo (" .. ev.amount .. ") al empezar su turno.", i)
                 end
+            elseif ev.type == "barrel_lost" then
+                if ev.target == "player" then
+                    add("Pierdes el Barril (" .. ev.amount .. ") al recargar.", i)
+                else
+                    add(names.rival .. " pierde el Barril (" .. ev.amount .. ") al recargar.", i)
+                end
             elseif ev.type == "reload_wait" then
                 -- Recarga de varios turnos (Trilladora): quién sigue recargando y cuánto le queda
                 local left = ev.turns_left > 0 and (" (" .. (ev.who == "player" and "te" or "le") .. " queda "
@@ -1042,7 +1104,8 @@ function M.describe(events, names)
                     if keeps and ev.live_left then
                         add(M.VIUDA_RELOAD_LOG, i)
                     elseif ev.free then
-                        add(M.FREE_RELOAD_LOG, i)
+                        add(M.FREE_RELOAD_LOG .. (ev.kept_shots and (" Cuenta larga: la Plata conserva sus "
+                            .. plural(ev.kept_shots, "disparo", "disparos") .. ".") or ""), i)
                     else
                         add(keeps and "Recargas el tambor." or "Recargas el tambor y pierdes el turno.", i)
                     end
@@ -1054,6 +1117,7 @@ function M.describe(events, names)
                         stop = " Se para en la recámara " .. nxt.slot .. "."
                     end
                     add(names.rival .. " recarga el tambor" .. (ev.free and " sin perder el turno (Cierre)." or ".")
+                        .. (ev.kept_shots and (" Cuenta larga: su Plata conserva " .. plural(ev.kept_shots, "disparo", "disparos") .. ".") or "")
                         .. stop, i)
                 end
             elseif ev.type == "incident_warn" then
@@ -1077,4 +1141,74 @@ function M.describe(events, names)
     return lines, starts
 end
 
+-- Armería (Spec 017 R3, R5): textos de las pestañas, las pistas de lo tapado y las líneas de las fichas.
+-- Los números salen de src/data/; aquí solo las frases.
+M.ARMERIA_TITLE = "ARMERÍA"
+M.ARMERIA_MASKED = "???"
+M.ARMERIA_TAB_NAMES = { bullet = "Balas", weapon = "Armas", combo = "Combos" }
+M.ARMERIA_KEYS = "Flechas: mover   1 2 3 o Q E: pestaña"
+-- Cómo se descubre cada tipo de entrada (R3.2).
+M.ARMERIA_HINTS = {
+    bullet = "Aparece cuando la dispares, te la disparen o te la ofrezcan.",
+    weapon = "Aparece cuando juegues con ella o contra quien la lleve.",
+    combo = "Aparece cuando salte en un duelo o lo montes en tu carga.",
+}
+-- La Cuenta larga no está en src/data/combos.lua: es una regla entre el Cierre y la Plata (D-185).
+local EXTRA_COMBO_TEXT = {
+    cuenta_larga = { name = "Cuenta larga",
+        line = "Cuenta larga: la recarga gratis del Cierre no borra los disparos que cuenta la Plata." },
+}
+-- "Balas: 9 de 15" (R3.4).
+function M.armeria_tab(kind, n, total)
+    return M.ARMERIA_TAB_NAMES[kind] .. ": " .. n .. " de " .. total
+end
+-- Nombre de un combo de la Armería, también los que no están en combos.lua.
+function M.armeria_combo_name(id)
+    return M.combo_name(id) or (EXTRA_COMBO_TEXT[id] and EXTRA_COMBO_TEXT[id].name)
+end
+-- Línea de lo que hace un combo. Los propios de un arma se leen con esa arma (weapon).
+function M.armeria_combo_line(id, weapon)
+    if EXTRA_COMBO_TEXT[id] then return EXTRA_COMBO_TEXT[id].line end
+    return M.combo_line(id, weapon)
+end
+-- "la Carabina", "el Revólver": el artículo sale de la terminación del nombre.
+function M.with_article(name)
+    return (name:sub(-1) == "a" and "la " or "el ") .. name
+end
+-- "1 combo sin descubrir", "2 combos sin descubrir" (R3.3).
+function M.unseen_combos(n)
+    return n .. (n == 1 and " combo sin descubrir" or " combos sin descubrir")
+end
+M.ARMERIA_UNSEEN_WEAPON = "Con un arma que no has visto"
+M.ARMERIA_ONLY_UNSEEN_WEAPON = "Solo sale con un arma que no has visto"
+-- Modo Al azar de La Horca (Spec 017 R11).
+M.AZAR_TITLE = "AL AZAR"
+M.AZAR_BUTTON = "[Z] Al azar"
+M.AZAR_HELP_DRAW = "[Intro] Elegir balas   Esc: salir"
+M.AZAR_HELP_PICK = "Flechas: mover   Intro: coger   El rival elige primero; tú disparas primero"
+M.AZAR_HELP_DONE = "[Intro] A cargar   Esc: salir"
+M.AZAR_YOU = "TÚ"
+M.AZAR_RIVAL = "RIVAL"
+M.AZAR_SAME_WEAPON = "La misma arma para los dos"
+-- "Al azar: racha 3" (marcador de la carga y del duelo).
+function M.azar_streak(n)
+    return "Al azar: racha " .. n
+end
+-- Botón de La Horca: "[Z] Al azar   Mejor: 3".
+function M.azar_button(best)
+    return M.AZAR_BUTTON .. "   Mejor: " .. best
+end
+-- Titular de la elección por turnos: tu turno ("Te toca elegir (2 de 4)"), el del rival o el final.
+function M.azar_headline(done, rival_turn, n, total)
+    if done then return "Elección terminada" end
+    if rival_turn then return "Elige el rival..." end
+    return "Te toca elegir (" .. n .. " de " .. total .. ")"
+end
+-- Cartel de la victoria en el duelo (R11.4).
+function M.azar_win(n)
+    return "Ganas: racha al azar " .. n .. "."
+end
+function M.azar_cartridge(n, side)
+    return (side == "player" and "Tu cartuchera" or "Su cartuchera") .. " (" .. n .. ")"
+end
 return M

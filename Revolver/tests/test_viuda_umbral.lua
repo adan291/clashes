@@ -185,7 +185,8 @@ function S.test_revolver_sigue_con_umbral_1()
 end
 
 -- Repetición de 200 partidas del bot (los personajes y armas de test_replay) con el umbral de antes
--- (tope capacidad - 2 en todas las armas) y con el de ahora: solo cambian las de La Viuda con Carabina.
+-- (tope capacidad - 2 en todas las armas) y con el de ahora: solo cambian las de La Viuda con Carabina
+-- (y con Trilladora, por la Spec 016 tarea 12).
 function S.test_200_partidas_iguales_salvo_viuda_con_carabina()
     local Replay = require("src.rules.replay")
     local chars, weapons = Characters.sim_order, Weapons.order
@@ -210,6 +211,8 @@ function S.test_200_partidas_iguales_salvo_viuda_con_carabina()
         if cid == "viuda" and wid == "carbine" then
             viuda_carbine = viuda_carbine + 1
             if a ~= b then changed = changed + 1 end
+        elseif cid == "viuda" and wid == "gatling" then
+            -- Spec 016 tarea 12: con la Trilladora el umbral sube a 2; esas partidas pueden cambiar.
         else
             t.eq(a, b, string.format("partida %d %s %s igual", i, cid, wid))
         end
@@ -239,6 +242,31 @@ function S.test_una_recarga_gratis_por_turno()
     assert(d:player_reload_close({ "plomo", false, false, false, false, false }))
     t.eq(d.phase, "player")
     t.truthy(not d:must_reload() and d:can_fire() and not d:can_reload())
+end
+
+-- Spec 016 tarea 12 (D-193, propuesta 1): con un arma de ráfaga la recarga gratis obligatoria salta también
+-- con menos balas vivas que shots_per_fire; con las demás armas, igual que antes.
+function S.test_umbral_con_arma_de_rafaga()
+    local g = viuda({ "plomo", "plomo", "plomo", "plomo", "plomo", "plomo", "plomo", "plomo", false }, Weapons.gatling)
+    t.eq(g:forced_reload_threshold(), 2, "Trilladora: 3 por disparo, umbral 2")
+    leave_live(g.player.cylinder, 3)
+    t.truthy(not g:must_reload() and g:can_fire(), "con 3 balas vivas dispara la ráfaga")
+    leave_live(g.player.cylinder, 2)
+    t.eq(g:player_live_left(), 2)
+    t.truthy(g:must_reload() and not g:can_fire(), "2 balas vivas < 3 disparos: recarga obligatoria")
+    t.eq(g:reload_cost().free, "trait", "gratis por el rasgo")
+    local ev = assert(g:player_reload_close(g:player_reload_start()))
+    t.eq(ev[1].type, "reload"); t.eq(ev[1].forced, true); t.eq(ev[1].live_left, 2)
+    t.eq(g.phase, "player", "sigue su turno")
+    -- revólver (1 disparo por vez): con 1 bala viva sigue obligatoria, como hoy
+    local r = viuda()
+    leave_live(r.player.cylinder, 1)
+    t.truthy(r:must_reload(), "revólver: con 1 bala viva recarga gratis")
+    -- otro personaje con la Trilladora: sin umbral, no cambia nada
+    local c = Characters.chico
+    local d = Duel.new({ name = c.name, hp = c.hp, trait = c.trait, bullets = { "plomo", false, false, false, false, false, false, false, false } },
+        dummy(9), 1, Weapons.gatling)
+    t.truthy(not d:must_reload())
 end
 
 function S.test_misma_semilla_mismos_eventos()

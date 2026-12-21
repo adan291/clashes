@@ -9,7 +9,7 @@
 return {
     photo = 3,
     log = 1,
-    rules = 27, -- 2: bloque D de las notas de juego (D-123). 3: La Viuda recarga con 1 bala (Spec 012 R1).
+    rules = 38, -- 2: bloque D de las notas de juego (D-123). 3: La Viuda recarga con 1 bala (Spec 012 R1).
                -- 4: sorteo del suceso en el duelo (Spec 012 R2). 5: pago del suceso (Spec 012 R2.4 a R2.9).
                -- 6: combos por posición (Spec 012 R3). 7: cerrar sin girar (Spec 012 R4.1)
                -- 8: balas de arma en las reglas (Spec 012 R5). 9: balas de arma en la recompensa (R5.1)
@@ -31,4 +31,16 @@ return {
                -- 25: la recarga gratis de La Viuda cierra sin girar (Spec 015 R5.2, D-169)
                -- 26: evento El Armero, mejora de Plomo o Fogueo con precio, y campo upgrades (Spec 015 R13, D-171)
                -- 27: balance de balas, rarezas 40/30/20/10, garantía de Rara en el jefe y La Viuda con 34 (Spec 015 R11 y R14, D-177)
+               -- 28: Plomo a 3 y Armero +1 (Spec 016 R1 y R2, D-180, D-181)
+               -- 29: Saloon +3 a una sola recámara, elegida por posición de la cartuchera (Spec 016 R3, D-182)
+               -- 30: contador de disparos, la Doble cuenta 2 y Plata +1 por disparo hasta +4 (Spec 016 R4 y R5, D-183, D-184)
+               -- 31: Cierre a 1 con Cuenta larga y Traca; el bot carga el Cierre el último en armas no circulares (Spec 016 R6, D-185)
+               -- 32: Juana y el Barril: su Plomo da Barril +1 y su Fogueo 1 de daño (Spec 016 R7, D-186)
+               -- 33: Trilladora con start_extra (3 Plomo más) y cartuchera de 13 (Spec 016 R8, D-187; el número lo mide la tarea 8)
+               -- 34: balance de la Spec 016 (R9): salud de personajes, Carabina -4, tramo 1 con 24, El Capitán 44 y El Juez 40
+               -- 35: el +3 del Saloon sigue a la copia marcada de la cartuchera; la acción de carga lleva mark (Spec 016 tarea 11)
+               -- 36: La Viuda no recarga por el umbral con menos balas vivas que shots_per_fire, y Trilladora con unlock_streak 9 (Spec 016 tareas 12 y 13)
+               -- 37: corrige la tarea 12 (con ráfaga el umbral de La Viuda sube a shots_per_fire - 1, en vez de saltarse)
+               --     y mecha de la Dinamita de 8 a 6 (Spec 016 tarea 14, D-194)
+               -- 38: modo Al azar de La Horca: modo "azar" de Run y acción pick del registro de la racha (Spec 017, D-200 a D-205)
 }
