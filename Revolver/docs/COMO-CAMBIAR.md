@@ -20,9 +20,9 @@ bullets.lua, fuego: efecto desconocido 'quemar'
 
 ## Después de cualquier cambio
 
-1. `powershell -File Revolver\tools\check.ps1`. Hace tres cosas: pruebas, arranques con captura y la simulación de 2000 partidas del bot.
+1. `powershell -File Revolver\tools\check.ps1 -Rapido` para iteraciones rápidas (pruebas, arranques y huella, sin simulación). `powershell -File Revolver\tools\check.ps1` sin el conmutador para la comprobación completa con simulación de 2000 partidas.
 2. Mira la línea `Pruebas:` y la lista `FALLOS:` del final. Si dice `TODO CORRECTO`, ninguna prueba falló.
-3. Mira el `AVISO` de la simulación (la salida completa sale con `& "C:\Program Files\LOVE\lovec.exe" Revolver --sim 2000`). Un `FUERA DE RANGO` no hace fallar el check: avisa de que el equilibrio se ha movido. Hay que comparar con el punto de partida, porque hoy ya salen estos tres:
+3. Mira el `AVISO` de la simulación (solo en la comprobación completa; la salida completa sale con `& "C:\Program Files\LOVE\lovec.exe" Revolver --sim 2000`). Un `FUERA DE RANGO` no hace fallar el check: avisa de que el equilibrio se ha movido. Hay que comparar con el punto de partida, porque hoy ya salen estos tres:
    - `relación: 1.29 (máx. 2) OK` (medianas de racha entre armas).
    - `Trilladora racha 10: 9.9% (objetivo 10-25% FUERA DE RANGO)`.
    - `El Predicador / Recortada ... 19.7% FUERA DE RANGO (máx. 10%)`.
@@ -128,6 +128,7 @@ Campos (una línea cada uno; los que faltan valen su valor por defecto):
 | `max_hp_mod` | suma a la salud máxima del jugador (negativo = menos) |
 | `damage_mod` | suma a la base de cada impacto con daño de quien la lleva, jugador o rival; un impacto nunca baja de 1. No toca escudo, curación, quemaduras ni mechas |
 | `damage_mod_name` | nombre del modificador en la previsión y el registro ("punta fina") |
+| `first_turn_free` | sin el límite del primer turno (D-167): dispara todo lo que pide (Trilladora D-208, Recortada D-209) |
 | `overheat` | calentón: tras disparar, el turno propio siguiente se espera o se recarga |
 | `max_fuses` | mechas activas a la vez por tirador con este arma |
 | `lever` | palanca: una vez por turno se salta la recámara actual sin dispararla |
@@ -181,7 +182,7 @@ mecha_corta = { bullet = "dinamita", neighbor = "fuego", side = "before", effect
     } },
 salto_plata = { bullet = "plata", hollow = true, side = "after", effect = "pointer_skip",
     weapons = { shotgun = false } }, -- R3.6
-own = { carbine = "cuenta_atras" }, -- R3.5
+own = { carbine = "cuenta_atras", shotgun = "dos_tiempos" }, -- R3.5; Spec 018 R2
 ```
 
 - Mecha corta: la Dinamita con un Fuego justo antes dura 1 turno. En la Trilladora hace otra cosa (quemadura de 3 turnos) y en la Recortada solo vale si salen las dos en la misma descarga.
@@ -262,6 +263,7 @@ Campo `effect` de un combo (`combo_catalog` de `src/rules/effects.lua`):
 | `burn_turns` | `burn_turns` | si el blanco está quemado con menos de `burn_turns` turnos, su quemadura pasa a `burn_turns` (no se suman) |
 | `on_reload` | ninguno | la mecha de esa bala estalla cuando su tirador recarga |
 | `pointer_skip` | ninguno | el puntero salta los huecos seguidos hasta la siguiente bala viva; con caños independientes no actúa |
+| `shield_on_reload` | `amount` | al disparar esa bala queda `amount` de escudo pendiente para su tirador, que lo gana al recargar (una vez por recarga; Dos tiempos, Recortada) |
 
 ---
 

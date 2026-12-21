@@ -17,7 +17,7 @@ Instrucciones para cualquier agente de IA que trabaje en este repositorio.
 1. Una tarea aprobada cada vez. No empezar la siguiente sin que el usuario lo diga.
 2. No cambiar reglas del juego ni añadir mecánicas sin aprobación. Los números de balance son provisionales y viven en `Revolver/src/data/`.
 3. Reglas puras (sin `love.graphics`, `love.audio` ni `love.window`) separadas de la presentación.
-4. Toda regla nueva o cambiada lleva prueba. Ejecutar `Revolver/tools/check.ps1` antes de dar algo por terminado.
+4. Toda regla nueva o cambiada lleva prueba. Ejecutar `Revolver/tools/check.ps1` (completo) o `Revolver/tools/check.ps1 -Rapido` (pruebas y arranques, sin simulación) antes de dar algo por terminado.
 5. Sin dependencias, librerías, assets ni Skills nuevas sin aprobación y revisión de licencia.
 6. Sin secretos en el repositorio.
 7. Sin `git commit`, `push`, `merge`, `reset --hard` ni borrados sin autorización explícita.

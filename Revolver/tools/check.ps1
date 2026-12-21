@@ -1,7 +1,9 @@
 # Comprobacion completa de Revolver: pruebas, arranque con captura y simulacion.
 # Uso: powershell -File Revolver\tools\check.ps1   (exit 0 si todo pasa)
+#      powershell -File Revolver\tools\check.ps1 -Rapido   (pruebas y arranques, sin simulacion)
 # LOVE_BIN puede apuntar a otro lovec.exe; por defecto, la instalacion estandar.
 # Solo ASCII en este archivo: PowerShell 5.1 lee los .ps1 sin BOM como ANSI.
+param([switch]$Rapido)
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $lovec = if ($env:LOVE_BIN) { $env:LOVE_BIN } else { "C:\Program Files\LOVE\lovec.exe" }
@@ -45,23 +47,27 @@ Play "Recarga" "check_recarga.png" @("--char", "chico", "--seed", "1", "--keys",
 Play "Evento del camino" "check_evento.png" @("--char", "chico", "--seed", "1", "--event", "saloon", "--keys", "wait")
 Play "Pantalla final" "check_final.png" @("--char", "chico", "--seed", "1", "--final", "--keys", "wait")
 
-# Simulacion: el aviso FUERA DE RANGO se repite al final, sin hacer fallar el check (R4.2).
-Write-Output "== Simulacion (2000 partidas)"
-$simOut = & $lovec $root --sim 2000 2>&1 | ForEach-Object { "$_" }
-if ($LASTEXITCODE -ne 0) { $failures += "Simulacion (exit $LASTEXITCODE)" }
-$simOut | ForEach-Object { Write-Output $_ }
-$outOfRange = @($simOut | Where-Object { $_ -match "FUERA DE RANGO" })
-$curveFails = @($simOut | Where-Object { $_ -match "^FALLO DE CURVA" })
+if (-not $Rapido) {
+    # Simulacion: el aviso FUERA DE RANGO se repite al final, sin hacer fallar el check (R4.2).
+    Write-Output "== Simulacion (2000 partidas)"
+    $simOut = & $lovec $root --sim 2000 2>&1 | ForEach-Object { "$_" }
+    if ($LASTEXITCODE -ne 0) { $failures += "Simulacion (exit $LASTEXITCODE)" }
+    $simOut | ForEach-Object { Write-Output $_ }
+    $outOfRange = @($simOut | Where-Object { $_ -match "FUERA DE RANGO" })
+    $curveFails = @($simOut | Where-Object { $_ -match "^FALLO DE CURVA" })
 
-if ($outOfRange.Count -gt 0) {
-    Write-Output ""
-    Write-Output "AVISO: la simulacion da FUERA DE RANGO respecto a los objetivos de la curva (Spec 009 R5.2), a la relacion de armas, al desbloqueo de la Trilladora (R7.1) o al tope PvP (R7.2); no hace fallar el check (Spec 009 R5.3):"
-    $outOfRange | ForEach-Object { Write-Output "  $($_.Trim())" }
-    Write-Output ""
-}
-# R5.3: solo falla si un personaje gana menos del 50 % o mas del 99 % del duelo 1.
-if ($curveFails.Count -gt 0) {
-    $curveFails | ForEach-Object { $failures += $_.Trim() }
+    if ($outOfRange.Count -gt 0) {
+        Write-Output ""
+        Write-Output "AVISO: la simulacion da FUERA DE RANGO respecto a los objetivos de la curva (Spec 009 R5.2), a la relacion de armas, al desbloqueo de la Trilladora (R7.1) o al tope PvP (R7.2); no hace fallar el check (Spec 009 R5.3):"
+        $outOfRange | ForEach-Object { Write-Output "  $($_.Trim())" }
+        Write-Output ""
+    }
+    # R5.3: solo falla si un personaje gana menos del 50 % o mas del 99 % del duelo 1.
+    if ($curveFails.Count -gt 0) {
+        $curveFails | ForEach-Object { $failures += $_.Trim() }
+    }
+} else {
+    Write-Output "(simulacion saltada con -Rapido)"
 }
 
 if ($failures.Count -gt 0) {
