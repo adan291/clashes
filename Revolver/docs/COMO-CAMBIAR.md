@@ -1,5 +1,7 @@
 # Cómo cambiar el juego desde los datos
 
+Para empaquetar el ejecutable y comprobar el ZIP, consulta [Generar el ZIP de Windows](GENERAR-ZIP-WINDOWS.md).
+
 Para cambiar números, balas, armas, personajes, combos, rarezas y rivales no hace falta programar. Todo está en `Revolver/src/data/`, un archivo por cosa. Esta guía dice qué archivo abrir, qué línea tocar y qué comprobar después. Los ejemplos están copiados de los datos de hoy (`rules_version` 21).
 
 ## Cómo leer un archivo de datos

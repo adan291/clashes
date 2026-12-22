@@ -1,0 +1,2 @@
+tools/empaquetar.sh text eol=lf
+Empaquetar.cmd text eol=crlf

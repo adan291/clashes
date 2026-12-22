@@ -6027,3 +6027,55 @@ Spec `008-correcciones`: tareas 1 a 9 hechas; su prueba del usuario se aplaza a 
 **Comando:** `powershell -File Revolver\tools\check.ps1` (completo): exit 0, `Pruebas: 1446 correctas, 0 fallidas, 112 archivos`, `TODO CORRECTO`.
 **Cifras reales de Al azar (`--sim 2000`, primera vez que la corrida llega al final):** Revólver 64,8 %, Recortada 44,6 % (FUERA DE RANGO, objetivo 45-65 %, por 0,4 puntos), Carabina 64,6 %, Trilladora 58,3 %, total 58,1 %. 2 duelos sin final, ambos con la Recortada. Esto sustituye el "54,6 %" de la sección anterior, que no venía de una corrida completa de Al azar. No se ha tocado ningún número de balance.
 **Mantienen salida (sin cambio):** relación de armas 2,25 (máx. 2) y los objetivos de curva del Revólver ya listados arriba.
+
+## 2026-12-21 · Balance de la Carabina (D-217)
+
+Se comparó solo la penalización de salud en copias temporales con LÖVE 11.5. Para reproducir la comparación, variar `Weapons.carbine.max_hp_mod` en memoria y ejecutar `Sim.run(2000, false, {"carbine"})` y `Sim.run_pvp(2000, {"carbine"})`. Cada columna usa las mismas semillas 1 a 2000 por personaje. La tabla muestra medianas de victorias en el Camino.
+
+| Personaje | −4 (v42) | −3 (descartada) | −2 (v43) |
+| --- | ---: | ---: | ---: |
+| El Chico | 7 | 7 | 8 |
+| El Tahúr | 7 | 8 | 8 |
+| La Viuda | 4 | 4 | 7 |
+| Juana Desastre | 7 | 7 | 7 |
+| El Predicador (bloqueado) | 7 | 7 | 7 |
+
+- La mediana de La Viuda salta tres victorias, pero la media sube de 5,036 a 6,008. Con otras semillas (2001 a 4000, `Bot.play_run` con La Viuda y Carabina), 508 rachas mejoraron, 1492 quedaron iguales y ninguna empeoró. Medianas 4 y 7.
+- En La Horca contra el pueblo, ningún personaje llegó al tope de 50 con la Carabina. La Viuda sigue con mediana 0, aunque su media sube de 1,07 a 1,56. En `Sim.run_azar(2000, {"carbine"})`, 64,6 % → 64,8 % y 9,45 → 10,00 turnos por duelo. El objetivo por arma es 45-65 %. El total de una ejecución con una sola arma no representa el conjunto.
+- Cambios en `src/data/weapons.lua`, `src/data/versions.lua`, `tests/test_weapons_rules.lua`, `tests/golden/huella.txt` y documentación. Sin cambiar la palanca, los rivales ni el bot.
+- `lovec Revolver --golden write` regeneró 875 líneas. `Revolver/tools/check.ps1 -Rapido` pasó con 1447 pruebas, 0 fallos y arranques correctos. Captura revisada con `--char viuda --weapon carbine --seed 1 --keys space,wait` (34/34, registro −2). Pendiente la sensación de juego con una persona.
+- Base v42 con `Revolver/tools/check.ps1` completo en verde (1446 pruebas y simulación de 2000). Al sustituir solo la columna de Carabina en la matriz de esa ejecución, la relación entre medianas extremas pasa de 9/4 = 2,25 a 9/7 ≈ 1,29 (objetivo ≤ 2). La simulación posterior se limitó al arma ajustada.
+
+## 2026-12-22 · Desempate de duelos (D-218, versión 44)
+
+- En `src/rules/duel.lua` se comprueba la ronda completa con cualquier apertura y se emite una sola victoria. Los límites de 12 rondas sin mínimo nuevo y 40 totales están en `src/data/run.lua`. Versión en `src/data/versions.lua`. Se mantienen la iniciativa y la descarga de la Recortada.
+- `src/ui/duel_view.lua`, `text.lua` y `anim.lua` muestran cuenta atrás, porcentajes y motivo. El perdedor sigue en pie. En una copia temporal se reprodujo el sorteo 538 con el bot estático de la simulación. Capturas revisadas con `--frames 10` de la ronda 11 y del final en la 13. Juana gana con 32/32 frente a 35/38.
+- `src/rules/bot.lua` y `sim.lua` cuentan los desempates. Se retiró la excepción que absorbía el error del bot en Al azar. `tests/test_bot_termina.lua` comprueba ambas aperturas, mínimos, curación, límite, prioridad letal, la semilla 538 y su repetición.
+- `lovec Revolver --golden write` regeneró la huella (875 líneas). `Revolver/tools/check.ps1 -Rapido` pasó con 1451 pruebas y los arranques. `lovec Revolver --sim 2000` terminó con código 0. Desempates del bot en PvE 0/320908 y en Al azar 2/8000 (2/2000 con Recortada). Al azar 58,1 % global y 44,6 % con Recortada. Relación de armas 1,29. Falta prueba humana. El zip v42 sigue sin actualizar.
+
+## 2026-12-22 · Auditoría integral e interfaz de la versión 44
+
+- Informe en `AUDITORIA_2026-12-22.md`. En `src/ui/` se corrigieron `street_view.lua`, `select.lua`, `load_view.lua`, `azar_view.lua`, `duel_view.lua` y `text.lua`. Selección con datos reales de cada arma, iniciativa de Al azar, giros, recarga, Mediodía, calentón, Dos tiempos, curación y destino tras la victoria. Sin cambios de reglas, balance ni huella en esta auditoría.
+- Pruebas en `test_azar_pantalla.lua`, `test_pantalla_015.lua`, `test_racha_pantalla.lua`, `test_combos_pantalla.lua` y `test_text.lua`. `Revolver/tools/check.ps1 -Rapido` pasó antes (1451) y después (1455, 0 fallidas, 112 archivos y arranques). `git diff --check` limpio. Se revisaron las capturas de LÖVE con `--frames 35`, semilla 1 y archivo de prueba. Entre ellas `--azar --weapon shotgun --keys return,wait`, `--keys space,1,r` con las armas abiertas, `--char viuda --weapon shotgun --keys 5,2` y `--char chico --weapon shotgun --duel 5`.
+- Se analizó la salida de `--sim 2000` de la v44 y se ejecutaron ensayos Lua en copias temporales. Recortada en Al azar 3453/8000 con semillas nuevas. Dos tiempos ganó 1832/1832 ante el primer jefe en el control sin recompensas ni eventos aceptados. Se confirmó que El Tahúr llega a 40 rondas en 16 de esos duelos. Falta la prueba con personas. El ZIP no se ha regenerado.
+
+
+## 2026-12-22 · Balance de personajes, armas y combos (D-219)
+
+- Reglas 45. Se ajustaron Dos tiempos, Fogueo en descarga doble, la salud de siete parejas de El Polvorín y los dos jefes. Se actualizaron la selección, la carga, el registro, la Armería y la previsión de salud. La Horca conserva su salud. Ver [resultados y límites](BALANCE_45.md).
+- Con LÖVE 11.5 se ejecutaron `--golden write`, `Revolver/tools/check.ps1` con `--sim 2000` y, tras revisar la ayuda y separar el simulador de las reglas, `Revolver/tools/check.ps1 -Rapido`. 1459 pruebas correctas en 112 archivos y arranques correctos. Se corrigieron el umbral del bot con salud positiva y la ubicación del simulador específico de arma. Se revisaron capturas con `--frames 45`, semilla 1 y guardado separado para selección, carga, duelo y Armería.
+- `--sim 500 --dos-tiempos` reprodujo los cinco planes en 10 000 Caminos. Plomo seguido de Fogueo pasó de 1791 victorias en la variante intermedia a 85 de 2000. Ensayos aislados de combos con semillas 501 a 1000 y de salud de Juana con 2000 semillas. En la matriz general el intervalo de victorias contra El Juez pasó de 1,5–41,9 % a 2,2–13,0 %. Quedan avisos de curva y de Recortada en Al azar. Sin regenerar el ZIP ni crear commits.
+
+## 2026-12-22 · Curva, bot y paquete de Windows (D-220)
+
+- Reglas 46. Cambiaron la carga del Trampero, la salud de los jefes y cuatro parejas en El Polvorín. El bot valora parejas, Dos tiempos ante peligro y Esquiva con daño diferido en Al azar. Se conservó la iniciativa del rival. Se descartó la variante del Trampero con Rebote y Fuego por la caída en el duelo 3.
+- Se ejecutaron `--golden write` y `Revolver/tools/check.ps1`. Se actualizaron las pruebas de salud de El Juez y el tope de curación de El Tahúr. La ejecución final pasó con 1463 pruebas en 112 archivos, arranques y `--sim 2000`. La relación de medianas quedó en 2,00, hubo 0 desempates en 302 884 duelos PvE y Al azar quedó en 58,9 %. Avisos de curva en [Balance 46](BALANCE_46.md).
+- En copias temporales se contrastaron otras 1000 semillas por pareja, 500 por personaje y plan de Dos tiempos, 8000 duelos de Recortada en Al azar, el primer duelo con carga inicial y el bot con y sin los nuevos pesos de parejas y defensa.
+- Se actualizó `tools/build.ps1` y se documentó en [Generar ZIP](GENERAR-ZIP-WINDOWS.md). El paquete final es `build/v46-20261222-150810-181/Revolver-windows.zip`. SHA-256 `A5F2366EDD46540B6FC4CDB5C17174D7FD8EA0E8C0577768B43D2AC27B15B781`. Se cotejaron 19 archivos del ZIP extraído y 134 del .love con sus originales. Se probó el EXE extraído con `--frames 45`, guardado separado, selección, Juana con Revólver y carga ante El Juez. Se conservaron las versiones previas. Sin commit ni publicación.
+
+
+## 2026-12-22 · Consola de empaquetado y congelación de la versión 46
+
+- El usuario congela el balance hasta la prueba con jugadores. El juego y sus pruebas quedaron en `e2e87c1`. Se mantiene el ZIP de prueba `v46-20261222-150810-181`.
+- Se añadieron `Empaquetar.cmd`, `tools/empaquetar.sh` y los finales de línea en `.gitattributes`. La aplicación reutiliza `tools/build.ps1` y `tools/check.ps1`. La guía y el estado del proyecto incluyen el menú.
+- Git Bash pasó la comprobación de sintaxis y `bash Revolver/tools/empaquetar.sh rapido` completó las 1463 pruebas y los arranques. El primer ensayo de creación detectó que Windows PowerShell no cargaba Get-FileHash. Se cambió el cálculo a SHA-256 de .NET. En una copia temporal se verificaron la creación del EXE y ZIP, el caso sin paquetes, las opciones 4, 5 y 0 desde el lanzador y el rechazo de una suma incorrecta. La verificación del ZIP congelado también pasó.

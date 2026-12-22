@@ -1,50 +1,20 @@
-# Estado (Spec 018)
+# Estado de Revolver
 
-Última actualización: 2026-12-21. Historial completo movido a `BITACORA.md` (sección "ESTADO.md").
+22 de diciembre de 2026. Balance congelado en las reglas 46 (D-220) hasta la prueba con jugadores. Ver [informe de balance](BALANCE_46.md) e [historial](BITACORA.md).
 
-## Fase actual
+## Paquete de prueba
 
-**Spec 018 (Recortada y cambios de balance), partes 1 y 2 implementadas y medidas con `--sim 2000`.**
+Para comprobar o generar paquetes en Windows, abre [Empaquetar.cmd](../Empaquetar.cmd). El menú también se ejecuta en Git Bash con `bash Revolver/tools/empaquetar.sh` desde la raíz.
 
-- Recortada con descarga doble desde turno 1 (D-209), combo Dos tiempos (Fogueo en último caño: +4 escudo al recargar, D-210).
-- Rival con Recortada descarga los dos caños en todos los modos (D-215).
-- En "Al azar" empieza el rival con Recortada (D-212, `first_shooter` encendido).
-- Bot valora Esquiva, Whisky y Lazo al cargar y elegir recompensa (D-216).
-- `rules_version` 42, sin commit. Huella regenerada.
+Distribuir `build/v46-20261222-150810-181/Revolver-windows.zip`. La compilación de las 15:02 era intermedia y el ZIP de la raíz de build corresponde a la versión 42. Ver [generación y verificación](GENERAR-ZIP-WINDOWS.md) y [prueba con jugadores](PRUEBA-JUGADORES.md).
 
-**Medida final `--sim 2000` (2026-12-21):**
-- Recortada medianas: 8, 8, 9, 7, 8 (mejora en todos vs `--sim 300`).
-- "Al azar" total: 58,1 % (corrida completa tras la corrección); Recortada 44,6 %, 0,4 puntos bajo el objetivo 45-65 %.
-- Dos tiempos: 0,0 % (bot no la valora).
-- Relación de armas: 2,25 (máx. 2, fuera de rango; La Viuda/Recortada 9 vs Carabina 4).
+## Verificación
 
-**Fuera de rango (nuevo):** Al azar con la Recortada, 44,6 % (objetivo 45-65 %). Mantienen salida:
-- Revólver: El Chico pasa jefe 1 en 62,5 % (obj. 40-60 %), llega duelo 10 en 34,6 % (obj. 15-30 %), pasa a El Juez en 8,0 % (obj. 5-15 %).
-- Revólver: El Tahúr pasa jefe 1 en 60,7 % (obj. 40-60 %).
-- Revólver: La Viuda gana duelo 1 en 94,6 % (obj. 75-90 %), pasa jefe 1 en 60,9 % (obj. 40-60 %), pasa a El Juez en 4,0 % (obj. 5-15 %).
-- Revólver: Juana y Predicador bajo límite de El Juez (1,9 % y 2,5 %; mín. 5 %).
+- `check.ps1` completo correcto con 1463 pruebas. Cero desempates en 302 884 duelos PvE. Relación de medianas de 2,00, en el límite.
+- 14 de 16 parejas jugables vencen a El Juez en el 5–15 % de las partidas. La Viuda con Revólver queda en 4,7 % y El Tahúr con Trilladora en 15,2 %.
+- Al azar gana el 58,9 % global y el 47,8 % con Recortada. Con 8000 semillas de Recortada se obtiene el 46,6 %.
+- En la prueba dirigida, Plomo y Fogueo en descarga doble ganan 67 de 2000 Caminos, todos con La Viuda. El bot habitual gana 203. El uso espontáneo de Dos tiempos sigue siendo muy bajo.
 
-**Error resuelto:** el empate sin final de Al azar (Tahúr/Recortada vs Juana, semilla 538, Plomo y Esquiva) ya no aborta `--sim 2000`: se cuenta y se avisa. `check.ps1` completo en verde (1446 pruebas, TODO CORRECTO).
+## Qué observar
 
-## Siguiente paso
-
-**Tarea 12 (Parte 3 de Spec 018):** 
-- Recortar este documento a una pantalla (ya hecho).
-- Actualizar `PRUEBA-JUGADORES.md` con cambios visibles (Recortada: primer turno doble, descarga doble, combos, recarga; "Al azar": rival dispara primero).
-- Verificar `DECISIONES.md`: D-209 a D-216 como "Aprobada por delegación del usuario".
-- Resultado final de `--sim 2000` en este documento.
-
-Después: prueba del usuario con la Recortada.
-
-## Riesgos de balance
-
-- Relación 2,25 sin cambiar (Recortada no la mueve); necesita revisión tras prueba del usuario.
-- El Chico/Revólver sigue subiendo pase del jefe 1 y llegada a duelo 10: requiere análisis (es acumulativo de sesiones).
-- Dos tiempos no medida efectivamente por el bot (0,0 %); valor real en juego.
-- Al azar con la Recortada: 44,6 % de victorias del bot (objetivo 45-65 %) y 2 duelos sin final por empate de Plomo y Esquiva; revisar tras la prueba del usuario.
-
-## Decisiones sin cambiar
-
-- Fogueo vale 0,21 daño/disp. (Spec 013, sin cambio).
-- Primera simulación cargada al 100 % en duelo 1 (Recortada).
-- Rival con Recortada descarga en todos los modos.
+Comprobar el primer tramo con las armas desbloqueables, la lectura del Nudo del Trampero, la tecla F y el salto de dificultad de La Viuda con Revólver. Con el bot, Recortada y Carabina siguen ganando el primer duelo el 100 % de las veces.

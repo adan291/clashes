@@ -1,5 +1,25 @@
 # Revolver: diseño
 
+**Reglas vigentes (2026-12-22, versión 46, D-220).** Estos valores sustituyen a los de las especificaciones históricas. Ver [balance de la versión 46](BALANCE_46.md) y [análisis de Dos tiempos](BALANCE_45.md).
+
+- En la Recortada, Fogueo da 6 de escudo por resolución si se dispara solo y 1 si se descargan los dos caños. Las mejoras se suman después. Dos tiempos añade 1 de escudo una sola vez al recargar si se disparó el Fogueo del último caño cargado. Se aplica a ambos lados en todos los modos.
+- En El Polvorín, incluida la práctica y el reto diario, la salud máxima inicial depende de la pareja de personaje y arma. La tabla muestra valores finales. La Horca conserva los modificadores de la v44, en orden de columnas 0, −4, −2 y −6.
+
+| Personaje | Revólver | Recortada | Carabina | Trilladora |
+| --- | ---: | ---: | ---: | ---: |
+| El Chico | 36 | 32 | 36 | 30 |
+| El Tahúr | 44 | 38 | 40 | 32 |
+| La Viuda | 34 | 24 | 36 | 30 |
+| Juana Desastre | 40 | 38 | 38 | 22 |
+
+El Trampero lleva Lazo, Punta hueca, dos Plomos, Fogueo y Plomo. Su pareja inicial muestra el Nudo desde el primer tramo. El Capitán del Riel tiene 40 de salud base (44 en el duelo 5) y El Juez tiene 36 (46 en el duelo 10). El Capitán lleva Dinamita en la primera recámara. El giro determina por dónde empieza.
+
+En Al azar, con la Recortada, se mantiene la iniciativa del rival. Si ha elegido Fuego o Dinamita, el bot da prioridad a Esquiva frente a Lazo para protegerse mientras actúa el daño diferido, salvo si el otro lado ya tomó Esquiva en su segunda elección. Al cargar valora esa protección por encima de Plomo. La simulación aplica el criterio a ambos lados.
+
+**Desempate (D-218).** Una ronda incluye un turno de cada lado, también si se pierde por recarga. Una recarga gratuita dentro de un turno no añade una ronda. Al cierre se compara la salud de cada lado con su mínimo anterior, contando la salud inicial. Si alguno alcanza un mínimo nuevo, el contador de estancamiento vuelve a cero. Curarse y regresar al mismo mínimo no lo reinicia.
+
+Tras 12 rondas seguidas sin un mínimo nuevo o al completar 40 rondas en total, gana quien conserve mayor proporción de su salud máxima, sin redondear y sin contar el escudo. En igualdad exacta gana quien comenzó segundo. Una baja en la última ronda se resuelve antes. El desempate conserva la salud real y da la victoria normal del modo. La pantalla del duelo avisa en las últimas tres rondas y explica el resultado. Los dos límites viven en `src/data/run.lua`.
+
 Estado: v0.13 (2026-12-21; la Spec 016 pasa a construida, D-180 a D-193, `rules_version` 34; sus números finales están en la sección "Spec 016"). Describe el juego tal como está en el código tras las Specs 001 a 009 y la Spec 012 (salvo Vistazo, aplazado, y su prueba del usuario). La v0.7 añadió el diseño del online (sección "En línea", Spec 011); la v0.8, el de la Spec 012 (combos y sucesos, D-125 a D-130), ya construido; la v0.9 pone al día los rivales y añade el diseño de la Spec 013 (armas con identidad y combos por arma, D-141 a D-145), que ya está construido (salvo lo que dice su sección); la v0.10 añade el diseño de la Spec 014 (Trilladora de 9, escala ×2, daño por arma, rarezas y efectos en datos, D-156 a D-161), **(no hecho)**; la v0.11 añade lo aprobado de la Spec 015 (Lazo con Respiro, primer turno de un solo disparo, El Tahúr con Corte, La Viuda sin giro, ajustes de pantalla, fondos, evento de mejora y rarezas con suelo en jefes, D-165 a D-172), **(no hecho)**. Lo diseñado y sin construir se marca **(no hecho)**. Todos los números son provisionales y viven en `src/data/`. Las decisiones detalladas están en `DECISIONES.md`; el registro de trabajo, en `BITACORA.md`.
 
 ## Gancho
@@ -317,25 +337,25 @@ La salud máxima en la partida es la del personaje más el `max_hp_mod` del arma
 
 Datos en `src/data/rivals.lua` (D-047, D-096 a D-101, D-123). Cada rival lleva su arma, su nivel de IA y su tambor fijo. Niveles: `fixed` dispara y solo recarga cuando no le queda bala; `steady` recarga antes de gastar su última bala viva (con 2 recámaras o menos la dispara, D-173); `tactical`, además, gira si apunta a un hueco y puede girar, y recarga si su bala actual la absorbería el escudo (ver "Recarga del rival").
 
-| Rival | Salud | Arma | IA | Tambor (fijo) | Dónde sale |
+| Rival | Salud base | Arma | IA | Tambor (fijo) | Dónde sale |
 | --- | --- | --- | --- | --- | --- |
-| El Cobrador | 13 | Revólver | `fixed` | Fogueo, Plomo, Plomo, Plomo, Fogueo, Plomo | Tramo 1 |
-| El Farolero | 13 | Revólver | `fixed` | Doble, Plomo, Fogueo, Plomo, Plomo, Plomo | Tramo 1 |
-| El Brasero | 13 | Revólver | `steady` | Fuego, Plomo, Fuego, Plomo, Fogueo, Plomo | Tramo 1 |
-| El Trampero | 13 | Revólver | `steady` | Lazo, Plomo, Rebote, Plomo, Fogueo, Plomo | Tramo 1 |
-| El Campanero | 11 | Revólver | `steady` | Rebote, Punta hueca, Plomo, Plomo, Fogueo, Plomo | Tramo 2 |
-| El Dinamitero | 11 | Revólver | `steady` | Fuego, Dinamita, Plomo, Fuego, Plomo, Fogueo | Tramo 2 |
-| El Parejero | 11 | Revólver | `steady` | Lazo, Plomo, Plomo, Doble, Plomo, Fogueo | Tramo 2 |
-| La Riflera | 11 | Carabina | `steady` | Plomo, Plomo, Doble, Rebote, Plomo, Plomo, Fogueo, Plomo | Tramo 2 |
-| El Ventajista | 10 | Revólver | `tactical` | Fogueo, Plata, Plomo, Rebote, Punta hueca, Plomo | Tramo 3 |
-| La Correcaminos | 10 | Carabina | `tactical` | Rebote, Punta hueca, Plomo, Fuego, Plomo, Doble, Fogueo, Plomo | Tramo 3 |
-| El Molinero | 40 (Spec 014 tarea 13, D-164; 15 en la Spec 013, D-151, antes de la escala ×2) | Trilladora | `tactical` | Plomo, Rebote, Punta hueca, Fuego, Plomo, Doble | Tramo 3 |
-| El Capitán del Riel (jefe) | 21 | Revólver | `steady` | Fogueo, Rebote, Punta hueca, Plomo, Doble, Plomo | Duelos 5, 15, 25... con Mediodía |
-| El Juez (jefe) | 19 | Revólver | `tactical` | Lazo, Fuego, Dinamita, Rebote, Punta hueca, Plata | Duelos 10, 20, 30... con Emboscada |
+| El Cobrador | 24 | Revólver | `fixed` | Fogueo, Plomo, Plomo, Plomo, Fogueo, Plomo | Tramo 1 |
+| El Farolero | 24 | Revólver | `fixed` | Doble, Plomo, Fogueo, Plomo, Plomo, Plomo | Tramo 1 |
+| El Brasero | 24 | Revólver | `steady` | Fuego, Plomo, Fuego, Plomo, Fogueo, Plomo | Tramo 1 |
+| El Trampero | 24 | Revólver | `steady` | Lazo, Punta hueca, Plomo, Plomo, Fogueo, Plomo | Tramo 1 |
+| El Campanero | 24 | Revólver | `steady` | Rebote, Punta hueca, Plomo, Plomo, Fogueo, Plomo | Tramo 2 |
+| El Dinamitero | 24 | Revólver | `steady` | Fuego, Dinamita, Plomo, Fuego, Plomo, Fogueo | Tramo 2 |
+| El Parejero | 24 | Revólver | `steady` | Lazo, Plomo, Plomo, Doble, Plomo, Fogueo | Tramo 2 |
+| La Riflera | 24 | Carabina | `steady` | Plomo, Plomo, Doble, Rebote, Plomo, Plomo, Fogueo, Plomo | Tramo 2 |
+| El Ventajista | 20 | Revólver | `tactical` | Fogueo, Plata, Plomo, Rebote, Punta hueca, Plomo | Tramo 3 |
+| La Correcaminos | 20 | Carabina | `tactical` | Rebote, Punta hueca, Plomo, Fuego, Plomo, Doble, Fogueo, Plomo | Tramo 3 |
+| El Molinero | 40 | Trilladora | `tactical` | Plomo, Rebote, Punta hueca, Fuego, Plomo, Doble, Plomo, Fogueo, Plomo | Tramo 3 |
+| El Capitán del Riel (jefe) | 40 | Revólver | `steady` | Dinamita, Rebote, Punta hueca, Plomo, Doble, Plomo | Duelos 5, 15, 25... con Mediodía |
+| El Juez (jefe) | 36 | Revólver | `tactical` | Lazo, Fuego, Dinamita, Rebote, Punta hueca, Plata | Duelos 10, 20, 30... con Emboscada |
 
 - **Tramos:** 1, duelos 1 a 3; 2, duelos 4 a 7; 3, del 8 en adelante. En cada duelo sale uno del tramo al azar, sin repetir el anterior y, salvo en La Horca, sin repetir ninguno del tramo hasta haberlos visto todos.
 - **Jefes:** cada 5 duelos, por turno (sin azar). Su recompensa ofrece 4 balas. Tras un jefe no hay evento.
-- **Escalado:** desde el duelo 2, +1 de salud cada 2 duelos (2 y 3: +1; 4 y 5: +2; duelo 10: +5), también a los jefes (D-123). Salud base de los rivales y curación entre duelos (12) en `src/data/rivals.lua` y `src/data/run.lua`.
+- **Escalado.** Desde el segundo duelo, los rivales y jefes ganan 2 de salud cada dos duelos. En los duelos 2 y 3 se suman 2, en el 4 y el 5 se suman 4 y en el 10 se suman 10. Entre duelos se recuperan hasta 24 puntos de salud y tras vencer a un jefe se recupera toda la salud.
 - **Rivales históricos:** El Forastero, El Buscador, El Cuatrero, El Matón, La Cazadora y El Coronel siguen en `src/data/rivals.lua` porque la práctica, los trofeos y las partidas guardadas pueden nombrarlos. No salen en los tramos.
 - El Trampero, El Parejero y El Juez llevan Lazo. Ningún rival lleva Esquiva ni Whisky.
 - **El Molinero con la Trilladora de la Spec 013 (D-142, hecho en la tarea 4 salvo su salud):** su tambor pasa a 6 balas, Plomo, Rebote, Punta hueca | Fuego, Plomo, Doble (dos ráfagas que se distinguen en la intención). Usa el calentón como el jugador. Su salud pasa de 8 a 15 (Spec 013 tarea 12, D-151): con el tambor de 6 frenaba mucho menos el tramo 3, y con 15 la curva del revólver en el duelo 10 y en El Juez vuelve a la del 2026-12-18. Hilario Hierro, el pistolero del pueblo con Trilladora, tiene una carga de 6 (sale sola de su cartuchera).
