@@ -2,6 +2,7 @@
 --   (sin argumentos)          juego
 --   --test                    pruebas, exit 1 si alguna falla
 --   --sim N                   simulación con bot
+--   --sim N --dos-tiempos     compara cargas fijas de Recortada en El Camino
 --   --golden write            regenera tests/golden/huella.txt (Spec 014 R7.1); solo a proposito
 --   --determinism N [--out F] N partidas del bot por personaje y arma, una línea por partida, en F
 --                             (o determinism.txt en la carpeta de guardado); Spec 011 R1.5
@@ -55,6 +56,7 @@ local function parse(args)
     for i, a in ipairs(args) do
         if a == "--test" then mode.kind = "test" end
         if a == "--sim" then mode.kind = "sim"; mode.sims = tonumber(args[i + 1]) or 100 end
+        if a == "--dos-tiempos" then mode.dos_tiempos = true end
         if a == "--determinism" then mode.kind = "determinism"; mode.sims = tonumber(args[i + 1]) or 200 end
         if a == "--golden" then mode.kind = "golden"; mode.golden = args[i + 1] end
         if a == "--server" then mode.kind = "server" end
@@ -183,6 +185,11 @@ function love.load(args)
     end
 
     if mode.kind == "sim" then
+        if mode.dos_tiempos then
+            print(require("src.sim_dos_tiempos").report(mode.sims))
+            love.event.quit(0)
+            return
+        end
         local Sim = require("src.rules.sim")
         -- Spec 006 R3.4: por personaje y arma; el bot aleatorio, para comparar, en las 4 también.
         local order = require("src.data.weapons").order

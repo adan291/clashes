@@ -34,7 +34,7 @@ M.GROUND = 300        -- base de las fachadas
 
 -- Fachadas: x, ancho y puerta (centro) de cada saloon, en el orden de la selección.
 M.BUILDINGS = {
-    { id = "polvorin", name = "EL POLVORÍN", caption = "El Polvorín: la racha hasta perder", x = 20, w = 264 },
+    { id = "polvorin", name = "EL POLVORÍN", caption = "El Polvorín: El Camino, racha y práctica", x = 20, w = 264 },
     { id = "horca", name = "LA HORCA", caption = "La Horca: retos a pistoleros", x = 356, w = 264 },
 }
 for _, b in ipairs(M.BUILDINGS) do b.cx = b.x + b.w / 2 end

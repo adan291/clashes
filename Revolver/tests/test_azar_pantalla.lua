@@ -148,4 +148,13 @@ function S.test_las_tarjetas_caben_sin_solaparse_con_12()
     end
 end
 
+function S.test_ayuda_distingue_eleccion_y_primer_disparo()
+    for _, weapon in ipairs(Weapons.order) do
+        local help = Text.azar_help_pick(weapon)
+        t.truthy(help:find("El rival elige primero", 1, true))
+        local expected = weapon == "shotgun" and "El rival dispara primero" or "Tú disparas primero"
+        t.truthy(help:find(expected, 1, true), help)
+    end
+end
+
 return S

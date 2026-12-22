@@ -364,4 +364,52 @@ function S.test_el_aviso_del_primer_turno_tiene_su_propia_fila_en_la_carga()
     -- El aviso va en su propia fila (first_note_y), debajo de la del rasgo y encima de la cartuchera.
     t.truthy(LoadView.L.first_note_y >= 58 and LoadView.L.first_note_y + 12 <= LoadView.L.belt.y)
 end
+function S.test_seleccion_y_cierre_coinciden_con_la_partida()
+    local Select = require("src.ui.select")
+    for _, id in ipairs(require("src.data.characters").order) do
+        for _, weapon in ipairs(Weapons.order) do
+            local run = Run.new(id, weapon, SEED)
+            local start = Select.start_preview(id, weapon)
+            t.eq(start.hp, run.hp)
+            t.eq(#start.bullets, run.weapon.capacity)
+            for i, bullet in ipairs(start.bullets) do t.eq(bullet, run.bullets[i]) end
+            t.eq(#start.belt, run.bandolier:size())
+            t.eq(start.max, run.bandolier.max)
+            local view = setmetatable({}, { __index = LoadView })
+            view:enter(run, SEED)
+            t.eq(view:close_label(), weapon == "revolver" and Text.CLOSE_SPIN_BUTTON or "[Espacio] Cerrar")
+        end
+    end
+end
+
+function S.test_recarga_caliente_y_cierre_pendiente()
+    for _, weapon in ipairs({ "gatling", "carbine" }) do
+        local run = Run.new("chico", weapon, SEED)
+        assert(run:close_and_spin())
+        local d = run.duel
+        d.player.free_reload = true
+        d.player.hot = weapon == "gatling"
+        local view = setmetatable({}, { __index = LoadView })
+        view:enter(run, SEED, { load = d:player_reload_start() })
+        t.eq(view:close_label(), "[Espacio] Cerrar")
+        t.truthy(view:reload_note():find(d.player.hot and "turno caliente" or "sigue tu turno", 1, true))
+    end
+end
+
+function S.test_victoria_destino_y_salud_real()
+    local run = Run.new("chico", "revolver", SEED, "camino")
+    assert(run:close_and_spin())
+    run.duel.winner = "player"
+    local p = run.duel.player
+    p.hp = p.max_hp - 3
+    t.eq(DuelView.heal_message(run), "Recuperarás 3 de salud.")
+    t.eq(DuelView.continue_label(run), "[Intro] Continuar")
+    run.streak = require("src.data.run").camino.duels - 1
+    t.eq(DuelView.continue_label(run), "[Intro] Ver resultado")
+    run.mode = "practice"
+    t.eq(DuelView.continue_label(run), "[Intro] Ver resultado")
+    run.mode = "azar"
+    t.eq(DuelView.continue_label(run), "[Intro] Siguiente sorteo")
+end
+
 return S

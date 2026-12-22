@@ -31,6 +31,8 @@ local Looks = require("src.ui.looks")
 local Settings = require("src.settings")
 local Session = require("src.session")
 
+local Balance = require("src.data.run")
+local Health = require("src.rules.health")
 local M = {}
 
 -- Música: la del jefe si el rival lo es, la del duelo si no.
@@ -137,7 +139,7 @@ function M:enter(run, events, seed)
     else
         -- Primer duelo: decir el coste del arma, que si no pasa sin explicar.
         local w = run.duel.player_weapon
-        local mod = w and w.max_hp_mod or 0
+        local mod = Health.weapon_mod(run)
         if mod ~= 0 then
             self.log[1] = w.name .. ": " .. (mod < 0 and "" or "+") .. mod .. " de salud máxima en toda la partida ("
                 .. run.duel.player.max_hp .. ")."
@@ -399,6 +401,24 @@ function M:continue()
     end
 end
 
+function M.continue_label(run)
+    if run.duel.winner ~= "player" or run.mode == "practice"
+        or (run.mode == "camino" and run:duel_number() >= Balance.camino.duels) then
+        return "[Intro] Ver resultado"
+    end
+    return run.mode == "azar" and "[Intro] Siguiente sorteo" or "[Intro] Continuar"
+end
+
+function M.heal_message(run)
+    local p = run.duel.player
+    local missing = p.max_hp - p.hp
+    if missing <= 0 then return "Ya tienes toda la salud." end
+    if run.opponent and run.opponent.boss and Balance.heal_after_boss_full then
+        return "Recuperarás toda la salud para el siguiente duelo."
+    end
+    return "Recuperarás " .. math.min(missing, Balance.heal_between_duels) .. " de salud."
+end
+
 -- Botones útiles en este momento: { label, key, action, x, y, w, h } en coordenadas del lienzo.
 -- Durante la animación no hay botones: la entrada se ignora (se dibujan los últimos, apagados).
 function M:buttons()
@@ -491,9 +511,7 @@ function M:buttons()
         add(Text.incident_bullet_button(bullets, slots), "1", function() self:pay_incident("bullet") end)
         add(Text.incident_penalty_button(d.incident.id), "2", function() self:pay_incident("penalty") end)
     elseif d:is_over() then
-        local more = d.winner == "player" -- la racha sigue tras cada victoria
-        add(more and (self.run.mode == "azar" and "[Intro] Siguiente sorteo" or "[Intro] Recompensa") or "[Intro] Ver resultado",
-            "return", function() self:continue() end)
+        add(M.continue_label(self.run), "return", function() self:continue() end)
     end
     -- En una fila centrada en el lienzo.
     local total = (#list - 1) * B.gap
@@ -1724,7 +1742,8 @@ function M:draw()
         color("tinta_suave")
         love.graphics.print("El tambor gira...", R.x, R.y)
     elseif not winner and #pvis > 0 then
-        local _, n = bullet_item(R.x, R.y, R.w, "Ahora:", pvis[1], true, texts.now, d.player.upgrades)
+        local label = (hot.player or d:must_reload()) and "Carga:" or "Ahora:"
+        local _, n = bullet_item(R.x, R.y, R.w, label, pvis[1], true, texts.now, d.player.upgrades)
         local y = R.y + n * LINE
         local x2 = R.x - 12
         if texts.later then x2 = bullet_item(R.x, y, R.w, "Luego:", pvis[2], false, texts.later, d.player.upgrades) end
@@ -1743,7 +1762,13 @@ function M:draw()
     local info = M.center_info(run, not winner and iv or nil)
     love.graphics.setFont(F.body)
     color("tinta_suave")
-    love.graphics.printf(info.head, C.x, C.y, C.w, "center")
+    local left = not winner and not busy and d:rounds_left()
+    if left and left <= 3 then
+        color("sello")
+        love.graphics.printf(left == 1 and "Última ronda" or ("Desempate en " .. left .. " rondas"), C.x, C.y, C.w, "center")
+    else
+        love.graphics.printf(info.head, C.x, C.y, C.w, "center")
+    end
     local ty = C.y + LINE
     if info.condition then
         -- Condición del duelo (R3.3): icono y frase en una línea, en rojo.
@@ -1762,20 +1787,25 @@ function M:draw()
         end
     end
     local trait = Text.trait_text(run.character, d.player_weapon) .. "."
+    if winner and d.tiebreak then
+        trait = string.format("Tú %.1f%% / Rival %.1f%%", 100 * d.player.hp / d.player.max_hp,
+            100 * d.rival.hp / d.rival.max_hp):gsub("%.", ",")
+    elseif left and left <= 3 then
+        trait = "Gana el mayor % de salud. Si empatan, " .. (d.first == "rival" and "ganas tú." or "gana el rival.")
+    end
 
     local headline, sub
     local forced_flag = false
     if winner then
         headline = winner == "player" and "HAS GANADO" or "HAS PERDIDO"
-        local Balance = require("src.data.run")
-        if winner == "player" and run.mode == "camino" and run:duel_number() >= Balance.camino.duels then
+        if d.tiebreak then
+            sub = Text.tiebreak_reason(d.tiebreak)
+        elseif winner == "player" and run.mode == "camino" and run:duel_number() >= Balance.camino.duels then
             sub = "Has completado El Camino."
         elseif winner == "player" and run.mode == "azar" then
             sub = Text.azar_win((run.azar_streak or 0) + 1)
         elseif winner == "player" and run.mode ~= "practice" then
-            local full = run.opponent and run.opponent.boss and Balance.heal_after_boss_full
-            sub = full and "Recuperarás toda la salud para el siguiente duelo."
-                or ("Recuperarás " .. Balance.heal_between_duels .. " de salud para el siguiente duelo.")
+            sub = M.heal_message(run)
         end
     elseif choosing then
         headline = "ELIGE EL GIRO"
@@ -1798,7 +1828,7 @@ function M:draw()
         local live = d:player_live_left()
         headline = Text.forced_headline(live)
         forced_flag = true
-        sub = Text.forced_sub(live, Traits.free_forced_reload(d.player))
+        sub = Text.forced_sub(live, d:reload_cost().free)
     elseif iv and iv.stage == "warned" then
         -- Turno del aviso: el cartel con la frase; se paga al empezar el turno siguiente.
         headline = Text.INCIDENT_HEADLINE

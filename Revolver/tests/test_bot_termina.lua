@@ -1,6 +1,9 @@
 -- Spec 015 R3: el duelo del bot siempre termina y la simulación da la misma salida.
 local t = require("tests.t")
 local Bot = require("src.rules.bot")
+local Duel = require("src.rules.duel")
+local rule = require("src.data.run").tiebreak
+local shotgun = require("src.data.weapons").shotgun
 local Sim = require("src.rules.sim")
 local Run = require("src.rules.run")
 local Bandolier = require("src.rules.bandolier")
@@ -68,13 +71,86 @@ function S.test_run_bullets_da_la_misma_salida_dos_veces()
     t.eq(a, out, "misma salida")
 end
 
--- Spec 018 (revisión): Al azar con la semilla 538 y la Recortada (El Tahúr contra Juana, los dos con
--- Plomo y Esquiva) es un empate sin final. La simulación lo cuenta y avisa; no aborta la corrida.
-function S.test_run_azar_cuenta_el_empate_sin_final_y_sigue()
+-- Plomo y Esquiva se anulan en ambos lados (El Tahúr contra Juana).
+function S.test_run_azar_desempata_la_semilla_538()
+    local before = Sim.run_azar(537, { "shotgun" })[1]
     local report = Sim.run_azar(538, { "shotgun" })
     t.eq(report[1].duels, 538, "juega las 538 partidas")
-    t.truthy(report[1].stalled >= 1, "cuenta el duelo sin final de la semilla 538")
-    t.truthy(Sim.format_azar(report):find("sin final", 1, true), "el informe lo avisa")
+    t.eq(report[1].tiebreaks, before.tiebreaks + 1)
+    t.eq(report[1].wins, before.wins, "Juana conserva el 100 % y El Tahúr solo 35/38")
+    t.truthy(Sim.format_azar(report):find("Desempates", 1, true))
+end
+
+function S.test_desempate_se_repite_con_las_mismas_acciones()
+    local a = require("src.rules.azar").new(538, { weapon = "shotgun" })
+    while not a.draft.done do
+        assert(a:pick(Bot.draft_pick(a.draft, "player", a.player, a.weapon)))
+    end
+    local run = a:start_duel()
+    Bot.with_static(function()
+        Bot.load_and_spin(run)
+        Bot.play_duel(run.duel)
+    end)
+    run:finish_duel()
+    local replay = assert(require("src.rules.replay").replay(run.start, run.actions))
+    t.eq(replay.run.result, "lost")
+    t.eq(replay.run.duel.tiebreak, "health")
+    t.eq(replay.run.duel.rounds, rule.stagnant + 1)
+    t.eq(replay.run.duel.winner, run.duel.winner)
+end
+
+local function defensive(first)
+    local p = { name = "P", hp = 40, bullets = { "fogueo", "fogueo" } }
+    local r = { name = "R", hp = 20, bullets = { "fogueo", "fogueo" } }
+    return Duel.new(p, r, 1, shotgun, nil, shotgun, nil, first)
+end
+
+function S.test_desempate_simetrico_tras_rondas_completas()
+    for _, first in ipairs({ "player", "rival" }) do
+        local d = defensive(first)
+        local events = Bot.play_duel(d)
+        t.eq(d.rounds, rule.stagnant)
+        t.eq(d.player.turns, rule.stagnant)
+        t.eq(d.rival.turns, rule.stagnant)
+        t.eq(d.winner, first == "player" and "rival" or "player")
+        t.eq(events[#events].type, "win")
+        t.eq(events[#events].tiebreak, "second")
+        t.eq(d.player.hp, 40)
+        t.eq(d.rival.hp, 20)
+    end
+end
+
+function S.test_minimo_nuevo_reinicia_pero_curar_y_repetir_no()
+    local d = defensive("player")
+    d.stagnant = rule.stagnant - 1
+    d.player.hp = 30
+    d:player_fire()
+    d:rival_turn()
+    t.eq(d.stagnant, 0)
+    d.player.hp = 40
+    d:player_fire()
+    d:rival_turn()
+    t.eq(d.stagnant, 1)
+    d.player.hp = 30
+    Bot.play_duel(d)
+    t.eq(d.rounds, 1 + rule.stagnant)
+    t.eq(d.winner, "rival")
+    t.eq(d.tiebreak, "health")
+end
+
+function S.test_limite_absoluto_incluso_con_progreso_y_baja_prioritaria()
+    local d = defensive("player")
+    d.rounds = rule.limit - 1
+    d.rival.hp = 19
+    d:player_fire()
+    d:rival_turn()
+    t.eq(d.winner, "player")
+    t.eq(d.tiebreak, "health")
+    local lethal = Duel.new({name="P", hp=1, bullets={"plomo"}}, {name="R", hp=1}, 1, shotgun)
+    lethal.rounds = rule.limit - 1
+    lethal:player_fire()
+    t.eq(lethal.winner, "player")
+    t.eq(lethal.tiebreak, nil)
 end
 local function cuenta(load, id)
     local n = 0

@@ -421,7 +421,7 @@ function M:draw()
     love.graphics.setFont(F.body)
     Style.color("tinta_suave")
     local help = self.phase == "draw" and Text.AZAR_HELP_DRAW
-        or (self.az.draft.done and Text.AZAR_HELP_DONE or Text.AZAR_HELP_PICK)
+        or (self.az.draft.done and Text.AZAR_HELP_DONE or Text.azar_help_pick(self.az.weapon))
     love.graphics.printf(help, 10, 322, Canvas.W - 20, "center")
     Style.color("blanco")
     Canvas.finish()

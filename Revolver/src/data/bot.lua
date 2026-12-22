@@ -5,6 +5,9 @@
 -- de Esquiva y Lazo (24 y 33 %) pero bajaban la llegada al duelo 10 del revólver; con estos números
 -- la curva queda como antes y el uso de las tres balas se desperdicia menos.
 return {
+    pair_bonus = 0.4, -- desempata ofertas que completan una pareja
+    reload_guard = 2.25, -- entre Plomo y Doble, si queda salud para un solo golpe
+    delayed_dodge = { draft = 2.75, load = 2.1 }, -- cubrir el tiempo de quemadura o mecha
     -- Esquiva: vale por el mayor golpe de una sola recámara que el rival podría hacer (la Esquiva
     -- anula un impacto): base + per_damage * ese daño, hasta max. Una segunda Esquiva en la misma
     -- carga vale `again` veces (no se acumula).

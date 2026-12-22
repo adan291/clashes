@@ -15,6 +15,8 @@ local Select = require("src.ui.select")
 local Save = require("src.save")
 local Armeria = require("src.rules.armeria")
 local Weapons = require("src.data.weapons")
+local Characters = require("src.data.characters")
+local Health = require("src.rules.health")
 local Combos = require("src.data.combos")
 local Palette = require("src.data.palette")
 
@@ -95,7 +97,17 @@ local function weapon_sheet(id, seen, best)
     add(W.capacity .. " recámaras" .. (shots > 1 and (", " .. shots .. " balas por disparo") or "") .. ".")
     add("Giros: " .. ((W.voluntary_spins or 0) > 0 and W.voluntary_spins or "ninguno") .. ".")
     local hp = W.max_hp_mod or 0
-    add("Salud: " .. (hp == 0 and "normal" or (hp > 0 and "+" or "") .. hp) .. ".")
+    if W.pve_hp_mod then
+        local values = {}
+        for _, cid in ipairs(Characters.order) do
+            local c = Characters[cid]
+            values[#values + 1] = c.name .. " " .. Health.max({ character = c, weapon = W, mode = "pve" })
+        end
+        add("Salud en El Polvorín: " .. table.concat(values, ", ") .. ".")
+        add("La Horca: " .. string.format("%+d", hp) .. " de salud.")
+    else
+        add("Salud: " .. (hp == 0 and "normal" or string.format("%+d", hp)) .. ".")
+    end
     local dm = W.damage_mod or 0
     if dm ~= 0 then add("Daño por impacto: " .. (dm > 0 and "+" or "") .. dm .. (W.damage_mod_name and (" (" .. W.damage_mod_name .. ")") or "") .. ".") end
     add("Ventaja: " .. W.pro)

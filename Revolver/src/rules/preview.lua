@@ -192,9 +192,17 @@ function M.plan(bullets, opts)
                 side = "rival", hp = BIG_HP, max_hp = BIG_HP, shield = opts.target_shield or 0,
                 burn_turns = 0, fuses = {}, next_bonus = 0, dodge = false, lassoed = false,
             }
+            local volley_shield
+            if id == "fogueo" and w and w.volley_shield then
+                local both = deep_copy(shooter)
+                both.volley_shield = w.volley_shield
+                Duel.resolve_shot(both, deep_copy(target), id, i, nil, 2)
+                volley_shield = both.shield
+            end
             local events = Duel.resolve_shot(shooter, target, id, i)
             shots = shooter.shots_since_reload
             local s = summarize(events, "player", id, i)
+            s.volley_shield = volley_shield
             s.saloon = Duel.saloon_amount(opts.bonus, id, i)
             plan[i] = {
                 slot = i, bullet = id,

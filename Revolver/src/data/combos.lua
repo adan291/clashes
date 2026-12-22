@@ -36,7 +36,7 @@ return {
     traca = { bullet = "dinamita", neighbor = "cierre", side = "after", effect = "on_reload" },
     own = { carbine = "cuenta_atras", shotgun = "dos_tiempos" }, -- R3.5; Recortada: Spec 018 R2 (D-210)
     cuenta_atras = { bullet = "dinamita", position = "last_loaded", effect = "on_reload" },
-    -- Dos tiempos (Spec 018 R2, D-210): un Fogueo en el último caño cargado da mount de escudo a su tirador
+    -- Dos tiempos (D-219): un Fogueo en el último caño cargado da escudo a su tirador
     -- cuando recarga la Recortada (no suma daño). Se anuncia al disparar ese Fogueo y se cobra al recargar.
-    dos_tiempos = { bullet = "fogueo", position = "last_loaded", effect = "shield_on_reload", amount = 4 },
+    dos_tiempos = { bullet = "fogueo", position = "last_loaded", effect = "shield_on_reload", amount = 1 },
 }

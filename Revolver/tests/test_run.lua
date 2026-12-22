@@ -132,7 +132,9 @@ function S.test_salud_se_cura_entre_duelos_sin_pasar_del_maximo()
     local run = run_won_first("tahur")
     local before = run.duel.player.hp
     local hp = run.hp
-    t.eq(hp, math.min(Characters.tahur.hp, before + Balance.heal_between_duels), "cura al ganar el duelo 1, con tope en el máximo")
+    local maximum = run.duel.player.max_hp
+    t.eq(maximum, Characters.tahur.hp + 2, "modificador de El Tahúr en El Polvorín")
+    t.eq(hp, math.min(maximum, before + Balance.heal_between_duels), "cura al ganar el duelo 1, con tope en el máximo")
     t.eq(run.healed, hp - before)
     local first = run.rival_id
     run:skip_reward()
@@ -141,7 +143,7 @@ function S.test_salud_se_cura_entre_duelos_sin_pasar_del_maximo()
     t.eq(run.phase, "duel")
     t.truthy(run.rival_id ~= first, "el duelo 2 no repite rival")
     t.eq(run.duel.player.hp, hp, "el duelo 2 empieza con la salud conservada")
-    t.eq(run.duel.player.max_hp, Characters.tahur.hp)
+    t.eq(run.duel.player.max_hp, maximum)
 end
 
 function S.test_la_carga_del_duelo_2_parte_de_la_del_1()

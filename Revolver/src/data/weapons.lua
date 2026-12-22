@@ -16,6 +16,7 @@
 --   independent_barrels (false) los caños no siguen el puntero: el jugador puede disparar cualquiera
 --                    que siga cargado, y ambos se resuelven en el orden de carga
 --   max_hp_mod       (0) suma a la salud máxima del jugador en la partida (negativo = menos)
+--   pve_hp_mod       sustituye max_hp_mod por personaje en El Polvorín (D-219)
 --   start_extra      ({}) balas (ids) que se suman a la cartuchera inicial y, en las primeras recámaras
 --                    vacías, a la carga inicial (Spec 016 R8.2, D-187)
 --   bandolier_max_mod (0) suma al tope de la cartuchera (Balance.bandolier_max) en la partida; con
@@ -49,6 +50,7 @@ M.revolver = {
     shots_per_fire = 1,
     can_fire_all = false,
     max_hp_mod = 0,
+    pve_hp_mod = { juana = 4, tahur = 2, viuda = -2 },
     damage_mod = 0,
     layout = "circle",
     unlock_streak = 0,
@@ -71,15 +73,17 @@ M.shotgun = {
     independent_barrels = true,
     first_turn_free = true, -- D-209: descarga los dos caños desde el primer turno (su freno es la recarga obligatoria)
     max_hp_mod = -4,
+    pve_hp_mod = { viuda = -12, juana = 2 },
+    volley_shield = 1, -- escudo base de Fogueo al descargar ambos caños (D-219)
     damage_mod = 0,
     layout = "row",
     unlock_streak = 3,
     name = "Recortada",
     pro = "Dos caños: eliges uno o descargas ambos en el orden de carga.",
-    con = "Solo 2 balas y 4 de salud menos.",
+    con = "Solo 2 balas. La salud depende del personaje y el modo.",
 }
 
--- Carabina: 8 recámaras en fila que no giran ni vuelven al principio. max_hp_mod -4 (Spec 016 R9): era la más fuerte.
+-- Carabina: 8 recámaras en fila que no giran ni vuelven al principio.
 M.carbine = {
     capacity = 8,
     spin_on_start = false,
@@ -90,13 +94,14 @@ M.carbine = {
     shots_per_fire = 1,
     can_fire_all = false,
     lever = true, -- Spec 013 R4 (D-144): hipótesis que se mide
-    max_hp_mod = -4,
+    max_hp_mod = -2,
+    pve_hp_mod = { chico = 0, viuda = 0, juana = 2 },
     damage_mod = 0,
     layout = "row",
     unlock_streak = 6,
     name = "Carabina",
     pro = "8 recámaras en fila que no giran: tú mandas en el orden.",
-    con = "No vuelve a la primera: al final hay que recargar. 4 de salud menos.",
+    con = "Al final hay que recargar. La salud depende del personaje y el modo.",
 }
 
 -- Trilladora (Spec 013 R1, D-142; Spec 014 R1, D-156): 9 recámaras (3 ráfagas), 3 por disparo, recarga de 1 turno,
@@ -115,6 +120,7 @@ M.gatling = {
     first_turn_free = true, -- D-208: su primer turno dispara la ráfaga entera (el calentón ya es su freno)
     max_fuses = 1,
     max_hp_mod = -6,
+    pve_hp_mod = { tahur = -10, juana = -14 },
     damage_mod = -1,
     damage_mod_name = "punta fina",
     -- Spec 016 R8 (D-187): empieza con 3 Plomo más (8 balas en 9 recámaras) y cartuchera de 13. Medido en
@@ -126,7 +132,7 @@ M.gatling = {
     unlock_streak = 9, -- Spec 016 tarea 13: era 10
     name = "Trilladora",
     pro = "9 recámaras, 3 balas por disparo; empieza con 8 balas.",
-    con = "Calienta: al turno siguiente esperas o recargas. Punta fina: -1 por impacto. -6 salud.",
+    con = "Calienta: al turno siguiente esperas o recargas. Punta fina: -1 por impacto.",
 }
 
 M.default = "revolver"

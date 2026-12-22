@@ -459,7 +459,7 @@ function M:apply(ev)
     elseif t == "win" then
         self.winner = ev.who
         self:set_pose(ev.who, "win")
-        self:set_pose(other(ev.who), "dead")
+        self:set_pose(other(ev.who), ev.tiebreak and "idle" or "dead")
     end
 end
 
@@ -587,7 +587,8 @@ function M:sync(duel)
     if duel.winner and self.pose.player.name ~= "dead" and self.pose.rival.name ~= "dead" then
         local w = duel.winner
         self.pose[w] = { name = "win", t = pose_duration("win") }
-        self.pose[other(w)] = { name = "dead", t = pose_duration("dead") }
+        self.pose[other(w)] = duel.tiebreak and { name = "idle", t = 0 }
+            or { name = "dead", t = pose_duration("dead") }
     end
 end
 

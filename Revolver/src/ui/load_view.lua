@@ -348,6 +348,13 @@ end
 function M:holds_close()
     return self.reload and self.run.duel and self.run.duel:trait_holds_reload() or false
 end
+
+function M:close_label()
+    if self:holds_close() then return Text.CLOSE_HOLD_BUTTON end
+    local spins = self.weapon.spin_on_start
+    if self.reload then spins = self.weapon.spin_on_reload end
+    return spins and Text.CLOSE_SPIN_BUTTON or "[Espacio] Cerrar"
+end
 -- Primer turno (Spec 015 R2.3, D-167): en la primera carga, si el arma dispara varias recámaras a la
 -- vez y empieza el jugador, el aviso antes de cerrar. nil en la recarga y con armas de un disparo.
 function M:first_turn_note()
@@ -570,7 +577,7 @@ function M:plan()
     local opts
     if self.reload then
         local f = self.run.duel.player
-        opts = { trait = f.trait_def, chain_bonus = f.chain_bonus, bonus = f.bonus, spent = {} }
+        opts = { trait = f.trait_def, chain_bonus = f.chain_bonus, bonus = f.bonus, upgrades = f.upgrades, spent = {} }
     else
         local ch = self.run.character
         opts = { trait = ch.trait, chain_bonus = ch.chain_bonus, bonus = self.run:bonus_for(self.load:bullets(), self.load:marked_slot()), upgrades = self.run.upgrades }
@@ -607,6 +614,9 @@ function M:info_texts()
         for _, l in ipairs(self:links()) do
             if l.slot == slot or l.neighbor == slot then combo = Text.combo_line(l.combo, self.weapon) break end
         end
+    end
+    if not desc and id == "fogueo" and self.weapon and self.weapon.volley_shield then
+        desc = Text.fogueo_desc(self.weapon, self.run.upgrades)
     end
     return { id = id, name = Text.bullet_name(id), desc = desc or Text.bullet_desc(id), hint = HINTS[where] or "",
         note = note, combo = combo }
@@ -1077,7 +1087,8 @@ end
 -- Qué pasa al cerrar la recarga: gira y pierde el turno, salvo La Viuda en recarga obligatoria.
 function M:reload_note()
     local p = self.run.duel.player
-    local keeps = self.run.duel.reload_forced and Traits.free_forced_reload(p)
+    if p.hot then return "Recargas en el turno caliente." end
+    local keeps = p.free_reload or (self.run.duel.reload_forced and Traits.free_forced_reload(p))
     local w = self.weapon
     local spins = w.spin_on_reload ~= false and "gira al azar" or "no gira"
     if self:holds_close() then spins = "no gira" end -- La Viuda (Spec 015 R5.2): empieza en la recámara 1
@@ -1090,7 +1101,7 @@ end
 -- (el giro ya lo dicen los botones).
 function M:reload_note_short()
     local p = self.run.duel.player
-    if self.run.duel.reload_forced and Traits.free_forced_reload(p) then
+    if p.free_reload or (self.run.duel.reload_forced and Traits.free_forced_reload(p)) then
         return { "Al cerrar sigue tu turno.", "El orden se conserva." }
     end
     local w = self.weapon
@@ -1278,7 +1289,7 @@ function M:draw()
         color("tinta_suave")
         local help = self.weapon.independent_barrels and "Dos caños independientes: uno o ambos, en orden de carga."
             or (self.weapon.spin_on_start and "Al empezar gira al azar; el orden se conserva."
-                or "Este arma no gira: dispara en el orden que cargues.")
+                or "Esta arma no gira. Dispara en el orden que cargues.")
         love.graphics.print(help, 20, M.L.help_y + 12)
     end
 
@@ -1291,7 +1302,7 @@ function M:draw()
     love.graphics.rectangle("fill", Bt.x, Bt.y, Bt.w, Bt.h)
     love.graphics.setFont(F.body)
     color("papel_claro")
-    love.graphics.printf(self:holds_close() and Text.CLOSE_HOLD_BUTTON or Text.CLOSE_SPIN_BUTTON,
+    love.graphics.printf(self:close_label(),
         Bt.x, Bt.y + 5, Bt.w, "center")
     if self:shows_hold() then
         -- [G] Cerrar sin girar: apagado si las reglas no lo dejan ahora (sin giros, Mediodía).

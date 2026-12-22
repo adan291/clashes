@@ -42,13 +42,45 @@ function S.test_salud_subida_10()
     for id, hp in pairs(base) do t.eq(Characters[id].hp, (hp + 10) * 2 - (cut[id] or 0), id .. " (D-123; x2, Spec 014)") end
 end
 function S.test_salud_real_con_la_trilladora()
-    -- Spec 013 R1.7: Trilladora con max_hp_mod (-3 provisional, antes -9 por D-140).
-    local Weapons = require("src.data.weapons")
     for _, id in ipairs(Characters.sim_order) do
         local g = Run.new(id, "gatling", 1)
-        local want = Characters[id].hp + Weapons.gatling.max_hp_mod
+        local want = ({ chico = 30, tahur = 32, viuda = 30, juana = 22, predicador = 30 })[id]
         t.eq(Health.max(g), want, id); t.eq(g.hp, want, id .. " empieza llena")
     end
+end
+
+function S.test_salud_por_arma_separa_polvorin_de_horca()
+    local W = require("src.data.weapons")
+    for _, row in ipairs({
+        { "revolver", "juana", 40, 36 }, { "revolver", "tahur", 44, 42 },
+        { "revolver", "viuda", 34, 36 },
+        { "carbine", "juana", 38, 34 },
+        { "shotgun", "viuda", 24, 32 }, { "shotgun", "juana", 38, 32 },
+        { "carbine", "viuda", 36, 34 }, { "carbine", "tahur", 40, 40 },
+        { "gatling", "juana", 22, 30 }, { "gatling", "tahur", 32, 36 },
+    }) do
+        local wid, id = row[1], row[2]
+        for _, mode in ipairs({ "pve", "camino", "daily", "practice" }) do
+            local r = Run.new(id, wid, 7, mode, { rival = "capitan" })
+            t.eq(r.hp, row[3], mode)
+            r:close_and_spin()
+            t.eq(r.duel.player.max_hp, row[3])
+        end
+        for _, mode in ipairs({ "pvp", "azar" }) do
+            t.eq(Health.max({ mode = mode, character = Characters[id], weapon = W[wid] }), row[4])
+        end
+    end
+end
+
+function S.test_balance_jefes_y_prevision_del_armero()
+    t.eq(Rivals.capitan.bullets[1], "dinamita")
+    t.eq(Rivals.capitan.hp + Opponents.bonus_hp(5), 44)
+    t.eq(Rivals.juez.hp + Opponents.bonus_hp(10), 46)
+    local r = Run.new("juana", "gatling", 7, "camino")
+    local after = assert(require("src.ui.event_view").preview(r, { id = "armero" }, { upgrade = "plomo", pay_hp = true }))
+    t.eq(Health.max(after), 22 - RunData.events.armero.max_hp_cost)
+    t.eq(Health.max(r), 22)
+    t.eq(r.upgrades.plomo, nil)
 end
 
 function S.test_rivales_escalan_desde_el_duelo_2()

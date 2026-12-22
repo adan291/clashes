@@ -180,4 +180,13 @@ function S.test_los_errores_no_tocan_los_datos_reales()
     t.eq(#Validate.all(), 0)
 end
 
+function S.test_modificadores_pve_validos()
+    local errors = errors_with(function(data)
+        data.weapons.shotgun.pve_hp_mod.viuda = -36
+        data.weapons.shotgun.pve_hp_mod.desconocido = -2
+    end)
+    for _, id in ipairs({ "viuda", "desconocido" }) do
+        t.truthy(has(errors, "weapons.lua, shotgun: pve_hp_mod no válido para " .. id))
+    end
+end
 return S

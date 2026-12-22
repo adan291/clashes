@@ -13,6 +13,8 @@ local M = {}
 
 -- Campos de un arma y su tipo (los documentados en src/data/weapons.lua). required: obligatorios.
 M.WEAPON_FIELDS = {
+    pve_hp_mod = "table",
+    volley_shield = "number",
     capacity = "number", spin_on_start = "boolean", spin_on_reload = "boolean", voluntary_spins = "number",
     hold_spin_cost = "number", reload_turns = "number", circular = "boolean", shots_per_fire = "number",
     can_fire_all = "boolean", independent_barrels = "boolean", max_hp_mod = "number", overheat = "boolean", first_turn_free = "boolean",
@@ -260,6 +262,15 @@ local function check_weapons(errs, data)
                 elseif type(w[k]) ~= want then
                     errs[#errs + 1] = string.format("%s: '%s' tiene que ser %s", where, k,
                         want == "number" and "un número" or want == "boolean" and "true o false" or "un texto")
+                end
+            end
+            if type(w.pve_hp_mod) == "table" then
+                for _, cid in ipairs(sorted_keys(w.pve_hp_mod)) do
+                    local c, mod = data.characters[cid], w.pve_hp_mod[cid]
+                    if type(c) ~= "table" or type(c.hp) ~= "number" or type(mod) ~= "number"
+                        or mod % 1 ~= 0 or c.hp + mod < 1 then
+                        errs[#errs + 1] = where .. ": pve_hp_mod no válido para " .. tostring(cid)
+                    end
                 end
             end
             if type(w.capacity) == "number" and (w.capacity < 1 or w.capacity % 1 ~= 0) then

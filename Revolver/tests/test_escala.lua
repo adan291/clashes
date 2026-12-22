@@ -72,7 +72,10 @@ function S.test_resto_de_numeros_de_salud_y_dano()
         if type(r) == "table" and r.hp then multiple(r.hp, "rivals.lua, " .. id) end
     end
     multiple(Rivals.scaling.amount, "rivals.lua, escalado")
-    for _, id in ipairs(Weapons.order) do multiple(Weapons[id].max_hp_mod or 0, "weapons.lua, " .. id) end
+    for _, id in ipairs(Weapons.order) do
+        multiple(Weapons[id].max_hp_mod or 0, "weapons.lua, " .. id)
+        for cid, mod in pairs(Weapons[id].pve_hp_mod or {}) do multiple(mod, "weapons.lua, " .. id .. "/" .. cid) end
+    end
     multiple(Run.heal_between_duels, "run.lua, heal_between_duels")
     multiple(Run.events.diligencia.rob_cost, "run.lua, diligencia")
     multiple(Run.events.diligencia.bot_rob_above, "run.lua, diligencia.bot_rob_above")

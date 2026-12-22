@@ -201,6 +201,7 @@ function M.new(character_id, weapon_id, seed, mode, extra)
     self.character = c
     self.weapon_id = weapon_id
     self.weapon = w
+    self.mode = mode
     self.hp = Health.max(self) -- salud máxima: la del personaje más el modificador del arma (D-067)
     -- Spec 016 R8.2: las balas extra del arma (start_extra) van a la cartuchera y a las primeras recámaras
     -- vacías de la carga; bandolier_max_mod sube el tope para que no falten huecos.
@@ -247,7 +248,6 @@ function M.new(character_id, weapon_id, seed, mode, extra)
     self.bandolier:set_mark(nil)
     self.upgrades = {} -- mejoras del Armero (Spec 015 R13): bala -> suma a su daño o escudo, toda la partida
     self.max_hp_lost = 0 -- salud máxima pagada al Armero (Health.max la resta)
-    self.mode = mode
     self.records = mode ~= "practice" and mode ~= "azar"
     self.azar_streak = mode == "azar" and (extra.streak or 0) or nil -- racha al azar que se muestra (Spec 017)
     if mode == "practice" then

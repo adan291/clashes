@@ -314,9 +314,19 @@ end
 -- Texto del panel de la carga para una entrada de Preview.plan (sin el nombre, como bullet_desc).
 -- plan (opcional): la lista entera, para nombrar la bala que recibe el +N de un Rebote.
 -- Punta hueca sigue con los dos valores. Sin modificadores: exactamente bullet_desc(id).
+function M.fogueo_desc(weapon, upgrades)
+    local plus = Effects.upgrade_amount({ upgrades = upgrades }, "fogueo", "shield")
+    return (Effects.find("fogueo", "shield").amount + plus) .. " de escudo solo, "
+        .. (weapon.volley_shield + plus) .. " en descarga doble"
+end
+
 function M.plan_desc(entry, plan)
     if not entry then return nil end
     local id, s = entry.bullet, entry.nominal
+    if s.volley_shield then
+        return s.shield .. " de escudo solo, " .. s.volley_shield .. " en descarga doble"
+            .. (s.cross and (" y +" .. s.cross.amount .. " daño") or "")
+    end
     local note = M.cross_note(s)
     local text
     -- Rebote que se da a sí mismo: se dice al final ("a sí mismo en la vuelta siguiente") y el
@@ -374,7 +384,7 @@ end
 local CONDITIONS = {
     emboscada = { name = "Emboscada", desc = "una bala cargada de cada uno empieza gastada",
         short = "una bala de cada uno, gastada" },
-    mediodia = { name = "Mediodía", desc = "no puedes girar el tambor; al recargar sí gira",
+    mediodia = { name = "Mediodía", desc = "no puedes gastar giros voluntarios",
         short = "no puedes girar" },
     tormenta = { name = "Tormenta de arena", desc = "no ves la intención del rival",
         short = "no ves su intención" },
@@ -624,7 +634,7 @@ function M.combo_line(id, weapon)
     elseif c.effect == "on_reload" then
         return name .. ": estalla al recargar."
     elseif c.effect == "shield_on_reload" then
-        return name .. ": al recargar, +" .. c.amount .. " de escudo."
+        return name .. ": dispara y recarga para +" .. c.amount .. " de escudo."
     end
     return nil
 end
@@ -642,7 +652,7 @@ function M.trait_text(character, weapon)
     -- Con un arma de ráfaga (Spec 016 tarea 12): también con menos balas vivas que las del disparo.
     if Traits.free_forced_reload(character) and weapon.capacity and (weapon.shots_per_fire or 1) - 1 > Traits.forced_reload_at(character) then
         local n = math.min(weapon.shots_per_fire - 1, math.max(weapon.capacity - 2, 0))
-        return "Recarga gratis con " .. n .. " balas o menos; nunca por voluntad"
+        return "Con " .. n .. " balas o menos, recarga obligatoria y gratis salvo en caliente"
     end
     if Traits.has(character, "double_first_slot") and weapon.independent_barrels then
         return "El caño izquierdo dispara dos veces seguidas"
@@ -1138,6 +1148,7 @@ function M.describe(events, names)
             elseif ev.type == "trait" and ev.trait == "free_forced_reload" then
                 add((names.player or "Rasgo") .. ": recarga sin perder el turno; puedes disparar o girar.", i)
             elseif ev.type == "win" then
+                if ev.tiebreak then add(M.tiebreak_reason(ev.tiebreak), i) end
                 if ev.who == "player" then
                     add("Has ganado el duelo.", i)
                 else
@@ -1194,7 +1205,12 @@ M.ARMERIA_ONLY_UNSEEN_WEAPON = "Solo sale con un arma que no has visto"
 M.AZAR_TITLE = "AL AZAR"
 M.AZAR_BUTTON = "[Z] Al azar"
 M.AZAR_HELP_DRAW = "[Intro] Elegir balas   Esc: salir"
-M.AZAR_HELP_PICK = "Flechas: mover   Intro: coger   El rival elige primero; tú disparas primero"
+function M.azar_help_pick(weapon)
+    local data = require("src.data.azar")
+    local pick = data.first_pick == "rival" and "El rival elige primero" or "Tú eliges primero"
+    local rival = data.first_shooter and data.first_shooter[weapon] == "rival"
+    return "Flechas: mover   Intro: coger   " .. pick .. (rival and ". El rival dispara primero." or ". Tú disparas primero.")
+end
 M.AZAR_HELP_DONE = "[Intro] A cargar   Esc: salir"
 M.AZAR_YOU = "TÚ"
 M.AZAR_RIVAL = "RIVAL"
@@ -1220,4 +1236,9 @@ end
 function M.azar_cartridge(n, side)
     return (side == "player" and "Tu cartuchera" or "Su cartuchera") .. " (" .. n .. ")"
 end
+function M.tiebreak_reason(reason)
+    if reason == "second" then return "Igual porcentaje de salud. Gana quien jugó segundo." end
+    return "Desempate: gana quien conserva mayor porcentaje de salud."
+end
+
 return M

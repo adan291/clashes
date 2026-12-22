@@ -9,7 +9,7 @@
 return {
     photo = 3,
     log = 1,
-    rules = 42, -- 2: bloque D de las notas de juego (D-123). 3: La Viuda recarga con 1 bala (Spec 012 R1).
+    rules = 46, -- 2: bloque D de las notas de juego (D-123). 3: La Viuda recarga con 1 bala (Spec 012 R1).
                -- 4: sorteo del suceso en el duelo (Spec 012 R2). 5: pago del suceso (Spec 012 R2.4 a R2.9).
                -- 6: combos por posición (Spec 012 R3). 7: cerrar sin girar (Spec 012 R4.1)
                -- 8: balas de arma en las reglas (Spec 012 R5). 9: balas de arma en la recompensa (R5.1)
@@ -47,4 +47,8 @@ return {
                -- 40: la Recortada tampoco tiene el límite del primer turno (D-209): descarga los dos caños desde el turno 1
                -- 41: efecto de combo shield_on_reload y combo Dos tiempos de la Recortada (Spec 018 R2, D-210)
                -- 42: el rival con la Recortada descarga todos sus caños cargados en un turno, como el jugador (Spec 018, D-215); modo Al azar: con la Recortada empieza el rival (first_shooter, D-212)
+               -- 43: la Carabina resta 2 de salud máxima en vez de 4 (D-217)
+               -- 44: desempate tras rondas sin progreso o por límite de rondas (D-218)
+               -- 45: Dos tiempos, los dos jefes y salud por arma y personaje en El Polvorín (D-219)
+               -- 46: curva del Camino y elección defensiva de Al azar (D-220)
 }

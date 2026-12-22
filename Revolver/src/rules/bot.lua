@@ -145,7 +145,9 @@ function M.context(duel, plan)
     if not situational_on then return nil end
     local cyl, bullets = duel.rival.cylinder, {}
     for i = 1, cyl:size() do bullets[i] = cyl:live(i) end
-    return make_context(M.threat(bullets, duel.rival_weapon), duel.player.hp, duel.player.max_hp or duel.player.hp, plan)
+    local ctx = make_context(M.threat(bullets, duel.rival_weapon), duel.player.hp, duel.player.max_hp or duel.player.hp, plan)
+    ctx.foe_hp = duel.rival.hp
+    return ctx
 end
 
 -- De la partida: opponent = el rival del duelo que se carga (run.opponent) o el del siguiente
@@ -155,7 +157,9 @@ function M.run_context(run, opponent, plan)
     opponent = opponent or run.opponent
     local bullets = opponent and Opponents.definition(opponent).bullets or {}
     local weapon = opponent and Weapons[opponent.weapon or Weapons.default]
-    return make_context(M.threat(bullets, weapon), run.hp, Health.max(run), plan)
+    local ctx = make_context(M.threat(bullets, weapon), run.hp, Health.max(run), plan)
+    ctx.weapon, ctx.foe_hp = run.weapon, opponent and opponent.hp
+    return ctx
 end
 
 local SITUATIONAL = { esquiva = true, whisky = true, lazo = true }
@@ -498,8 +502,19 @@ function M.pick_reward(options, bandolier, ctx)
         for _, id in ipairs(bandolier:list()) do have[id] = (have[id] or 0) + 1 end
     end
     local best, best_value = nil, -1
+    local completes = {}
+    if ctx and ctx.weapon then
+        for _, name in ipairs(Combos.list(ctx.weapon)) do
+            local c = Combos.spec(name, ctx.weapon)
+            if c.neighbor then
+                if have[c.neighbor] and not have[c.bullet] then completes[c.bullet] = true end
+                if have[c.bullet] and not have[c.neighbor] then completes[c.neighbor] = true end
+            end
+        end
+    end
     for _, id in ipairs(options) do
         local v = ctx_value(ctx, id, nil, have)
+        if completes[id] then v = v + BotData.pair_bonus end
         if v > best_value then best, best_value = id, v end
     end
     if not best then return nil end
@@ -514,15 +529,22 @@ function M.pick_reward(options, bandolier, ctx)
     return nil
 end
 
--- Elección del modo Al azar (Spec 017 R9.3): índice de la bala libre de `draft` que más vale con los
--- valores de la recompensa (M.value con el arma); en empate, el menor índice. character_id no cambia
--- la regla hoy (como en M.load). Devuelve nil si no queda ninguna.
+-- Con caños independientes, Esquiva cubre la espera del daño diferido.
+local function delayed(id)
+    return id and (Effects.find(id, "burn") or Effects.find(id, "fuse"))
+end
+
+-- Al azar. Ambos lados valoran las mismas parejas, con desempate por menor índice.
 function M.draft_pick(draft, side, character_id, weapon_id)
-    local _ = side, character_id
+    local w = Weapons[weapon_id]
+    local other = side == "player" and "rival" or "player"
+    local protect = w and w.independent_barrels and delayed(draft.picks[side][1])
+        and draft.picks[other][2] ~= "esquiva"
     local best, best_value
     for i = 1, #draft.pool do
         if not draft.taken[i] then
             local v = M.value(draft.pool[i], weapon_id)
+            if protect and draft.pool[i] == "esquiva" then v = BotData.delayed_dodge.draft end
             if not best or v > best_value then best, best_value = i, v end
         end
     end
@@ -589,7 +611,7 @@ end
 -- menos, el bot asalta solo con 2 más de salud y cura antes (medido: juega mejor que con los umbrales
 -- fijos o rebajados). Con el revólver (max_hp_mod = 0) no cambian.
 local function hp_shift(run)
-    return -(run.weapon and run.weapon.max_hp_mod or 0)
+    return math.max(0, -Health.weapon_mod(run))
 end
 
 -- Tope del desplazamiento (Spec 012, trabajo B): con la Trilladora en -9 (D-140) el umbral pasaba a
@@ -971,12 +993,21 @@ function M.load(bandolier, character, capacity, per, start, circular, weapon, ct
     if ctx then
         -- De una en una, la que más vale con lo ya elegido (la segunda Esquiva o Lazo vale menos).
         local left, taken = {}, {}
+        -- Reservar el último hueco para la protección al recargar si el
+        -- adversario amenaza con matar y dos Plomos no pueden rematarlo.
+        local guard
+        if ctx.foe_hp and ctx.hp <= ctx.hit and ctx.foe_hp > capacity * Effects.find("plomo", "damage").amount then
+            local own = ComboData.own[Combos.weapon_id(weapon)]
+            local spec = own and Combos.spec(own, weapon)
+            if spec and spec.effect == "shield_on_reload" then guard = spec.bullet end
+        end
         for i = 1, #list do left[i] = true end
         for k = 1, #list do
             local best, best_value
             for i = 1, #list do
                 if left[i] then
                     local v = ctx_value(ctx, list[i], weapon, taken)
+                    if k == capacity and list[i] == guard and not taken[guard] then v = BotData.reload_guard end
                     if not best or v > best_value then best, best_value = i, v end
                 end
             end
@@ -984,9 +1015,18 @@ function M.load(bandolier, character, capacity, per, start, circular, weapon, ct
             taken[list[best]] = (taken[list[best]] or 0) + 1
         end
     else
-        for i = 1, #list do idx[i] = i end
+        local w = type(weapon) == "string" and Weapons[weapon] or weapon
+        local protect = false
+        for i = 1, #list do
+            idx[i] = i
+            if w and w.independent_barrels and delayed(list[i]) then protect = true end
+        end
+        local function score(id)
+            if protect and id == "esquiva" then return BotData.delayed_dodge.load end
+            return M.value(id, weapon)
+        end
         table.sort(idx, function(a, b)
-            local va, vb = M.value(list[a], weapon), M.value(list[b], weapon)
+            local va, vb = score(list[a]), score(list[b])
             if va ~= vb then return va > vb end
             return a < b
         end)
@@ -1284,6 +1324,7 @@ function M.play_run(character_id, seed, random, weapon_id, photos, max_streak)
         count(M.play_duel(duel, rng, { character = character_id, weapon = run.weapon_id,
             rival = run.rival_id, seed = seed }))
         count_state(duel)
+        if duel.tiebreak then stats.tiebreaks = (stats.tiebreaks or 0) + 1 end
         -- play_duel devuelve eventos de las acciones; los de Duel.new ya se contaron.
         local wanted = run.opponent.most_wanted
         local boss = run.opponent.boss

@@ -156,10 +156,11 @@ end
 
 function run.shield(e, ctx, events)
     local upgrade = M.upgrade_amount(ctx.shooter, ctx.bullet, "shield") -- Armero (Spec 015 R13)
-    local amount = e.amount + upgrade + extra(ctx)
+    local base = (ctx.volley_of or 1) > 1 and ctx.shooter.volley_shield or e.amount
+    local amount = base + upgrade + extra(ctx)
     ctx.shooter.shield = ctx.shooter.shield + amount
     local ev = { type = "shield", target = ctx.shooter.side, amount = amount,
-        parts = { base = e.amount, extra = extra(ctx) } }
+        parts = { base = base, extra = extra(ctx) } }
     if upgrade ~= 0 then ev.parts.upgrade = upgrade end
     events[#events + 1] = ev
 end

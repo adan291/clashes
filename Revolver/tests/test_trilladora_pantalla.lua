@@ -165,6 +165,8 @@ function S.test_textos_de_la_seleccion()
     t.truthy(not G.con:find("3 turnos", 1, true), G.con)
     t.truthy(G.con:find("Punta fina: -" .. tostring(-G.damage_mod) .. " por impacto", 1, true), G.con)
     t.truthy(G.con:find("Calienta", 1, true), G.con)
-    t.truthy(G.con:find("-" .. tostring(-G.max_hp_mod) .. " salud", 1, true), "la salud del arma: " .. G.con)
+    local preview = require("src.ui.select").start_preview("juana", "gatling")
+    t.eq(preview.hp, 22)
+    t.eq(preview.horca_hp, 30)
 end
 return S

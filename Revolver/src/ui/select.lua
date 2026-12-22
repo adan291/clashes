@@ -8,6 +8,7 @@
 -- calle en "pvp").
 local Screens = require("src.ui.screens")
 local Run = require("src.rules.run")
+local Health = require("src.rules.health")
 local Daily = require("src.rules.daily")
 local Characters = require("src.data.characters")
 local Traits = require("src.rules.traits")
@@ -40,16 +41,16 @@ M.TILE = { w = 148, h = 26, y = 45, x0 = 14, gap = 6 }
 
 -- Resumen de la racha en una línea, con el jefe y la curación de los datos.
 function M.run_line(mode)
+    local heal = "Hasta +" .. Balance.heal_between_duels .. " de salud"
     if mode == "pvp" then
-        return "Racha PvP: sin eventos ni jefes. Al ganar, +" .. Balance.heal_between_duels
-            .. " salud y recompensa. Al perder, de cero"
+        return "Racha PvP sin eventos ni jefes. " .. heal .. " y recompensa por victoria."
     end
+    local boss = Balance.heal_after_boss_full and " Tras un jefe, salud completa." or ""
     if mode == "camino" then
-        return Balance.camino.duels .. " duelos con final: jefe en el " .. Rivals.bosses.every .. " y jefe final en el "
-            .. Balance.camino.duels .. ". Al ganar, +" .. Balance.heal_between_duels .. " salud y recompensa"
+        return "Jefe en el " .. Rivals.bosses.every .. " y final en el " .. Balance.camino.duels
+            .. ". " .. heal .. " entre duelos." .. boss
     end
-    return "Racha hasta perder. Jefe cada " .. Rivals.bosses.every .. " duelos. Al ganar, +"
-        .. Balance.heal_between_duels .. " salud y recompensa"
+    return "Jefe cada " .. Rivals.bosses.every .. " duelos. " .. heal .. " entre duelos." .. boss
 end
 
 M.MODES = { pve = true, pvp = true, practice = true, daily = true, camino = true }
@@ -359,9 +360,23 @@ function M.bandolier_summary(list)
     return out
 end
 
+-- La carga y la salud salen de la misma inicialización que una partida.
+-- La semilla local no toca la del jugador. Solo se guardan datos de presentación.
+local previews = {}
+function M.start_preview(id, weapon)
+    previews[weapon] = previews[weapon] or {}
+    if not previews[weapon][id] then
+        local run = Run.new(id, weapon, 1)
+        previews[weapon][id] = { hp = run.hp, horca_hp = Health.max({ character = run.character, weapon = run.weapon }), bullets = run.bullets,
+            belt = run.bandolier:list(), max = run.bandolier.max }
+    end
+    return previews[weapon][id]
+end
+
 -- last: es el último personaje elegido (Spec 013 R6.1): borde marcado y "[Intro] Último".
-local function draw_card(c, F, hover, best, t, weapon, last)
+local function draw_card(c, F, hover, best, t, weapon, last, mode)
     local ch = Characters[c.id]
+    local start = M.start_preview(c.id, weapon)
     local L = Style.LINE
     Style.card(c, (hover or last) and "sello" or "tinta", (hover or last) and 2 or 1)
     local x0 = c.x + 8
@@ -378,23 +393,25 @@ local function draw_card(c, F, hover, best, t, weapon, last)
     love.graphics.print(ch.name, nx, c.y + 6)
     love.graphics.setFont(F.body)
     Style.color("sello")
-    love.graphics.printf("Salud " .. ch.hp, c.x, c.y + 8, c.w - 8, "right")
+    love.graphics.printf("Salud " .. (mode == "pvp" and start.horca_hp or start.hp), c.x, c.y + 8, c.w - 8, "right")
 
 
     -- Regla propia (hasta dos líneas)
     Style.color("tinta")
     Style.wrap("Regla propia: " .. Text.trait_text(ch, Weapons[weapon]) .. ".", x0, c.y + 26, c.w - 16, "left")
 
-    -- Carga inicial (izquierda): las 6 recámaras en orden con su número
+    -- Las armas largas usan las mismas recámaras pequeñas que el duelo.
     local cx, cy = x0, c.y + 51
     Style.color("tinta_suave")
     love.graphics.print("Carga inicial", cx, cy)
-    for slot = 1, 6 do
-        local x = cx + (slot - 1) * 22
-        Style.chamber(x, cy + 14, 1, ch.bullets[slot] or nil)
+    local compact = #start.bullets > 6
+    for slot, bullet in ipairs(start.bullets) do
+        local x = cx + (slot - 1) * (compact and 16 or 22)
+        if compact then Sprites.draw("tchamber_" .. (bullet or "empty"), x, cy + 17, 1)
+        else Style.chamber(x, cy + 14, 1, bullet or nil) end
         local double = Traits.repeats(ch, slot)
         Style.color(double and "sello" or "tinta_suave")
-        love.graphics.printf(double and "1x2" or tostring(slot), x - 2, cy + 34, 23, "center")
+        love.graphics.printf(double and "1x2" or tostring(slot), x - (compact and 5 or 2), cy + 34, 23, "center")
     end
     -- Mejor racha guardada, bajo la carga inicial
     Style.color(best and best > 0 and "sello" or "tinta_suave")
@@ -408,9 +425,9 @@ local function draw_card(c, F, hover, best, t, weapon, last)
     local bx = c.x + 156
     Style.color("tinta_suave")
     -- Corto: con "7 de 10" el final quedaba bajo el sombrero del pistolero (M1).
-    love.graphics.print("Cartuchera " .. #ch.bandolier .. "/" .. Balance.bandolier_max, bx, cy)
+    love.graphics.print("Cartuchera " .. #start.belt .. "/" .. start.max, bx, cy)
     local y = cy + 14
-    for _, e in ipairs(M.bandolier_summary(ch.bandolier)) do
+    for _, e in ipairs(M.bandolier_summary(start.belt)) do
         Sprites.draw("icon_" .. Sprites.ICON_OF[e.id], bx, y + 2, 1)
         Style.color("tinta")
         love.graphics.print(e.n .. " x " .. Text.bullet_name(e.id), bx + 13, y)
@@ -474,7 +491,8 @@ local function draw_tile(w, F, selected, hover)
         love.graphics.print("BLOQUEADA: racha " .. W.unlock_streak, w.x + 6, w.y + 12)
     else
         Style.color("tinta_suave")
-        love.graphics.print(W.capacity .. " recámaras" .. (W.layout == "row" and ", en fila" or ""), w.x + 6, w.y + 12)
+        local slots = W.independent_barrels and " caños" or (W.layout == "row" and " recámaras en fila" or " recámaras")
+        love.graphics.print(W.capacity .. slots, w.x + 6, w.y + 12)
         Style.color(selected and "sello" or "tinta")
         if W.layout == "gatling" then love.graphics.circle("fill", w.x + w.w - 8 - M.ICON.r, w.y + w.h / 2, 2) end
         for _, p in ipairs(M.tile_icon(w, W)) do love.graphics.circle("fill", p[1], p[2], M.ICON.dot) end
@@ -570,7 +588,7 @@ function M:draw()
     end
     for _, c in ipairs(self:cards()) do
         draw_card(c, F, Style.inside(c, self.mx, self.my), (self.best or {})[c.id], self.t or 0, self.weapon,
-            c.id == self.character)
+            c.id == self.character, self.mode)
     end
 
     -- Ventaja e inconveniente del arma señalada (o de la elegida); aviso si está bloqueada.

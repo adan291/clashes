@@ -301,7 +301,7 @@ function S.test_rasgo_segun_arma()
     -- Spec 013 R5: el mismo texto con la Carabina (arma no circular).
     t.eq(Text.trait_text(Characters.viuda, Weapons.carbine), "Recarga gratis sin balas; nunca por voluntad")
     t.eq(Text.trait_text(Characters.viuda, Weapons.shotgun), "Recarga gratis sin balas; nunca por voluntad")
-    t.eq(Text.trait_text(Characters.viuda, Weapons.gatling), "Recarga gratis con 2 balas o menos; nunca por voluntad",
+    t.eq(Text.trait_text(Characters.viuda, Weapons.gatling), "Con 2 balas o menos, recarga obligatoria y gratis salvo en caliente",
         "Spec 016 tarea 12: ráfaga de 3")
 end
 

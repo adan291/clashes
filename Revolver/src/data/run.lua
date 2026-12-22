@@ -1,5 +1,7 @@
 -- Balance de la partida. Provisional.
 return {
+    -- Rondas completas, incluidas las esperas por recarga (D-218).
+    tiebreak = { stagnant = 12, limit = 40 },
     -- Balas que pueden salir de recompensa (DISENO.md).
     -- El vendedor y la diligencia (Spec 004 R4) sacan sus balas de este mismo grupo.
     reward_pool = { "rebote", "doble", "fuego", "dinamita", "punta_hueca", "plata", "esquiva", "whisky", "lazo" },

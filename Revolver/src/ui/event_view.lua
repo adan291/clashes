@@ -131,8 +131,13 @@ function M.preview(run, ev, choice)
     local copy = {
         hp = run.hp,
         character = run.character,
+        weapon = run.weapon,
+        mode = run.mode,
+        max_hp_lost = run.max_hp_lost,
+        upgrades = {},
         bandolier = Bandolier.from_data(run.bandolier:to_data()),
     }
+    for id, amount in pairs(run.upgrades or {}) do copy.upgrades[id] = amount end
     local ok, why = Events.apply(copy, ev, choice)
     if not ok then return nil, why end
     return copy

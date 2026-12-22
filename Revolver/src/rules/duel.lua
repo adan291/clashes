@@ -153,6 +153,7 @@ local function make_fighter(side, def, weapon)
         barrels_swapped = false,
         max_fuses = weapon.max_fuses, -- tope de mechas del arma (R1.6); nil = el de la Dinamita
         damage_mod = weapon.damage_mod or 0, -- daño por impacto del arma (Spec 014 R2.3)
+        volley_shield = weapon.volley_shield,
         damage_mod_name = weapon.damage_mod_name,
         weapon_id = Combos.weapon_id(weapon), -- combos de su arma (Spec 013 R3); nil = los de la base
     }
@@ -178,6 +179,37 @@ local function push(self, events, ev)
     self.history[#self.history + 1] = ev
 end
 
+local function finish(self, events, winner, tiebreak)
+    self.phase = "over"
+    self.winner = winner
+    self.tiebreak = tiebreak
+    push(self, events, { type = "win", who = winner, tiebreak = tiebreak })
+    return true
+end
+
+-- Solo se comparan los cierres de ronda. Curarse y volver al mismo mínimo
+-- no reinicia el contador. Una baja en la última acción siempre tiene prioridad.
+function M:rounds_left()
+    local rule = RunData.tiebreak
+    return math.min(rule.limit - self.rounds, rule.stagnant - self.stagnant)
+end
+
+local function end_round(self, events)
+    local p, r = self.player, self.rival
+    self.rounds = self.rounds + 1
+    if p.hp < self.low_player or r.hp < self.low_rival then
+        self.low_player = math.min(self.low_player, p.hp)
+        self.low_rival = math.min(self.low_rival, r.hp)
+        self.stagnant = 0
+    else
+        self.stagnant = self.stagnant + 1
+    end
+    if self:rounds_left() > 0 then return false end
+    local diff = p.hp * r.max_hp - r.hp * p.max_hp
+    if diff == 0 then return finish(self, events, other(self.first), "second") end
+    return finish(self, events, diff > 0 and "player" or "rival", "health")
+end
+
 -- Comprueba el fin tras una resolución completa. Devuelve true si el duelo ha terminado.
 local function check_end(self, events)
     local winner
@@ -187,10 +219,7 @@ local function check_end(self, events)
         winner = "rival"
     end
     if not winner then return false end
-    self.phase = "over"
-    self.winner = winner
-    push(self, events, { type = "win", who = winner })
-    return true
+    return finish(self, events, winner)
 end
 
 -- Recámaras de `side` en orden de disparo desde el puntero (R2.4). Con caños independientes, de la
@@ -664,6 +693,8 @@ function M.new(player_def, rival_def, seed, player_weapon, condition, rival_weap
     self.rival = make_fighter("rival", rival_def, self.rival_weapon)
     self.spins_left = self.player_weapon.voluntary_spins
     self.turn = 0
+    self.rounds, self.stagnant = 0, 0
+    self.low_player, self.low_rival = self.player.hp, self.rival.hp
     self.first = first or M.FIRST -- quien empieza (Spec 015 R2.3): sin tirada, el jugador salvo first = "rival" (Spec 018 R4)
     self.phase = "start"
     self.winner = nil
@@ -1519,6 +1550,9 @@ function rival_play(self)
     -- lado actúa sin que él lo haga ni se le apliquen quemaduras, mechas o pérdida de escudo.
     repeat
         local again = false
+        -- Con apertura rival, el segundo turno termina justo antes de volver
+        -- aquí. La primera llamada desde Duel.new aún no completa una ronda.
+        if self.first == "rival" and self.turn > 0 and end_round(self, events) then return events end
         if self.rival.reload_wait > 0 then
             self.rival.reload_wait = self.rival.reload_wait - 1
             push(self, events, { type = "reload_wait", who = "rival", turns_left = self.rival.reload_wait })
@@ -1553,6 +1587,7 @@ function rival_play(self)
                 end
             end
         end
+        if self.first == "player" and end_round(self, events) then return events end
         if self.player.reload_wait > 0 then
             self.player.reload_wait = self.player.reload_wait - 1
             push(self, events, { type = "reload_wait", who = "player", turns_left = self.player.reload_wait })

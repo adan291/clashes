@@ -283,6 +283,15 @@ function S.test_rasgos_por_recamara_resuelta()
     t.truthy(100 - p.rival.hp > 100 - q.rival.hp, "con cadena da más")
 end
 
+function S.test_salud_de_la_carabina_por_modo()
+    local run = Run.new("viuda", "carbine", 7)
+    local hp = run.character.hp
+    t.eq(run.hp, hp)
+    run:close_and_spin()
+    t.eq(run.duel.player.max_hp, hp)
+    t.eq(Health.max({ character = run.character, weapon = run.weapon, mode = "pvp" }), hp - 2)
+end
+
 function S.test_salud_maxima_y_arma_en_la_partida()
     local g = Run.new("chico", "gatling", 7)
     -- Salud 20 de la carga de antes del bloque D (x2) con el max_hp_mod de la Trilladora (-6).

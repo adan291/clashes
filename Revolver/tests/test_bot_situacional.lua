@@ -151,4 +151,42 @@ function S.test_las_partidas_del_bot_terminan_con_la_situacional()
         end
     end
 end
+function S.test_premia_parejas_que_aun_no_tiene()
+    local belt = Bandolier.new({ "lazo", "plomo" })
+    local ctx = { weapon = Weapons.revolver }
+    t.eq(Bot.pick_reward({ "doble", "punta_hueca" }, belt, ctx), "punta_hueca")
+    belt:add("punta_hueca")
+    t.eq(Bot.pick_reward({ "doble", "punta_hueca" }, belt, ctx), "doble")
+end
+
+function S.test_dos_tiempos_si_amenazan_con_matar()
+    local belt = Bandolier.new({ "plomo", "plomo", "fogueo" })
+    local function plan(hp, foe)
+        return Bot.load(belt, nil, 2, 1, nil, false, Weapons.shotgun, { hp = hp, hit = 6, foe_hp = foe })
+    end
+    t.eq(plan(6, 12)[2], "fogueo")
+    t.eq(plan(7, 12)[2], "plomo")
+    t.eq(plan(6, 6)[2], "plomo")
+end
+
+function S.test_espera_el_dano_diferido_en_al_azar()
+    for _, side in ipairs({ "player", "rival" }) do
+        local draft = { pool = { "lazo", "esquiva" }, taken = {}, picks = { player = {}, rival = {} } }
+        draft.picks[side][1] = "fuego"
+        t.eq(Bot.draft_pick(draft, side, "chico", "shotgun"), 2)
+        t.eq(Bot.draft_pick(draft, side, "chico", "revolver"), 1)
+        local b = Bandolier.new({ "plomo", "dinamita", "esquiva" })
+        t.eq(Bot.load(b, nil, 2, 1, nil, false, Weapons.shotgun)[2], "esquiva")
+    end
+end
+
+function S.test_curva_del_camino()
+    local r = require("src.data.rivals")
+    t.eq(r.trampero.bullets[1], "lazo")
+    t.eq(r.trampero.bullets[2], "punta_hueca")
+    t.eq(r.trampero.bullets[3], "plomo")
+    t.eq(r.trampero.bullets[4], "plomo")
+    t.eq(r.juez.hp, 36)
+end
+
 return S

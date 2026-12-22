@@ -72,7 +72,7 @@ function M.run(n, random, weapons)
         local detail = {}
         for seed = 1, n do
             local s = Bot.play_run(id, seed, random, wid)
-            add_into(detail, { incidents = s.incidents, combos = s.combos, bullets = s.bullets, holds = s.holds,
+            add_into(detail, { tiebreaks = s.tiebreaks or 0, incidents = s.incidents, combos = s.combos, bullets = s.bullets, holds = s.holds,
                 live1_reloads = s.live1_reloads, free_reloads = s.free_reloads, effects = s.effects,
                 reloads = s.reloads, duels = s.duels,
                 player_turns = s.player_turns, damage_dealt = s.damage_dealt, hot = s.hot, waits = s.waits,
@@ -421,7 +421,7 @@ function M.run_azar(n, weapons)
     local Azar = require("src.rules.azar")
     local report = {}
     for _, wid in ipairs(weapons or Weapons.order) do
-        local r = { weapon = wid, name = Weapons[wid].name, duels = 0, wins = 0, turns = 0, stalled = 0,
+        local r = { weapon = wid, name = Weapons[wid].name, duels = 0, wins = 0, turns = 0, tiebreaks = 0,
             picks = { player = {}, rival = {} }, first = {} }
         for seed = 1, n do
             local a = Azar.new(seed, { weapon = wid })
@@ -441,25 +441,17 @@ function M.run_azar(n, weapons)
             local run = a:start_duel()
             -- Con el mismo bot a los dos lados: sin la valoración situacional del jugador (Spec 018 R5); el
             -- rival carga con el valor fijo y, si el jugador cargara mejor, el % de victorias mediría al bot.
-            local ok, events = pcall(Bot.with_static, function()
+            local events = Bot.with_static(function()
                 Bot.load_and_spin(run)
                 return Bot.play_duel(run.duel, nil, { character = a.player, weapon = wid, rival = a.rival, seed = seed })
             end)
             r.duels = r.duels + 1
-            if ok then
-                for _, e in ipairs(events) do
-                    if e.type == "turn" and e.who == "player" then r.turns = r.turns + 1 end
-                end
-                run:finish_duel()
-                if run.result == "won" then r.wins = r.wins + 1 end
-            elseif tostring(events):find("no termina", 1, true) then
-                -- Empate sin final (Spec 018): los dos lados cargan Plomo y Esquiva y cada Esquiva anula
-                -- el Plomo del otro. No lo rompe ninguna regla del juego; el duelo cuenta como no ganado
-                -- y se avisa en el informe en vez de abortar la corrida.
-                r.stalled = r.stalled + 1
-            else
-                error(events, 0)
+            for _, e in ipairs(events) do
+                if e.type == "turn" and e.who == "player" then r.turns = r.turns + 1 end
             end
+            if run.duel.tiebreak then r.tiebreaks = r.tiebreaks + 1 end
+            run:finish_duel()
+            if run.result == "won" then r.wins = r.wins + 1 end
         end
         report[#report + 1] = r
     end
@@ -497,8 +489,8 @@ function M.format_azar(report)
     end
     lines[#lines + 1] = total
     for _, r in ipairs(report) do
-        if (r.stalled or 0) > 0 then
-            lines[#lines + 1] = string.format("  AVISO %s: %d duelos sin final (empate de Plomo y Esquiva); cuentan como no ganados", r.name, r.stalled)
+        if (r.tiebreaks or 0) > 0 then
+            lines[#lines + 1] = string.format("  Desempates con %s: %d de %d", r.name, r.tiebreaks, r.duels)
         end
     end
     return table.concat(lines, "\n")
@@ -789,6 +781,12 @@ end
 -- random_report (opcional): informe del bot aleatorio (M.run(n, true)) para la comparación.
 function M.format(report, random_report)
     local lines = {}
+    local ties, duels = 0, 0
+    for _, r in ipairs(report) do
+        ties = ties + (r.detail and r.detail.tiebreaks or 0)
+        duels = duels + (r.duels or 0)
+    end
+    lines[#lines + 1] = string.format("Desempates PvE: %d de %d", ties, duels)
     lines[#lines + 1] = string.format("%-27s %7s %11s %11s %12s %14s %12s", "Personaje / arma", "Partidas", "Racha media", "Racha máx.", "Turnos/part.", "Daño/turno", "Daño recib.")
     for _, r in ipairs(report) do
         lines[#lines + 1] = string.format("%-27s %7d %11.2f %11d %12.1f %14.2f %12.1f",
